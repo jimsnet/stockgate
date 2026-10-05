@@ -37,7 +37,29 @@
 | GET/PUT | `/api/platform/v1/branding` | Admin | Read/update branding |
 | GET/PUT | `/api/platform/v1/feature-flags` | Admin | Flags |
 
-\*Bootstrap may be keyed by Host header or public tenant slug.
+\*Public. Tenant resolution order: `?tenant=<code>`, else the first `X-Forwarded-Host`/`Host` value (lower-cased, port stripped) looked up in `platform.tenant_hosts`, else the only active tenant on a single-tenant install. With several tenants and an unmapped host the answer is `404 TENANT_NOT_FOUND` (it never guesses). Suspended tenants are not served.
+
+**Bootstrap response** (`Cache-Control: public, max-age=60`, weak `ETag`, `304` on `If-None-Match`, `Vary: Host, X-Forwarded-Host`):
+
+```json
+{
+  "tenant_code": "default",
+  "default_locale": "en",
+  "locales": [{ "code": "ar", "native_name": "العربية", "dir": "rtl" }],
+  "branding": {
+    "product_name": "…", "company_name": "…",
+    "logo_url": null, "favicon_url": null, "support_url": null,
+    "theme": { "color": { "…": "…" }, "radius": {}, "typography": {}, "mode": "light" }
+  },
+  "version": "2026-10-06T00:00:00+00:00"
+}
+```
+
+Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are `/api/platform/v1/assets/{logo|favicon}` and only present once an asset exists (upload and the asset route are P2-C03).
+
+`GET /branding` (roles `tenant_admin` or `platform_admin`) returns the full record including `qr_uri_scheme`, scoped to the caller's tenant.
+
+**Theme values are validated** (colors as hex/rgb[a]/hsl[a], lengths as px/rem/em, font lists without `;{}()` and with balanced quotes, no unknown keys). Clients must apply tokens with `style.setProperty`, never by concatenating CSS text. A stored theme that fails validation is replaced by the default theme and logged as an error.
 
 ## 3. Catalog APIs
 

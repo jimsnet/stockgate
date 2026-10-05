@@ -116,7 +116,10 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - **End-to-end check (real Keycloak token via the gateway):** `/me` returns claims; missing/garbage token → 401 problem+json; `/healthz` and `/readyz` are not reachable through the gateway; tenant query runs as `wms_platform_app`. Privilege checks in `infra/postgres/bootstrap/verify-platform.sql` all pass (app has DML but no DDL; worker reads/updates/deletes `outbox` only; other services cannot see `platform`).  
 - **Defect found and fixed:** role `search_path` was the service schema only, which would have silently turned CITEXT comparisons case-sensitive (operators live in `public`). Now `<schema>, public`; `public` has no CREATE for anyone.  
 - Tooling: `scripts/check.ps1` / `scripts/check.sh` run format, lint, types and tests in the pinned `tools` container (no local Python or Poetry needed).  
-- Next: P1-S09 (bootstrap + branding read path, tenant seed), then replicate the scaffold for catalog / inventory / workflow / qr / notification / worker.
+- **P1-S09 done + verified** (53 platform tests incl. real-Postgres integration; 59 library tests): one-shot `seed-platform` job creates tenant, branding and host mappings from required `SEED_*` env (no brand defaults in code; idempotent; never overwrites admin edits); public `GET /bootstrap` (host/param/single-tenant resolution, ETag + cache headers); admin `GET /branding`; validated theme tokens (CSS-injection safe); `tenant_hosts` table (migration 0002). Verified through the gateway with the Flagestrator/Stockgate seed on `localhost` and `stockgate.flagestrator.com`.  
+- Real-run finding: a logging `extra` key named `created` collides with `LogRecord` (job exited 1 after committing). Fixed; rule: use prefixed `extra` keys.  
+- Open for later: asset upload and the `/assets/{logo|favicon}` route (P2-C03); rate limiting for public endpoints at the gateway (with I04 hardening); QR scheme is `wms://` (neutral, independent of product name; changing it after labels are printed needs a legacy-prefix accept list in svc-qr).  
+- Next: replicate the scaffold for catalog / inventory / workflow / qr / notification / worker (P1-S03..S07).
 
 ### 2026-10-05 (owner decisions during build)
 

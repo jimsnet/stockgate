@@ -280,3 +280,12 @@ def test_enabled_telemetry_starts_without_a_collector() -> None:
         service="x", telemetry_enabled=True, otel_exporter_otlp_endpoint="http://127.0.0.1:1"
     )
     assert setup_telemetry(settings) is True
+
+
+async def test_job_database_uses_database_url_without_openbao() -> None:
+    from wms_common.db import Database
+    from wms_common.jobs import job_database
+
+    settings = ServiceSettings(service="demo", database_url="postgresql+psycopg://u:p@localhost:5432/x")
+    async with job_database(settings) as db:
+        assert isinstance(db, Database)

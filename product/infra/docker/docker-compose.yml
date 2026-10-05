@@ -318,12 +318,35 @@ services:
     restart: "no"
     networks: [backend]
 
+  # Creates the initial tenant + branding + host mappings from SEED_* (never overwrites existing rows).
+  seed-platform:
+    <<: *py-build-platform
+    command: ["python", "-m", "wms_platform.seed"]
+    environment:
+      <<: *svc-env-platform
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:?set DEFAULT_TENANT_ID}
+      DEFAULT_TENANT_SLUG: ${DEFAULT_TENANT_SLUG:?set DEFAULT_TENANT_SLUG}
+      SEED_COMPANY_NAME: ${SEED_COMPANY_NAME:?set SEED_COMPANY_NAME}
+      SEED_PRODUCT_NAME: ${SEED_PRODUCT_NAME:?set SEED_PRODUCT_NAME}
+      SEED_QR_URI_SCHEME: ${SEED_QR_URI_SCHEME:?set SEED_QR_URI_SCHEME}
+      SEED_HOSTS: ${SEED_HOSTS:-localhost}
+      SEED_DEFAULT_LOCALE: ${SEED_DEFAULT_LOCALE:-en}
+      SEED_DEFAULT_TIMEZONE: ${SEED_DEFAULT_TIMEZONE:-UTC}
+      SEED_SUPPORT_URL: ${SEED_SUPPORT_URL:-}
+    depends_on:
+      <<: *svc-deps
+      migrate-platform:
+        condition: service_completed_successfully
+    volumes: *approle-platform
+    restart: "no"
+    networks: [backend]
+
   svc-platform:
     <<: [*restart, *py-build-platform]
     environment: *svc-env-platform
     depends_on:
       <<: *svc-deps
-      migrate-platform:
+      seed-platform:
         condition: service_completed_successfully
     volumes: *approle-platform
     healthcheck: *svc-healthcheck
@@ -339,7 +362,9 @@ services:
     environment:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       POETRY_VIRTUALENVS_CREATE: "false"
-      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-}
+      # Superuser URL of the Compose Postgres, for integration tests (they create a throw-away database).
+      # Tests are skipped when it is unreachable (stack not running).
+      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/postgres}
     volumes:
       - ../../:/work
       - tools-cache:/root/.cache

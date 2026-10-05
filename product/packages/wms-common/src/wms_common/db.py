@@ -1,7 +1,8 @@
 """Async SQLAlchemy engine/session management.
 
 Runtime uses the service's *app* role (DML only). Migrations use the *owner* role (see ``migrate.py``).
-Each role's ``search_path`` is its own schema, so SQL never needs schema prefixes and cannot see others.
+Each role's ``search_path`` is ``<own schema>, public`` (``public`` only holds the citext/pgcrypto
+extensions). A role cannot read other services' schemas because it has no privileges on them.
 """
 
 from __future__ import annotations
