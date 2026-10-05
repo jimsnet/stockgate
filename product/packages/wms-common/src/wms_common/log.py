@@ -70,3 +70,6 @@ def configure_logging(level: str, service: str, env: str) -> None:
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         logging.getLogger(name).handlers.clear()
         logging.getLogger(name).propagate = True
+    # Per-request client logs would record every OpenBao/JWKS URL (secret paths) at INFO
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(max(logging.WARNING, root.level))

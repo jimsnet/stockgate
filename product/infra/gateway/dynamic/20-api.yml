@@ -1,0 +1,14 @@
+# Public API routes. One router per service, same origin as the web app, on every host.
+# Health endpoints (/healthz, /readyz) are intentionally NOT routed; they are for the orchestrator only.
+http:
+  routers:
+    api-platform:
+      rule: "PathPrefix(`/api/platform/`)"
+      entryPoints: [web]
+      service: svc-platform
+
+  services:
+    svc-platform:
+      loadBalancer:
+        servers:
+          - url: "http://svc-platform:8000"

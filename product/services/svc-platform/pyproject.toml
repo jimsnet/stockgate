@@ -1,0 +1,42 @@
+[tool.poetry]
+name = "svc-platform"
+version = "0.1.0"
+description = "Tenant profile, branding, feature flags and the signed-in user's profile."
+authors = ["Flagestrator"]
+packages = [{ include = "wms_platform", from = "src" }]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+wms-common = { path = "../../packages/wms-common" }
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-asyncio = "^0.24"
+ruff = ">=0.8"
+mypy = "^1.13"
+
+[build-system]
+requires = ["poetry-core>=1.9"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+"migrations/**" = ["S608"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]

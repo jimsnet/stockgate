@@ -43,8 +43,8 @@ SELECT format('ALTER ROLE %I PASSWORD %L', :'app', :'apppw') \gexec
 SELECT format('CREATE SCHEMA IF NOT EXISTS %I AUTHORIZATION %I', :'svc', :'owner') \gexec
 SELECT format('ALTER SCHEMA %I OWNER TO %I', :'svc', :'owner') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I, %I', :'db', :'owner', :'app') \gexec
-SELECT format('ALTER ROLE %I SET search_path = %I', :'owner', :'svc') \gexec
-SELECT format('ALTER ROLE %I SET search_path = %I', :'app', :'svc') \gexec
+SELECT format('ALTER ROLE %I SET search_path = %I, public', :'owner', :'svc') \gexec
+SELECT format('ALTER ROLE %I SET search_path = %I, public', :'app', :'svc') \gexec
 SELECT format('GRANT USAGE ON SCHEMA %I TO %I', :'svc', :'app') \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'owner', :'svc', :'app') \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO %I', :'owner', :'svc', :'app') \gexec

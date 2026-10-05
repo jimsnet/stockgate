@@ -110,6 +110,14 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (Phase 1 services begin)
+
+- **Done + verified:** P1-S01 `wms-common` (58 tests, ruff + strict mypy clean; shared `wms_common.testing` helpers for service tests). P1-S02 `svc-platform` scaffold: tenants/branding/flags/outbox migration, `GET /me`, `GET /tenants/me`, health, shared `python-service.Dockerfile`, `migrate-platform` + `svc-platform` Compose services, gateway route `/api/platform/`.  
+- **End-to-end check (real Keycloak token via the gateway):** `/me` returns claims; missing/garbage token → 401 problem+json; `/healthz` and `/readyz` are not reachable through the gateway; tenant query runs as `wms_platform_app`. Privilege checks in `infra/postgres/bootstrap/verify-platform.sql` all pass (app has DML but no DDL; worker reads/updates/deletes `outbox` only; other services cannot see `platform`).  
+- **Defect found and fixed:** role `search_path` was the service schema only, which would have silently turned CITEXT comparisons case-sensitive (operators live in `public`). Now `<schema>, public`; `public` has no CREATE for anyone.  
+- Tooling: `scripts/check.ps1` / `scripts/check.sh` run format, lint, types and tests in the pinned `tools` container (no local Python or Poetry needed).  
+- Next: P1-S09 (bootstrap + branding read path, tenant seed), then replicate the scaffold for catalog / inventory / workflow / qr / notification / worker.
+
 ### 2026-10-05 (owner decisions during build)
 
 - Keycloak served under `/auth` via gateway (admin/master not public); per-service DB roles approved; initial git commit approved. Recorded in [ADR-014](../adr/014-per-service-db-roles-and-keycloak-path.md).  

@@ -1,0 +1,14 @@
+.env
+.env.*
+data/
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
+**/node_modules/
+**/.next/
+**/tests/
+infra/
+scripts/

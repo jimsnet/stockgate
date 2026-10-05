@@ -15,6 +15,41 @@ name: wms
 x-restart: &restart
   restart: unless-stopped
 
+# --- shared by all Python application services ---------------------------------------------------
+x-svc-env: &svc-env
+  WMS_ENV: ${WMS_ENV:-dev}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  OPENBAO_ADDR: http://openbao:8200
+  # The token issuer follows the public host the browser used, so every public host is allowed.
+  OIDC_ALLOWED_ISSUERS: ${OIDC_ALLOWED_ISSUERS}
+  OIDC_JWKS_URL: http://keycloak:8080/auth/realms/${KEYCLOAK_REALM:-wms}/protocol/openid-connect/certs
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-false}
+
+x-svc-deps: &svc-deps
+  db-roles:
+    condition: service_completed_successfully
+
+x-svc-healthcheck: &svc-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 20s
+
+x-svc-env-platform: &svc-env-platform
+  <<: *svc-env
+  SERVICE: platform
+
+x-py-build-platform: &py-build-platform
+  image: wms/svc-platform:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-platform
+      APP_MODULE: wms_platform.main:create
+
 services:
   postgres:
     <<: *restart
@@ -265,6 +300,34 @@ services:
       timeout: 5s
       retries: 10
     networks: [backend, frontend]
+
+  # ---- application services -------------------------------------------------------------------
+  # Each service has: a one-shot `migrate-<svc>` (Alembic, owner role) and the API container
+  # (app role). Credentials come from OpenBao via the service's own AppRole, mounted read-only.
+  migrate-platform:
+    <<: *py-build-platform
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-platform
+    depends_on: *svc-deps
+    volumes: &approle-platform
+      - type: volume
+        source: openbao-approle
+        target: /approle
+        read_only: true
+        volume: { subpath: platform }
+    restart: "no"
+    networks: [backend]
+
+  svc-platform:
+    <<: [*restart, *py-build-platform]
+    environment: *svc-env-platform
+    depends_on:
+      <<: *svc-deps
+      migrate-platform:
+        condition: service_completed_successfully
+    volumes: *approle-platform
+    healthcheck: *svc-healthcheck
+    networks: [backend]
 
   # Developer/CI toolbox (profile: tools): pinned Python 3.12 + Poetry, so nothing is needed on the host.
   #   docker compose --profile tools run --rm tools sh -c "cd packages/wms-common && poetry install -q && poetry run pytest"
