@@ -1,0 +1,17 @@
+# Keycloak behind the gateway at /auth (same origin as the web app, on every host).
+# Only the product realm and static assets are public. The admin console and the master realm
+# are NOT routed through the gateway in any profile. In dev, use the published port:
+#   http://localhost:8081/auth/admin   (see docker-compose.dev.yml)
+http:
+  routers:
+    keycloak-public:
+      rule: "PathPrefix(`/auth/realms/wms`) || PathPrefix(`/auth/resources`) || PathPrefix(`/auth/js`)"
+      entryPoints: [web]
+      service: keycloak
+      priority: 100
+
+  services:
+    keycloak:
+      loadBalancer:
+        servers:
+          - url: "http://keycloak:8080"

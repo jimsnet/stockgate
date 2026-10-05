@@ -1,0 +1,33 @@
+# Kafka topic catalog
+
+Source of truth for creation: [`topics.txt`](topics.txt) (read by the `kafka-init` job). Auto-create is disabled, so a topic that is not listed does not exist.
+
+Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-design](../../../docs/design/06-api-design.md).
+
+## Topics
+
+| Topic | Producer | Consumers | Key | Partitions | Retention |
+|-------|----------|-----------|-----|-----------|-----------|
+| `wms.platform.events` | svc-platform (outbox) | notification, others | tenant/branding id | 3 | 7 d |
+| `wms.catalog.events` | svc-catalog (outbox) | inventory (read models) | sku id | 3 | 7 d |
+| `wms.inventory.events` | svc-inventory (outbox) | workflow, notification | sku id + facility id | 6 | 7 d |
+| `wms.workflow.events` | svc-workflow (outbox) | inventory, notification | document id | 3 | 7 d |
+| `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
+| `wms.notification.commands` | any service (outbox) | svc-notification | recipient/tenant | 3 | 3 d |
+| `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |
+
+## Conventions
+
+- **Outbox only.** Services write events to their own outbox table in the same DB transaction as the state change; the worker publishes to Kafka. No service produces directly from request handlers.
+- **At-least-once.** Consumers must be idempotent (event id is the idempotency key).
+- **Envelope:** `event_id`, `event_type`, `occurred_at`, `tenant_id`, `actor`, `schema_version`, `payload`.
+- **Ordering:** keyed by aggregate so per-aggregate order holds; no cross-aggregate ordering is promised.
+- **Consumer groups:** `wms.<service>.<purpose>`, e.g. `wms.notification.inventory-events`.
+- **Failures:** after bounded retries, publish the original message plus error context to `wms.dead-letter` and alert.
+- **Schema changes:** additive only within a `schema_version`; breaking changes get a new event type version.
+
+## Adding a topic
+
+1. Add a line to `topics.txt`.
+2. Add a row above.
+3. `docker compose ... run --rm kafka-init` (idempotent).

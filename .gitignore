@@ -1,0 +1,33 @@
+# Secrets and local state
+product/.env
+product/.env.*
+!product/.env.example
+product/data/*
+!product/data/.gitkeep
+
+# Release artifacts (distributed out-of-band; see release/README.md)
+release/images/*.tar.gz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+*.egg-info/
+
+# Node
+node_modules/
+.next/
+out/
+.turbo/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+*.swp

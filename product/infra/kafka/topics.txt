@@ -1,0 +1,10 @@
+# Topic catalog: <name> <partitions> <retention_ms>   (replication factor 1: single-node Kafka, decision Q16)
+# Read by the kafka-init Compose job. Keep docs in topics.md in sync.
+# Name pattern: wms.<domain>.events  (key = aggregate id, so one aggregate's events stay ordered)
+wms.platform.events        3  604800000
+wms.catalog.events         3  604800000
+wms.inventory.events       6  604800000
+wms.workflow.events        3  604800000
+wms.qr.events              3  604800000
+wms.notification.commands  3  259200000
+wms.dead-letter            1  2592000000

@@ -1,0 +1,248 @@
+{
+    "realm":  "wms",
+    "displayName":  "Warehouse Management",
+    "enabled":  true,
+    "sslRequired":  "external",
+    "registrationAllowed":  false,
+    "loginWithEmailAllowed":  true,
+    "duplicateEmailsAllowed":  false,
+    "resetPasswordAllowed":  true,
+    "bruteForceProtected":  true,
+    "failureFactor":  5,
+    "accessTokenLifespan":  600,
+    "ssoSessionIdleTimeout":  1800,
+    "ssoSessionMaxLifespan":  36000,
+    "internationalizationEnabled":  true,
+    "supportedLocales":  [
+                             "en",
+                             "hi",
+                             "ar"
+                         ],
+    "defaultLocale":  "en",
+    "passwordPolicy":  "length(10) and notUsername",
+    "roles":  {
+                  "realm":  [
+                                {
+                                    "name":  "platform_admin",
+                                    "description":  "All tenants (ops only; break-glass)"
+                                },
+                                {
+                                    "name":  "tenant_admin",
+                                    "description":  "Branding, users, facilities, flags"
+                                },
+                                {
+                                    "name":  "supervisor",
+                                    "description":  "Approve issues/adjustments, QC overrides, transfer exceptions"
+                                },
+                                {
+                                    "name":  "quality_inspector",
+                                    "description":  "Inbound QC pass/fail; scan Mark quality checked"
+                                },
+                                {
+                                    "name":  "operator",
+                                    "description":  "Receive, putaway, transfer, fulfill, scan lifecycle actions, print"
+                                },
+                                {
+                                    "name":  "viewer",
+                                    "description":  "Read-only dashboards and inventory"
+                                },
+                                {
+                                    "name":  "service_worker",
+                                    "description":  "Service account for outbox/async workers (least privilege)"
+                                }
+                            ]
+              },
+    "components":  {
+                       "org.keycloak.userprofile.UserProfileProvider":  [
+                                                                            {
+                                                                                "config":  {
+                                                                                               "kc.user.profile.config":  [
+                                                                                                                              "{\"unmanagedAttributePolicy\":\"ADMIN_VIEW\",\"attributes\":[{\"multivalued\":false,\"validations\":{\"up-username-not-idn-homograph\":{},\"username-prohibited-characters\":{},\"length\":{\"min\":3,\"max\":255}},\"name\":\"username\",\"displayName\":\"${username}\",\"permissions\":{\"edit\":[\"admin\",\"user\"],\"view\":[\"admin\",\"user\"]}},{\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"name\":\"email\",\"multivalued\":false,\"permissions\":{\"edit\":[\"admin\",\"user\"],\"view\":[\"admin\",\"user\"]},\"required\":{\"roles\":[\"user\"]},\"displayName\":\"${email}\"},{\"validations\":{\"person-name-prohibited-characters\":{},\"length\":{\"max\":255}},\"name\":\"firstName\",\"multivalued\":false,\"permissions\":{\"edit\":[\"admin\",\"user\"],\"view\":[\"admin\",\"user\"]},\"required\":{\"roles\":[\"user\"]},\"displayName\":\"${firstName}\"},{\"validations\":{\"person-name-prohibited-characters\":{},\"length\":{\"max\":255}},\"name\":\"lastName\",\"multivalued\":false,\"permissions\":{\"edit\":[\"admin\",\"user\"],\"view\":[\"admin\",\"user\"]},\"required\":{\"roles\":[\"user\"]},\"displayName\":\"${lastName}\"},{\"multivalued\":false,\"name\":\"tenant_id\",\"displayName\":\"Tenant\",\"permissions\":{\"edit\":[\"admin\"],\"view\":[\"admin\"]}},{\"multivalued\":true,\"name\":\"facility_scopes\",\"displayName\":\"Facility scopes\",\"permissions\":{\"edit\":[\"admin\"],\"view\":[\"admin\"]}}]}"
+                                                                                                                          ]
+                                                                                           },
+                                                                                "providerId":  "declarative-user-profile"
+                                                                            }
+                                                                        ]
+                   },
+    "clients":  [
+                    {
+                        "clientId":  "wms-web",
+                        "name":  "Web (BFF)",
+                        "enabled":  true,
+                        "protocol":  "openid-connect",
+                        "publicClient":  false,
+                        "secret":  "${WMS_WEB_CLIENT_SECRET}",
+                        "clientAuthenticatorType":  "client-secret",
+                        "standardFlowEnabled":  true,
+                        "implicitFlowEnabled":  false,
+                        "directAccessGrantsEnabled":  false,
+                        "serviceAccountsEnabled":  false,
+                        "redirectUris":  [
+                                             "http://localhost/*",
+                                             "http://localhost:3000/*",
+                                             "https://stockgate.flagestrator.com/*"
+                                         ],
+                        "webOrigins":  [
+                                           "http://localhost",
+                                           "http://localhost:3000",
+                                           "https://stockgate.flagestrator.com"
+                                       ],
+                        "attributes":  {
+                                           "post.logout.redirect.uris":  "http://localhost/*##http://localhost:3000/*##https://stockgate.flagestrator.com/*",
+                                           "pkce.code.challenge.method":  "S256"
+                                       },
+                        "protocolMappers":  [
+                                                {
+                                                    "protocolMapper":  "oidc-usermodel-attribute-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "tenant_id",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "access.token.claim":  "true",
+                                                                   "user.attribute":  "tenant_id",
+                                                                   "claim.name":  "tenant_id",
+                                                                   "jsonType.label":  "String",
+                                                                   "id.token.claim":  "true",
+                                                                   "userinfo.claim":  "true"
+                                                               }
+                                                },
+                                                {
+                                                    "protocolMapper":  "oidc-usermodel-attribute-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "facility_scopes",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "access.token.claim":  "true",
+                                                                   "user.attribute":  "facility_scopes",
+                                                                   "claim.name":  "facility_scopes",
+                                                                   "jsonType.label":  "String",
+                                                                   "id.token.claim":  "true",
+                                                                   "multivalued":  "true",
+                                                                   "userinfo.claim":  "true"
+                                                               }
+                                                },
+                                                {
+                                                    "protocolMapper":  "oidc-usermodel-realm-role-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "roles",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "access.token.claim":  "true",
+                                                                   "claim.name":  "roles",
+                                                                   "jsonType.label":  "String",
+                                                                   "id.token.claim":  "true",
+                                                                   "multivalued":  "true",
+                                                                   "userinfo.claim":  "true"
+                                                               }
+                                                },
+                                                {
+                                                    "protocolMapper":  "oidc-audience-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "wms-api-audience",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "id.token.claim":  "false",
+                                                                   "access.token.claim":  "true",
+                                                                   "included.client.audience":  "wms-api"
+                                                               }
+                                                }
+                                            ]
+                    },
+                    {
+                        "clientId":  "wms-api",
+                        "name":  "API resource",
+                        "enabled":  true,
+                        "protocol":  "openid-connect",
+                        "bearerOnly":  true,
+                        "publicClient":  false,
+                        "standardFlowEnabled":  false,
+                        "directAccessGrantsEnabled":  false
+                    },
+                    {
+                        "clientId":  "wms-worker",
+                        "name":  "Background worker",
+                        "enabled":  true,
+                        "protocol":  "openid-connect",
+                        "publicClient":  false,
+                        "secret":  "${WMS_WORKER_CLIENT_SECRET}",
+                        "clientAuthenticatorType":  "client-secret",
+                        "standardFlowEnabled":  false,
+                        "directAccessGrantsEnabled":  false,
+                        "serviceAccountsEnabled":  true,
+                        "protocolMappers":  [
+                                                {
+                                                    "protocolMapper":  "oidc-usermodel-attribute-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "tenant_id",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "access.token.claim":  "true",
+                                                                   "user.attribute":  "tenant_id",
+                                                                   "claim.name":  "tenant_id",
+                                                                   "jsonType.label":  "String",
+                                                                   "id.token.claim":  "true",
+                                                                   "userinfo.claim":  "true"
+                                                               }
+                                                },
+                                                {
+                                                    "protocolMapper":  "oidc-usermodel-attribute-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "facility_scopes",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "access.token.claim":  "true",
+                                                                   "user.attribute":  "facility_scopes",
+                                                                   "claim.name":  "facility_scopes",
+                                                                   "jsonType.label":  "String",
+                                                                   "id.token.claim":  "true",
+                                                                   "multivalued":  "true",
+                                                                   "userinfo.claim":  "true"
+                                                               }
+                                                },
+                                                {
+                                                    "protocolMapper":  "oidc-usermodel-realm-role-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "roles",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "access.token.claim":  "true",
+                                                                   "claim.name":  "roles",
+                                                                   "jsonType.label":  "String",
+                                                                   "id.token.claim":  "true",
+                                                                   "multivalued":  "true",
+                                                                   "userinfo.claim":  "true"
+                                                               }
+                                                },
+                                                {
+                                                    "protocolMapper":  "oidc-audience-mapper",
+                                                    "protocol":  "openid-connect",
+                                                    "name":  "wms-api-audience",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "id.token.claim":  "false",
+                                                                   "access.token.claim":  "true",
+                                                                   "included.client.audience":  "wms-api"
+                                                               }
+                                                }
+                                            ]
+                    }
+                ],
+    "users":  [
+                  {
+                      "username":  "service-account-wms-worker",
+                      "enabled":  true,
+                      "serviceAccountClientId":  "wms-worker",
+                      "realmRoles":  [
+                                         "service_worker"
+                                     ],
+                      "attributes":  {
+                                         "facility_scopes":  [
+                                                                 "*"
+                                                             ],
+                                         "tenant_id":  [
+                                                           "${DEFAULT_TENANT_ID}"
+                                                       ]
+                                     }
+                  }
+              ]
+}

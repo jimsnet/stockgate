@@ -1,0 +1,159 @@
+# Tracking status
+
+**Last updated:** 2026-10-05  
+**Current phase:** Phase 0 — Planning / design readiness  
+**Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
+
+Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
+
+---
+
+## 1. Phase rollup
+
+| Phase | Status | % | Notes |
+|-------|--------|---|-------|
+| Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
+| Phase 1 Foundation | Not started | 0% | Blocked on P0-06 (sign-off) |
+| Phase 2 Release 1 | Not started | 0% | Scope includes camera + offline scan |
+| Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
+
+---
+
+## 2. Milestone status
+
+| Milestone | Status | Target date | Actual |
+|-----------|--------|-------------|--------|
+| M0 Planning closed | In progress | After checklist sign-off | — |
+| M1 Authenticated shell | Todo | _TBD_ | — |
+| M2 Receive → QC → Available | Todo | _TBD_ | — |
+| M3 Consume + Transfer + Scan + offline | Todo | _TBD_ | — |
+| M4 R1 RC | Todo | _TBD_ | — |
+| M5 R1 GA `1.0.0` | Todo | _TBD_ | — |
+
+---
+
+## 3. Task board (active focus)
+
+### Phase 0
+
+| ID | Status | Owner | Notes |
+|----|--------|-------|-------|
+| P0-01 | Done | Owner | All Q1–Q23 answered |
+| P0-02 | In progress | Agent | Decisions doc + log updated |
+| P0-03 | Done | Owner | Signed off 2026-10-05 ("if no other gaps exist"); final gap pass done: API doc + journeys J1/J6 aligned to Q8 = C′ |
+| P0-04 | In progress | Agent | R1 freeze draft below |
+| P0-05 | Done (Q8) | Agent | [ADR-012](../adr/012-pack-container-and-expiry-tracking.md) written. Q4 (department) is a small scope item, covered in decisions doc |
+| P0-06 | Done | Owner | Phase 1 authorized 2026-10-05. Standing instruction: during implementation, raise any gap as a question |
+
+### R1 scope freeze (draft)
+
+**In:** Single-tenant multi-warehouse; QC gate; block+suffix QR; camera scan; offline scan queue; full EN/HI/AR; Compose local+server; Keycloak; OpenBao volume; single-node Kafka; one Postgres multi-schema; Poetry; GHA; images as `release/images/*.tar.gz`; hosts localhost + stockgate.flagestrator.com; seed Stockgate/Flagestrator.  
+**Out (R2 unless changed):** Helm/K8s, remote registry, multi-tenant SaaS, ZPL printers (PDF/PNG OK).
+
+---
+
+## 4. Blockers
+
+| ID | Blocker | Since | Resolution needed |
+|----|---------|-------|-------------------|
+| B1 | ~~Q8 unanswered~~ | 2026-10-05 | **Resolved: C′** |
+| B2 | Design sign-off checklist unchecked | 2026-10-05 | Owner |
+| B3 | Phase 1 not authorized (by policy Q20) | 2026-10-05 | P0-06 after B2 |
+
+---
+
+## 5. Decisions log
+
+| Q# | Topic | Answer | Date | Decided by |
+|----|-------|--------|------|------------|
+| Q1 | Design sign-off owner / date | Owner (you), after gap analysis | 2026-10-05 | Owner |
+| Q2 | R1 deploy target | Server Docker + Docker Desktop; `localhost` + `stockgate.flagestrator.com` | 2026-10-05 | Owner |
+| Q3 | Tenancy | Single tenant, multi-warehouse/locations | 2026-10-05 | Owner |
+| Q4 | Department / cost object | **D** — Department master + optional WO/reference note | 2026-10-05 | Owner |
+| Q5 | QC fail disposition | Both quarantine and return (operator chooses) | 2026-10-05 | Owner |
+| Q6 | Issue approval | Tenant setting | 2026-10-05 | Owner |
+| Q7 | Re-QC on transfer | Default **off** | 2026-10-05 | Owner |
+| Q8 | Pack handling with mixed expiry | **C′ — by SKU:** `serialized_item` → per-unit QR + expiry; `expiry_group` → expiry groups, consume by qty via FEFO; pack is a container with no single expiry | 2026-10-05 | Owner |
+| Q8b | Supplier QR format | Varies per supplier → per-supplier QR profile (`opaque`/`url_template`/`gs1`/`regex`); parsed data pre-fills only | 2026-10-05 | Owner |
+| Q8c | Supplier QR uniqueness | Unique per pack → `UNIQUE (tenant, supplier, code)`; re-receive blocked (supervisor override) | 2026-10-05 | Owner |
+| Q9 | i18n depth | Full EN+HI+AR | 2026-10-05 | Owner |
+| Q10 | Branding seed | Company Flagestrator; product Stockgate | 2026-10-05 | Owner |
+| Q11 | Monorepo tooling | **A** — Poetry + pnpm + Makefile/just | 2026-10-05 | Owner |
+| Q12 | Python packaging | Poetry | 2026-10-05 | Owner |
+| Q13 | Postgres layout | One instance, multiple schemas | 2026-10-05 | Owner |
+| Q14 | Keycloak | In Compose for all envs | 2026-10-05 | Owner |
+| Q15 | OpenBao | Mounted volume for data + seal/init/root material (not in git) | 2026-10-05 | Owner |
+| Q16 | Kafka | Single-node OK | 2026-10-05 | Owner |
+| Q17 | CI | GitHub Actions | 2026-10-05 | Owner |
+| Q18 | Images | `release/images/*.tar.gz` local store | 2026-10-05 | Owner |
+| Q19 | Capacity | Recommended: single primary stream, phased gates | 2026-10-05 | Owner accepted rec |
+| Q20 | Start coding | Wait for checklist sign-off | 2026-10-05 | Owner |
+| Q21 | Devices | Desktop + tablet | 2026-10-05 | Owner |
+| Q22 | Camera R1 | Must-have | 2026-10-05 | Owner |
+| Q23 | Offline scan R1 | Yes | 2026-10-05 | Owner |
+
+Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
+
+---
+
+## 6. Risk radar
+
+| Risk | Level | Status |
+|------|-------|--------|
+| Offline scan + camera in R1 increases scope | High | Accepted into R1 — plan capacity |
+| QC/pack edge cases (partial QC, mixed expiry) | Medium | Mitigated: Q8 = C′ decided; needs property tests |
+| Local tar.gz image distribution (no registry) | Medium | Document load/save scripts in release/ |
+| OpenBao keys on volume | High (ops) | Backup/permissions runbook required |
+| i18n full three languages | Medium | Accepted; CI key parity from P1 |
+
+---
+
+## 7. Weekly notes
+
+### 2026-10-05 (owner decisions during build)
+
+- Keycloak served under `/auth` via gateway (admin/master not public); per-service DB roles approved; initial git commit approved. Recorded in [ADR-014](../adr/014-per-service-db-roles-and-keycloak-path.md).  
+- Implemented + verified from a clean `up -d`: `db-roles` job (14 roles, cross-schema denial, real password login), OpenBao per-service `db/<svc>` secrets (108 allow/deny checks), Keycloak at `/auth` (only `wms` realm public; issuer = public URL).  
+- Carry into S01: `OIDC_ALLOWED_ISSUERS` list + internal JWKS URL. Migrations grant the worker access to `outbox` only.  
+- Remaining infra: I04 prod overlay, I05 obs profile, I11 gateway routes for web and APIs (with the services).
+
+### 2026-10-05 (Phase 1 infra, later)
+
+- `git init` done (`main`, nothing committed yet).  
+- **Done + verified:** P1-I07 OpenBao bootstrap (init/unseal/KV/AppRole/policies/seed; `verify.sh` 45 allow/deny checks OK; idempotent), P1-I08 Keycloak realm (token carries `tenant_id`, `facility_scopes`, `roles`, aud `wms-api`; dev demo users per role), P1-I09 topic catalog (`topics.txt` drives kafka-init; partitions/retention applied).  
+- Remaining infra: I04 prod overlay, I05 obs profile, I11 gateway routes (needs services).  
+- **Gaps to resolve during build:** (1) per-service Postgres roles (currently one shared credential in OpenBao); (2) Keycloak public URL on the server host (`stockgate.flagestrator.com`) and token `iss` vs internal JWKS URL: services must validate a configured issuer and fetch JWKS via the internal URL; (3) Keycloak login-page theming for white-label.
+
+### 2026-10-05 (Phase 1 kickoff)
+
+- Sign-off recorded; Phase 1 started. Source layout is under `product/` (corrected after owner feedback; earlier files were briefly at repo root).  
+- Done in `product/infra`: P1-I01 (folders), P1-I02 (`.tool-versions`), P1-I03 (base + dev Compose: postgres, kafka + topic init, openbao, keycloak, objectstore, mailpit, traefik), P1-I06 (redis profile), P1-I10 (bucket init), P1-I12 (`.env.example`). Verified: all containers healthy; topics and buckets created.  
+- MinIO images no longer available → SeaweedFS (owner choice), [ADR-013](../adr/013-s3-object-storage-seaweedfs.md).  
+- Still to do in infra: I04 prod overlay, I05 obs, I07 OpenBao bootstrap/policies, I08 Keycloak realm, I09 topic catalog doc, I11 gateway routes.  
+- Local toolchain differs from pins (Python 3.10, Node 24, no Poetry); services/web build in containers with the pinned versions.
+
+### 2026-10-05 (latest)
+
+- Q8 settled as **C′** after owner noted mixed expiry within a pack and one supplier QR per pack; Q8b/Q8c answered.  
+- Design updated: pack = container, `expiry_groups`, `serial_items.expiry_at`, SKU `tracking_mode` (`lot_quantity|serialized_item|expiry_group`), supplier QR profiles.  
+- **Next:** owner signs checklist (P0-03) → P0-06 authorizes Phase 1. Agent: P0-05 ADR addenda.
+
+### 2026-10-05 (later)
+
+- Owner answered Q1–Q3, Q5–Q7, Q9–Q10, Q12–Q23.  
+- Clarifications requested for Q4, Q8, Q11 — options documented.  
+- R1 scope expanded: camera + offline scan; image tar.gz; Stockgate/Flagestrator seed.  
+- **Next:** owner picks Q4/Q8/Q11 → sign checklist → P0-06.
+
+### 2026-10-05 (earlier)
+
+- Created `docs/planning/` package.
+
+---
+
+## Related
+
+- [Gap analysis](00-gap-analysis-readiness.md)  
+- [Implementation plan](implementation-plan.md)  
+- [Tasks list](tasks-list.md)  
+- [Decisions](decisions-2026-10-05.md)

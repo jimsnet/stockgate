@@ -1,0 +1,293 @@
+# Base stack: shared infrastructure (identical for laptop, on-prem, cloud-VM).
+# Overlays:
+#   docker-compose.dev.yml   -> publishes ports, relaxed settings (local dev)
+#   docker-compose.prod.yml  -> hardened (added in P1-I04)
+# Compose profiles:
+#   redis -> optional Redis      obs -> otel-collector + backends (P1-I05)
+#
+# Usage (from repo root):
+#   docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.dev.yml up -d
+#
+# Application services (svc-*, worker, web) are added as they are scaffolded (P1-S*, P1-W*).
+
+name: wms
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *restart
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-wms}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  kafka:
+    <<: *restart
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: ${KAFKA_LOG_RETENTION_HOURS:-168}
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    networks: [backend]
+
+  # Creates the topics from the catalog (P1-I09 extends the list)
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        grep -v '^[[:space:]]*#' /topics/topics.txt | grep -v '^[[:space:]]*$' | while read -r name partitions retention; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$name" --partitions "$$partitions" --replication-factor 1 \
+            --config "retention.ms=$$retention"
+        done
+        echo "kafka topics ready"
+    volumes:
+      - ../kafka/topics.txt:/topics/topics.txt:ro
+    restart: "no"
+    networks: [backend]
+
+  # Secret store. Data + init/root/seal key material live on a mounted volume (decision Q15),
+  # never in git. Initialization/unseal is scripted in P1-I07.
+  openbao:
+    <<: *restart
+    image: openbao/openbao:2.1.0
+    # Config is mounted outside /openbao/config: the image entrypoint chowns that path (fails on read-only mounts)
+    command: ["server", "-config=/etc/openbao/openbao.hcl"]
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ../openbao/config:/etc/openbao:ro
+      - ${OPENBAO_DATA_DIR:-../../data/openbao}:/openbao/file
+    healthcheck:
+      # 200 active, 429 standby, 501 uninitialized, 503 sealed: all mean the process is up
+      test: ["CMD-SHELL", "wget -q -O /dev/null 'http://127.0.0.1:8200/v1/sys/health?uninitcode=200&sealedcode=200' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  # One-shot: init + unseal + KV/AppRole + policies + seed secrets (idempotent). Re-run with
+  #   docker compose run --rm openbao-init
+  # after an OpenBao container restart to unseal again (dev; prod uses auto-unseal).
+  openbao-init:
+    image: openbao/openbao:2.1.0
+    entrypoint: ["/bin/sh", "/bootstrap/bootstrap.sh"]
+    depends_on:
+      openbao:
+        condition: service_healthy
+    environment:
+      BAO_ADDR: http://openbao:8200
+      WMS_ENV: ${WMS_ENV:-dev}
+      BAO_KEY_SHARES: ${BAO_KEY_SHARES:-1}
+      BAO_KEY_THRESHOLD: ${BAO_KEY_THRESHOLD:-1}
+      POSTGRES_DB: ${POSTGRES_DB:-wms}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://objectstore:8333}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET_BRANDING: ${S3_BUCKET_BRANDING:-wms-branding}
+      S3_BUCKET_LABELS: ${S3_BUCKET_LABELS:-wms-labels}
+      WMS_WEB_CLIENT_SECRET: ${WMS_WEB_CLIENT_SECRET}
+      WMS_WORKER_CLIENT_SECRET: ${WMS_WORKER_CLIENT_SECRET}
+    volumes:
+      - ../openbao/bootstrap:/bootstrap:ro
+      - ../openbao/policies:/policies:ro
+      - ${OPENBAO_KEYS_DIR:-../../data/openbao-keys}:/keys
+      - openbao-approle:/approle
+    restart: "no"
+    networks: [backend]
+
+  # One-shot: per-service Postgres roles + schemas. Reads generated passwords from OpenBao (db/<svc>),
+  # applies them with the Postgres superuser. Idempotent; re-run to rotate passwords.
+  db-roles:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/bootstrap/db-roles.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openbao-init:
+        condition: service_completed_successfully
+    environment:
+      BAO_ADDR: http://openbao:8200
+      WMS_ENV: ${WMS_ENV:-dev}
+      PGHOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-wms}
+    volumes:
+      - ../postgres/bootstrap:/bootstrap:ro
+      - openbao-approle:/approle:ro
+    restart: "no"
+    networks: [backend]
+
+  keycloak:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      # Substituted into realm import (infra/keycloak/realm/wms-realm.json)
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID}
+      WMS_WEB_CLIENT_SECRET: ${WMS_WEB_CLIENT_SECRET}
+      WMS_WORKER_CLIENT_SECRET: ${WMS_WORKER_CLIENT_SECRET}
+    volumes:
+      - ../keycloak/realm:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    networks: [backend]
+
+  # S3-compatible object storage (logos, label PDFs/PNGs). SeaweedFS replaces MinIO, whose
+  # official images are no longer published. Apps only use the generic S3 API (S3_* settings),
+  # so the backend can be swapped for any S3 service (cloud S3, etc.) without code changes.
+  objectstore:
+    <<: *restart
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-master.volumeSizeLimitMB=1024"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - objectstore-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status && wget -q -O /dev/null http://127.0.0.1:8333/status || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    networks: [backend]
+
+  objectstore-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      objectstore:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for b in ${S3_BUCKET_BRANDING:-wms-branding} ${S3_BUCKET_LABELS:-wms-labels}; do
+          aws --endpoint-url "$$S3_ENDPOINT" s3api head-bucket --bucket "$$b" 2>/dev/null \
+            || aws --endpoint-url "$$S3_ENDPOINT" s3 mb "s3://$$b"
+        done
+        echo "object store buckets ready"
+    environment:
+      S3_ENDPOINT: http://objectstore:8333
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+    restart: "no"
+    networks: [backend]
+
+  mailpit:
+    <<: *restart
+    image: axllent/mailpit:latest
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  # Edge gateway. Routes to web and /api/* are added with the app services (P1-I11).
+  gateway:
+    <<: *restart
+    image: traefik:v3.2
+    command:
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      - --entrypoints.web.address=:80
+      - --ping=true
+      - --accesslog=true
+      - --log.level=${GATEWAY_LOG_LEVEL:-INFO}
+    volumes:
+      - ../gateway/dynamic:/etc/traefik/dynamic:ro
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, frontend]
+
+  # Optional (profile: redis). Never the event bus; see ADR-011.
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    profiles: [redis]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+volumes:
+  postgres-data:
+  kafka-data:
+  objectstore-data:
+  openbao-approle:
+  redis-data:
+
+networks:
+  backend:
+  frontend:
