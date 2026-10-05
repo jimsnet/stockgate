@@ -5,7 +5,7 @@
 - **Next.js App Router** (TypeScript).
 - Deployable as `web` container (`node` server or standalone output).
 - Talks only to gateway (`/api/...`); no direct DB.
-- OIDC via Keycloak (BFF session pattern).
+- OIDC via Keycloak (BFF session pattern; tokens stay on the server, see [ADR-015](../adr/015-web-bff-session.md)).
 
 ## 2. Information architecture
 

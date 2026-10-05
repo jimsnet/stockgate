@@ -12,3 +12,4 @@ data/
 **/tests/
 infra/
 scripts/
+**/*.tsbuildinfo

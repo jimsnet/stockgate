@@ -556,6 +556,44 @@ services:
 
   # <<services>>
 
+  # Web app + backend-for-frontend (Next.js). Browser-facing: the gateway routes everything that is not
+  # /api/* or /auth/* here. Secrets (OIDC client secret, session key) come from OpenBao via its own AppRole.
+  web:
+    <<: *restart
+    image: wms/web:${WMS_VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+    environment:
+      WMS_ENV: ${WMS_ENV:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      OPENBAO_ADDR: http://openbao:8200
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-wms}
+      # Hosts users may reach the app on; anything else is refused (guards redirects and token issuer).
+      PUBLIC_HOSTS: ${PUBLIC_HOSTS:-${SEED_HOSTS}}
+      SERVICE_URL_TEMPLATE: http://svc-{service}:8000
+    volumes:
+      - type: volume
+        source: openbao-approle
+        target: /approle
+        read_only: true
+        volume: { subpath: web }
+    depends_on:
+      openbao-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      svc-platform:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/bff/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks: [backend]
+
   # Developer/CI toolbox (profile: tools): pinned Python 3.12 + Poetry, so nothing is needed on the host.
   #   docker compose --profile tools run --rm tools sh -c "cd packages/wms-common && poetry install -q && poetry run pytest"
   tools:
@@ -572,6 +610,28 @@ services:
     volumes:
       - ../../:/work
       - tools-cache:/root/.cache
+    networks: [backend]
+
+  # Node toolbox for the web app (profile: node-tools): pinned Node 22, nothing needed on the host.
+  # node_modules lives in a named volume (fast on Docker Desktop, no host-platform binaries in the repo).
+  #   docker compose --profile node-tools run --rm node-tools npm ci
+  #   docker compose --profile node-tools run --rm node-tools npm run check
+  node-tools:
+    profiles: [node-tools]
+    image: node:22-alpine
+    working_dir: /work/apps/web
+    entrypoint: []
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      npm_config_update_notifier: "false"
+      npm_config_fund: "false"
+      npm_config_audit: "false"
+      npm_config_cache: /npm-cache
+    volumes:
+      - ../../:/work
+      - web-node-modules:/work/apps/web/node_modules
+      - web-next-cache:/work/apps/web/.next
+      - npm-cache:/npm-cache
     networks: [backend]
 
   # Optional (profile: redis). Never the event bus; see ADR-011.
@@ -595,6 +655,9 @@ volumes:
   objectstore-data:
   openbao-approle:
   tools-cache:
+  web-node-modules:
+  web-next-cache:
+  npm-cache:
   redis-data:
 
 networks:

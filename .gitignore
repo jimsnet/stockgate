@@ -31,3 +31,6 @@ out/
 Thumbs.db
 .idea/
 *.swp
+
+# TypeScript
+*.tsbuildinfo

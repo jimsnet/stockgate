@@ -46,6 +46,56 @@ foreach ($svc in $Services) {
     Check 'OpenAPI published' ((StatusOf { Invoke-RestMethod "$url/openapi.json" }) -eq 200)
 }
 
+Write-Host '== web app'
+Add-Type -AssemblyName System.Net.Http
+$handler = New-Object System.Net.Http.HttpClientHandler
+$handler.AllowAutoRedirect = $false
+$handler.UseCookies = $false
+$http = New-Object System.Net.Http.HttpClient($handler)
+function Get-Page([string]$path, [string]$cookie = '', [string]$method = 'GET') {
+    $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::new($method), "$Base$path")
+    if ($cookie) { $request.Headers.Add('Cookie', $cookie) }
+    $response = $http.SendAsync($request).GetAwaiter().GetResult()
+    [pscustomobject]@{
+        Status  = [int]$response.StatusCode
+        Headers = $response.Headers
+        Content = $response.Content
+        Body    = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        Location = if ($response.Headers.Location) { $response.Headers.Location.ToString() } else { '' }
+    }
+}
+$login = Get-Page '/login'
+Check 'GET /login renders with the tenant product name' ($login.Status -eq 200 -and $login.Body -match ('<title>[^<]*' + [regex]::Escape($boot.branding.product_name)))
+Check 'CSP header uses a nonce and no unsafe-inline scripts' (($login.Headers.GetValues('Content-Security-Policy') -join ' ') -match "script-src 'self' 'nonce-" )
+Check 'login page is English/LTR by default' ($login.Body -match '<html lang="en" dir="ltr">')
+$arabic = Get-Page '/login' 'wms_locale=ar'
+Check 'Arabic cookie -> lang=ar dir=rtl (RTL smoke)' ($arabic.Body -match '<html lang="ar" dir="rtl">')
+$hindi = Get-Page '/login' 'wms_locale=hi'
+Check 'Hindi cookie -> lang=hi' ($hindi.Body -match '<html lang="hi" dir="ltr">')
+$bogus = Get-Page '/login' 'wms_locale=xx'
+Check 'unknown locale falls back to the tenant default' ($bogus.Body -match '<html lang="en"')
+$app = Get-Page '/app/overview'
+Check 'signed-out /app/* redirects to /login with return_to' ($app.Status -eq 307 -and $app.Location -like '/login?return_to=*')
+$start = Get-Page '/bff/login?return_to=/app/qc'
+Check '/bff/login redirects to Keycloak with PKCE + state' ($start.Status -eq 302 -and $start.Location -match '/auth/realms/wms/protocol/openid-connect/auth\?' -and $start.Location -match 'code_challenge_method=S256' -and $start.Location -match 'state=')
+Check 'flow cookie is HttpOnly and scoped to /bff' (($start.Headers.GetValues('Set-Cookie') -join ';') -match 'wms_flow=.*Path=/bff.*HttpOnly')
+$evil = Get-Page '/bff/login?return_to=https://evil.example/'
+Check 'open redirect via return_to is not possible' ($evil.Location -notmatch 'evil\.example')
+$cb = Get-Page '/bff/callback?code=x&state=y'
+Check 'callback without a flow cookie is refused' ($cb.Status -eq 302 -and $cb.Location -match '/login\?error=flow_expired')
+$sess = Get-Page '/bff/session'
+Check '/bff/session without a session -> 401 problem+json' ($sess.Status -eq 401 -and $sess.Content.Headers.ContentType.MediaType -eq 'application/problem+json')
+$proxy = Get-Page '/bff/api/inventory/info'
+Check 'BFF API proxy without a session -> 401' ($proxy.Status -eq 401)
+$logoutGet = Get-Page '/bff/logout'
+Check 'sign-out is POST only' ($logoutGet.Status -eq 405)
+$forgedRequest = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, "$Base/bff/login")
+$forgedRequest.Headers.Host = 'evil.example'
+$forged = $http.SendAsync($forgedRequest).GetAwaiter().GetResult()
+Check 'unknown Host header is refused (no redirect to Keycloak)' ([int]$forged.StatusCode -eq 400)
+Check 'BFF health is not exposed' ((Get-Page '/bff/health').Status -eq 404)
+$http.Dispose()
+
 Write-Host '== gateway exposure'
 Check '/healthz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/healthz" }) -eq 404)
 Check '/api/<svc>/v1/../../readyz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/api/platform/v1/../../readyz" }) -eq 404)

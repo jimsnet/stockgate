@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { MODULES, canAccess, hasUiRole, moduleById, visibleModules } from "./nav";
+
+const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
+
+describe("navigation", () => {
+  it("lists modules in the specified order", () => {
+    expect(MODULES.map((m) => m.id)).toEqual([
+      "overview", "inventory", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "settings",
+    ]);
+  });
+
+  it("shows admins everything", () => {
+    expect(ids(["tenant_admin"])).toHaveLength(MODULES.length);
+    expect(ids(["platform_admin"])).toHaveLength(MODULES.length);
+  });
+
+  it("gives a quality inspector the QC and scan workspaces but not settings or inbound", () => {
+    const visible = ids(["quality_inspector"]);
+    expect(visible).toEqual(expect.arrayContaining(["overview", "inventory", "qc", "scan"]));
+    expect(visible).not.toContain("settings");
+    expect(visible).not.toContain("inbound");
+  });
+
+  it("keeps operators out of QC decisions and settings", () => {
+    const visible = ids(["operator"]);
+    expect(visible).toEqual(expect.arrayContaining(["inbound", "scan", "transfers", "consumption"]));
+    expect(visible).not.toContain("qc");
+    expect(visible).not.toContain("settings");
+  });
+
+  it("gives a viewer read-only pages only", () => {
+    expect(ids(["viewer"])).toEqual(["overview", "inventory", "facilities"]);
+  });
+
+  it("shows nothing to a service account or a user without any known role", () => {
+    expect(ids(["service_worker"])).toEqual([]);
+    expect(ids([])).toEqual([]);
+    expect(hasUiRole(["service_worker"])).toBe(false);
+  });
+
+  it("combines roles", () => {
+    expect(ids(["viewer", "quality_inspector"])).toEqual(
+      expect.arrayContaining(["facilities", "qc", "scan"]),
+    );
+  });
+
+  it("checks direct access the same way", () => {
+    expect(canAccess(moduleById("settings")!, ["operator"])).toBe(false);
+    expect(canAccess(moduleById("settings")!, ["tenant_admin"])).toBe(true);
+    expect(moduleById("nope")).toBeUndefined();
+  });
+});

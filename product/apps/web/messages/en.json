@@ -1,0 +1,140 @@
+{
+  "brand": {
+    "fallbackName": "Warehouse",
+    "degraded": "Branding could not be loaded, so neutral defaults are shown. Check that the platform service is running."
+  },
+  "common": {
+    "skipToContent": "Skip to main content",
+    "signOut": "Sign out",
+    "language": "Language",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "collapseNav": "Collapse navigation",
+    "expandNav": "Expand navigation",
+    "account": "Account",
+    "mainContent": "Main content"
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Sign in to continue to {product}.",
+    "subtitleGeneric": "Sign in to continue.",
+    "action": "Sign in",
+    "signedOut": "You have been signed out.",
+    "help": "Need help?",
+    "errors": {
+      "access_denied": "Sign-in was cancelled or not allowed.",
+      "flow_expired": "The sign-in attempt took too long or was started in another browser. Please try again.",
+      "state_mismatch": "The sign-in could not be verified. Please try again.",
+      "invalid_callback": "The sign-in response was incomplete. Please try again.",
+      "token_invalid": "The sign-in could not be verified. Please try again.",
+      "nonce_mismatch": "The sign-in could not be verified. Please try again.",
+      "subject_mismatch": "The sign-in could not be verified. Please try again.",
+      "tenant_claim_missing": "Your account is not assigned to an organisation yet. Ask an administrator to finish setting it up.",
+      "invalid_grant": "The sign-in code was not accepted. Please try again.",
+      "session_expired": "Your session has ended. Please sign in again.",
+      "login_failed": "Sign-in failed. Please try again, or contact your administrator if it keeps happening."
+    }
+  },
+  "nav": {
+    "label": "Main navigation",
+    "overview": "Overview",
+    "inventory": "Inventory",
+    "inbound": "Inbound",
+    "qc": "Quality control",
+    "consumption": "Consumption",
+    "transfers": "Transfers",
+    "facilities": "Facilities",
+    "scan": "Scan",
+    "print": "Print",
+    "settings": "Settings"
+  },
+  "shell": {
+    "scopeLabel": "Facility scope",
+    "scopeAll": "All facilities",
+    "scopeCount": "{count, plural, one {# facility} other {# facilities}}",
+    "scopeHint": "Switching between facilities arrives with the Facilities module.",
+    "tenant": "Organisation",
+    "roles": "Roles",
+    "noRoles": "No roles assigned"
+  },
+  "roles": {
+    "platform_admin": "Platform administrator",
+    "tenant_admin": "Administrator",
+    "supervisor": "Supervisor",
+    "quality_inspector": "Quality inspector",
+    "operator": "Operator",
+    "viewer": "Viewer"
+  },
+  "modules": {
+    "overview": {
+      "description": "Stock health, items waiting for inspection and recent activity across your facilities.",
+      "emptyTitle": "Nothing to show yet",
+      "emptyBody": "Once goods are received, the key figures for your facilities appear here."
+    },
+    "inventory": {
+      "description": "Stock by item, batch, location and expiry.",
+      "emptyTitle": "No stock yet",
+      "emptyBody": "Receive goods to see stock levels, locations and expiry dates here."
+    },
+    "inbound": {
+      "description": "Receive goods, record batches and expiry, and send them to inspection.",
+      "emptyTitle": "No deliveries yet",
+      "emptyBody": "When a delivery arrives, create a goods receipt to record what came in."
+    },
+    "qc": {
+      "description": "Inspect received stock, then release or reject it.",
+      "emptyTitle": "Nothing is waiting for inspection",
+      "emptyBody": "Received stock that needs a quality decision will appear here."
+    },
+    "consumption": {
+      "description": "Record material issued to departments and jobs.",
+      "emptyTitle": "No consumption recorded",
+      "emptyBody": "Issued material will be listed here once it has been recorded."
+    },
+    "transfers": {
+      "description": "Move stock between locations and facilities.",
+      "emptyTitle": "No transfers yet",
+      "emptyBody": "Transfers between locations and facilities will be listed here."
+    },
+    "facilities": {
+      "description": "Facilities, zones and storage locations.",
+      "emptyTitle": "No facilities set up",
+      "emptyBody": "Facilities and their storage locations will be listed here once they are created."
+    },
+    "scan": {
+      "description": "Scan block and item QR codes to look up, receive or move stock.",
+      "emptyTitle": "Scanning is not available yet",
+      "emptyBody": "The scanner opens here once QR labels have been issued."
+    },
+    "print": {
+      "description": "Print QR labels for blocks and items.",
+      "emptyTitle": "Nothing to print yet",
+      "emptyBody": "Labels you can print appear here once goods have been received."
+    },
+    "settings": {
+      "description": "Branding, users, roles and organisation settings.",
+      "emptyTitle": "Settings are coming soon",
+      "emptyBody": "Organisation, user and branding settings will be managed here."
+    }
+  },
+  "empty": {
+    "goTo": "Go to {module}"
+  },
+  "noAccess": {
+    "title": "You do not have access to this page",
+    "body": "Your role does not include this area. Ask an administrator if you think this is a mistake.",
+    "action": "Back to start",
+    "noRolesTitle": "Your account has no roles yet",
+    "noRolesBody": "You are signed in, but no role has been assigned to your account. Ask an administrator to assign one."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page does not exist or has moved.",
+    "action": "Back to start"
+  },
+  "errorPage": {
+    "title": "Something went wrong",
+    "body": "The page could not be shown. Please try again. If it keeps happening, contact your administrator.",
+    "retry": "Try again"
+  }
+}

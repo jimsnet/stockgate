@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const refresh = vi.fn();
+let pathname = "/app/inventory";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
+  usePathname: () => pathname,
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+import { EmptyState } from "./EmptyState";
+import { LocaleSwitcher } from "./LocaleSwitcher";
+import { NavList } from "./NavList";
+import { SidebarToggle } from "./SidebarToggle";
+
+const items = [
+  { id: "overview", href: "/app/overview", icon: "overview", label: "Overview" },
+  { id: "inventory", href: "/app/inventory", icon: "inventory", label: "Inventory" },
+];
+
+beforeEach(() => {
+  refresh.mockReset();
+  pathname = "/app/inventory";
+});
+
+describe("NavList", () => {
+  it("marks only the current module as the current page", () => {
+    render(<NavList items={items} label="Main navigation" />);
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Inventory" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("keeps a module current on its sub-pages", () => {
+    pathname = "/app/inventory/items/42";
+    render(<NavList items={items} label="Main navigation" />);
+    expect(screen.getByRole("link", { name: "Inventory" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("gives icon-only (rail) links an accessible name", () => {
+    render(<NavList items={items} label="Main navigation" />);
+    for (const link of screen.getAllByRole("link")) expect(link).toHaveAccessibleName();
+  });
+});
+
+describe("LocaleSwitcher", () => {
+  const options = [
+    { code: "en", name: "English", dir: "ltr" as const },
+    { code: "ar", name: "العربية", dir: "rtl" as const },
+  ];
+
+  it("saves the choice with the CSRF header, then refreshes the page", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<LocaleSwitcher current="en" label="Language" options={options} />);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language" }), "ar");
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/bff/locale");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>)["x-wms-csrf"]).toBe("1");
+    expect(JSON.parse(init.body as string)).toEqual({ locale: "ar" });
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("does not refresh when saving fails, and says so to assistive technology", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 500 })));
+    render(<LocaleSwitcher current="en" label="Language" options={options} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language" }), "ar");
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveAttribute("aria-invalid", "true"));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("labels each option in its own language and direction", () => {
+    render(<LocaleSwitcher current="en" label="Language" options={options} />);
+    const arabic = screen.getByRole("option", { name: "العربية" });
+    expect(arabic).toHaveAttribute("lang", "ar");
+    expect(arabic).toHaveAttribute("dir", "rtl");
+  });
+});
+
+describe("SidebarToggle", () => {
+  it("remembers the choice in a cookie and updates the shell", async () => {
+    document.body.innerHTML = '<div data-shell data-nav-collapsed="false"></div>';
+    const host = document.body.appendChild(document.createElement("div"));
+    render(<SidebarToggle initialCollapsed={false} collapseLabel="Collapse" expandLabel="Expand" />, { container: host });
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse" }));
+
+    expect(document.cookie).toContain("wms_nav=collapsed");
+    expect(document.querySelector<HTMLElement>("[data-shell]")?.dataset.navCollapsed).toBe("true");
+    expect(screen.getByRole("button", { name: "Expand" })).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("EmptyState", () => {
+  it("explains what is missing and offers the next step", () => {
+    render(<EmptyState title="No stock yet" body="Receive goods first." action={{ href: "/app/inbound", label: "Go to Inbound" }} />);
+    expect(screen.getByRole("heading", { name: "No stock yet" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Inbound" })).toHaveAttribute("href", "/app/inbound");
+  });
+
+  it("works without an action", () => {
+    render(<EmptyState title="Nothing here" body="Later." />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});

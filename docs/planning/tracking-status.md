@@ -24,7 +24,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 | Milestone | Status | Target date | Actual |
 |-----------|--------|-------------|--------|
 | M0 Planning closed | In progress | After checklist sign-off | — |
-| M1 Authenticated shell | Todo | _TBD_ | — |
+| M1 Authenticated shell | Done | 2026-10-06 | 2026-10-06 (sign-in through Keycloak, branded shell, role-aware navigation, en/hi/ar incl. RTL) |
 | M2 Receive → QC → Available | Todo | _TBD_ | — |
 | M3 Consume + Transfer + Scan + offline | Todo | _TBD_ | — |
 | M4 R1 RC | Todo | _TBD_ | — |
@@ -109,6 +109,14 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-06 (web app)
+
+- **P1-W01–W07 done + verified** in `product/apps/web` (Next.js 15 App Router, React 19, TypeScript strict, next-intl). 176 unit/component tests, ESLint (including a rule that bans colour literals outside the theme module), `tsc --noEmit` and the production build pass in the pinned Node 22 container (`scripts\web.ps1 run check`, `run build`); 16 new gateway-level smoke steps pass in `scripts\smoke.ps1`.
+- What exists: theme tokens validated again in the web app and emitted as CSS variables (W02); en/hi/ar catalogs with a parity test (same keys, same placeholders, no untranslated copy, no brand names, every module/role/error covered; W03); app shell with top bar, icon rail at tablet widths, collapsible sidebar on desktop, modal drawer on phones, facility-scope chip (W04); Keycloak sign-in/out through a BFF with server-held tokens, API proxy `/bff/api/<service>/…` ([ADR-015](../adr/015-web-bff-session.md); W05); all ten R1 modules as routes with role-aware visibility, direct-URL access checks and empty states that say what to do next (W06); RTL smoke for Arabic, both automated (smoke script, message tests) and by hand in a browser at phone and tablet widths (W07).
+- **Verified in a real browser against the running stack:** sign-in as admin and as QC inspector (return-to-page works; Keycloak page opens in the user's language), forced temporary-password change, role-specific navigation (inspector sees Overview/Inventory/QC/Scan only), no-access page on a direct URL, Arabic switch (RTL layout, popover and drawer mirrored, focus moves into the drawer), sign-out ends the Keycloak session (login form is shown again), and no token appears in gateway logs.
+- **Defect found and fixed during verification:** the first sign-out sent `id_token_hint` in the redirect URL, which put a JWT in the gateway access log. Replaced by a back-channel logout (no token in any URL). A middleware redirect with a relative `Location` crashed the Next.js runtime; sign-in redirects are now done by the page (authorisation never depended on middleware). Unmatched `/auth/*` and `/api/*` paths must not fall through to the web catch-all (Keycloak admin console got a 308 from Next); the web router now excludes them.
+- **Known limits (by design, recorded):** facility scope is shown but not switchable until the Facilities module has names to show; logo/favicon URLs are accepted only as same-site paths and render once the asset route exists (P2-C03); no server-side session store (see ADR-015 consequences); `timeZone` is UTC until the platform service exposes the tenant's zone; CI wiring (P1-Q*) not done yet, so the checks run locally via the scripts.
 
 ### 2026-10-06 (service scaffolds)
 

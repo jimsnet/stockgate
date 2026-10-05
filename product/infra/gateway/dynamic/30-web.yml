@@ -1,0 +1,17 @@
+# The web app (Next.js) answers everything that is not /api/* or /auth/*. Those two namespaces belong to the
+# services and Keycloak: anything under them that no explicit router matches (for example the Keycloak admin
+# console) must end in a gateway 404, never reach the web app. /bff/health is for the container healthcheck only.
+# Priority 1 keeps this the last resort.
+http:
+  routers:
+    web:
+      rule: "PathPrefix(`/`) && !PathPrefix(`/api/`) && !PathPrefix(`/auth`) && !Path(`/bff/health`)"
+      priority: 1
+      entryPoints: [web]
+      service: web
+
+  services:
+    web:
+      loadBalancer:
+        servers:
+          - url: "http://web:3000"
