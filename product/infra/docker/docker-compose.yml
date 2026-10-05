@@ -50,6 +50,108 @@ x-py-build-platform: &py-build-platform
       SERVICE_DIR: svc-platform
       APP_MODULE: wms_platform.main:create
 
+x-svc-env-catalog: &svc-env-catalog
+  <<: *svc-env
+  SERVICE: catalog
+
+x-py-build-catalog: &py-build-catalog
+  image: wms/svc-catalog:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-catalog
+      APP_MODULE: wms_catalog.main:create
+
+x-approle-catalog: &approle-catalog
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: catalog }
+
+x-svc-env-inventory: &svc-env-inventory
+  <<: *svc-env
+  SERVICE: inventory
+
+x-py-build-inventory: &py-build-inventory
+  image: wms/svc-inventory:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-inventory
+      APP_MODULE: wms_inventory.main:create
+
+x-approle-inventory: &approle-inventory
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: inventory }
+
+x-svc-env-workflow: &svc-env-workflow
+  <<: *svc-env
+  SERVICE: workflow
+
+x-py-build-workflow: &py-build-workflow
+  image: wms/svc-workflow:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-workflow
+      APP_MODULE: wms_workflow.main:create
+
+x-approle-workflow: &approle-workflow
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: workflow }
+
+x-svc-env-qr: &svc-env-qr
+  <<: *svc-env
+  SERVICE: qr
+
+x-py-build-qr: &py-build-qr
+  image: wms/svc-qr:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-qr
+      APP_MODULE: wms_qr.main:create
+
+x-approle-qr: &approle-qr
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: qr }
+
+x-svc-env-notification: &svc-env-notification
+  <<: *svc-env
+  SERVICE: notification
+
+x-py-build-notification: &py-build-notification
+  image: wms/svc-notification:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-notification
+      APP_MODULE: wms_notification.main:create
+
+x-approle-notification: &approle-notification
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: notification }
+
+# <<x-services>>
+
 services:
   postgres:
     <<: *restart
@@ -351,6 +453,108 @@ services:
     volumes: *approle-platform
     healthcheck: *svc-healthcheck
     networks: [backend]
+
+  migrate-catalog:
+    <<: *py-build-catalog
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-catalog
+    depends_on: *svc-deps
+    volumes: *approle-catalog
+    restart: "no"
+    networks: [backend]
+
+  svc-catalog:
+    <<: [*restart, *py-build-catalog]
+    environment: *svc-env-catalog
+    depends_on:
+      <<: *svc-deps
+      migrate-catalog:
+        condition: service_completed_successfully
+    volumes: *approle-catalog
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  migrate-inventory:
+    <<: *py-build-inventory
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-inventory
+    depends_on: *svc-deps
+    volumes: *approle-inventory
+    restart: "no"
+    networks: [backend]
+
+  svc-inventory:
+    <<: [*restart, *py-build-inventory]
+    environment: *svc-env-inventory
+    depends_on:
+      <<: *svc-deps
+      migrate-inventory:
+        condition: service_completed_successfully
+    volumes: *approle-inventory
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  migrate-workflow:
+    <<: *py-build-workflow
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-workflow
+    depends_on: *svc-deps
+    volumes: *approle-workflow
+    restart: "no"
+    networks: [backend]
+
+  svc-workflow:
+    <<: [*restart, *py-build-workflow]
+    environment: *svc-env-workflow
+    depends_on:
+      <<: *svc-deps
+      migrate-workflow:
+        condition: service_completed_successfully
+    volumes: *approle-workflow
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  migrate-qr:
+    <<: *py-build-qr
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-qr
+    depends_on: *svc-deps
+    volumes: *approle-qr
+    restart: "no"
+    networks: [backend]
+
+  svc-qr:
+    <<: [*restart, *py-build-qr]
+    environment: *svc-env-qr
+    depends_on:
+      <<: *svc-deps
+      migrate-qr:
+        condition: service_completed_successfully
+    volumes: *approle-qr
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  migrate-notification:
+    <<: *py-build-notification
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-notification
+    depends_on: *svc-deps
+    volumes: *approle-notification
+    restart: "no"
+    networks: [backend]
+
+  svc-notification:
+    <<: [*restart, *py-build-notification]
+    environment: *svc-env-notification
+    depends_on:
+      <<: *svc-deps
+      migrate-notification:
+        condition: service_completed_successfully
+    volumes: *approle-notification
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  # <<services>>
 
   # Developer/CI toolbox (profile: tools): pinned Python 3.12 + Poetry, so nothing is needed on the host.
   #   docker compose --profile tools run --rm tools sh -c "cd packages/wms-common && poetry install -q && poetry run pytest"

@@ -6,9 +6,51 @@ http:
       rule: "PathPrefix(`/api/platform/`)"
       entryPoints: [web]
       service: svc-platform
+    api-catalog:
+      rule: "PathPrefix(`/api/catalog/`)"
+      entryPoints: [web]
+      service: svc-catalog
+    api-inventory:
+      rule: "PathPrefix(`/api/inventory/`)"
+      entryPoints: [web]
+      service: svc-inventory
+    api-workflow:
+      rule: "PathPrefix(`/api/workflow/`)"
+      entryPoints: [web]
+      service: svc-workflow
+    api-qr:
+      rule: "PathPrefix(`/api/qr/`)"
+      entryPoints: [web]
+      service: svc-qr
+    api-notification:
+      rule: "PathPrefix(`/api/notification/`)"
+      entryPoints: [web]
+      service: svc-notification
+    # <<routers>>
 
   services:
     svc-platform:
       loadBalancer:
         servers:
           - url: "http://svc-platform:8000"
+    svc-catalog:
+      loadBalancer:
+        servers:
+          - url: "http://svc-catalog:8000"
+    svc-inventory:
+      loadBalancer:
+        servers:
+          - url: "http://svc-inventory:8000"
+    svc-workflow:
+      loadBalancer:
+        servers:
+          - url: "http://svc-workflow:8000"
+    svc-qr:
+      loadBalancer:
+        servers:
+          - url: "http://svc-qr:8000"
+    svc-notification:
+      loadBalancer:
+        servers:
+          - url: "http://svc-notification:8000"
+    # <<services>>
