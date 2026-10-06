@@ -128,7 +128,7 @@ catalog.skus (
 );
 ```
 
-**Per-tenant defaults.** On a tenant's first catalog request the service seeds 5 store kinds (storehouse, production_store, production_floor, stockyard, archive), 10 UoMs (EA, BOX, PACK, SET, ROLL, KG, G, L, ML, M) and the default store `MAIN`. Each seeded row emits its normal `catalog.*_created` event. `tenant_defaults` (`INSERT … ON CONFLICT DO NOTHING`) makes this race-safe.
+**Per-tenant defaults.** On a tenant's first catalog request the service seeds 5 store kinds (storehouse, production_store, production_floor, stockyard, archive), 10 UoMs (EA, BOX, PACK, SET, ROLL, KG, G, L, ML, M) and the default store `MAIN`. Each seeded row emits its normal `catalog.*_created` event. `tenant_defaults` (`INSERT … ON CONFLICT DO NOTHING`) makes this race-safe. Names are stored in English; the web app shows them translated while a record keeps its seeded name, and as typed once renamed.
 
 ### inventory
 

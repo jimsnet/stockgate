@@ -139,6 +139,30 @@
     "action": "शुरुआत पर लौटें"
   },
   "catalog": {
+    "builtin": {
+      "storeKinds": {
+        "storehouse": "भंडार",
+        "production_store": "उत्पादन स्टोर",
+        "production_floor": "उत्पादन फ़्लोर",
+        "stockyard": "स्टॉकयार्ड",
+        "archive": "अभिलेख स्टोर"
+      },
+      "stores": {
+        "MAIN": "मुख्य स्टोर"
+      },
+      "units": {
+        "EA": "नग",
+        "BOX": "डिब्बा",
+        "PACK": "पैक",
+        "SET": "सेट",
+        "ROLL": "रोल",
+        "KG": "किलोग्राम",
+        "G": "ग्राम",
+        "L": "लीटर",
+        "ML": "मिलीलीटर",
+        "M": "मीटर"
+      }
+    },
     "common": {
       "search": "कोड या नाम से खोजें",
       "status": "स्थिति",

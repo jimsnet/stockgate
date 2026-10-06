@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
+import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
 import { CODE_PATTERN, KIND_PATTERN, UOM_PATTERN, type Department, type StoreKind, type Uom } from "./types";
@@ -12,14 +13,15 @@ const KIND_BLANK: FormValues = { code: "", name: "", default_allocatable: true }
 
 export function UnitsView({ canWrite }: { canWrite: boolean }) {
   const t = useTranslations("catalog.units");
+  const displayName = useDisplayName();
   const columns = useMemo<Column<Uom>[]>(
     () => [
       { key: "code", label: t("code"), render: (r) => <code className="code">{r.code}</code> },
-      { key: "name", label: t("name"), render: (r) => r.name },
+      { key: "name", label: t("name"), render: (r) => displayName("units", r) },
       { key: "decimals", label: t("decimals"), render: (r) => r.decimal_places },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t],
+    [t, displayName],
   );
   const fields = useMemo<FieldDef[]>(
     () => [
@@ -89,14 +91,15 @@ export function DepartmentsView({ canWrite }: { canWrite: boolean }) {
 export function StoreKindsView({ canWrite }: { canWrite: boolean }) {
   const t = useTranslations("catalog.storeKinds");
   const common = useTranslations("catalog.common");
+  const displayName = useDisplayName();
   const columns = useMemo<Column<StoreKind>[]>(
     () => [
       { key: "code", label: t("code"), render: (r) => <code className="code">{r.code}</code> },
-      { key: "name", label: t("name"), render: (r) => r.name },
+      { key: "name", label: t("name"), render: (r) => displayName("storeKinds", r) },
       { key: "alloc", label: t("defaultAllocatable"), render: (r) => (r.default_allocatable ? common("yes") : common("no")) },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t, common],
+    [t, common, displayName],
   );
   const fields = useMemo<FieldDef[]>(
     () => [

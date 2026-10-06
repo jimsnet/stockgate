@@ -139,6 +139,30 @@
     "action": "Back to start"
   },
   "catalog": {
+    "builtin": {
+      "storeKinds": {
+        "storehouse": "Storehouse",
+        "production_store": "Production store",
+        "production_floor": "Production floor",
+        "stockyard": "Stockyard",
+        "archive": "Archive"
+      },
+      "stores": {
+        "MAIN": "Main store"
+      },
+      "units": {
+        "EA": "Each",
+        "BOX": "Box",
+        "PACK": "Pack",
+        "SET": "Set",
+        "ROLL": "Roll",
+        "KG": "Kilogram",
+        "G": "Gram",
+        "L": "Litre",
+        "ML": "Millilitre",
+        "M": "Metre"
+      }
+    },
     "common": {
       "search": "Search by code or name",
       "status": "Status",

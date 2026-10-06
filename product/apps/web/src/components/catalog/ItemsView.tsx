@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
+import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
 import { SKU_PATTERN, TRACKING_MODES, type Sku, type Uom } from "./types";
@@ -28,6 +29,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
   const t = useTranslations("catalog.items");
   const common = useTranslations("catalog.common");
   const uoms = useActiveList<Uom>("catalog/v1/uoms");
+  const displayName = useDisplayName();
   const modes = useMemo(() => TRACKING_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) })), [t]);
 
   const columns = useMemo<Column<Sku>[]>(
@@ -75,14 +77,14 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         kind: "select",
         required: true,
         createOnly: true,
-        options: uoms.map((u) => ({ value: u.code, label: `${u.name} (${u.code})` })),
+        options: uoms.map((u) => ({ value: u.code, label: `${displayName("units", u)} (${u.code})` })),
       },
       { name: "shelf_life_days", label: t("shelfLife"), kind: "number", nullable: true, min: 1, max: 36500 },
       { name: "default_block_size", label: t("blockSize"), kind: "number", nullable: true, min: 2, max: 100000, hint: t("blockSizeHint"), visible: usesPacks },
       { name: "requires_qc", label: t("requiresQc"), kind: "checkbox", hint: t("requiresQcHint") },
       { name: "re_qc_on_transfer", label: t("reQc"), kind: "checkbox", hint: t("reQcHint") },
     ],
-    [t, modes, uoms],
+    [t, modes, uoms, displayName],
   );
 
   return (

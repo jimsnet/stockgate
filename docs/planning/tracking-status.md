@@ -118,7 +118,8 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - **P2-C02 done (SKU + UoM + QC/QR policy fields):** units (immutable code and decimals), items with tracking mode, `serialize_on`, default block size, shelf life, `requires_qc` (default on), `re_qc_on_transfer` (default off). Web: new **Items** module (after Inventory).
 - Common: ETag/`If-Match` optimistic concurrency, `catalog.*_created|updated` events with full state on `wms.catalog.events`, stable error codes translated in en/hi/ar. Tests: catalog 38 (real Postgres), web 188; smoke checks the default store, units, tree and that a service account cannot write. Browser-checked in English and Arabic (RTL) on tablet width.
 - **Fixed on the way:** (1) `wms_common` request sessions now commit before the response is sent (FastAPI dependency `scope="function"`); before, a client could read stale data right after a successful write. (2) The compiled catalog image crashed at start because of a PEP 695 generic class; rule added to ADR-017. (3) Web: form dialogs kept red "invalid" borders when reopened; saved/error banners kept the old language after a language switch.
-- **Known limits:** facility deactivation does not check stock yet (comes with inventory, P2-D*); seeded kind/unit names are English data, not translated per language; the facility scope switcher in the header is still not wired.
+- **Owner decisions (2026-10-06):** item writes stay with admins + supervisors; If-Match stays optional (the web app always sends it); built-in store kinds, units and the `MAIN` store are shown translated while they keep their seeded name, a renamed record shows as typed (tests on both sides keep `defaults.py` and the web copy in sync).
+- **Known limits:** facility deactivation does not check stock yet (comes with inventory, P2-D*); the facility scope switcher in the header is still not wired.
 
 ### 2026-10-06 (worker: outbox relay)
 

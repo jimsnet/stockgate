@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
+import hi from "../../../messages/hi.json";
 import { ApiError, api, apiUrl } from "@/lib/api";
+import { SEEDED_NAMES } from "./builtin";
 import { filterTree } from "./FacilitiesView";
 import { toBody, type FieldDef } from "./FormDialog";
 import { UnitsView } from "./MasterDataViews";
@@ -161,5 +163,25 @@ describe("ResourceManager (units)", () => {
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(en.catalog.common.saved));
+  });
+});
+
+describe("built-in names", () => {
+  it("English messages are exactly the names the service seeds", () => {
+    expect(en.catalog.builtin).toEqual(SEEDED_NAMES);
+  });
+
+  it("translates a seeded name but keeps one the tenant renamed", async () => {
+    const renamed = { ...EA, id: "u2", code: "KG", name: "Kilo (bulk)" };
+    vi.stubGlobal("fetch", vi.fn(async () => json({ items: [EA, renamed], total: 2, limit: 50, offset: 0 })));
+    render(
+      <NextIntlClientProvider locale="hi" messages={{ catalog: hi.catalog }}>
+        <UnitsView canWrite={false} />
+      </NextIntlClientProvider>,
+    );
+    const each = (await screen.findByText("EA")).closest("tr")!;
+    expect(within(each).getByText(hi.catalog.builtin.units.EA)).toBeInTheDocument();
+    const kilo = screen.getByText("KG").closest("tr")!;
+    expect(within(kilo).getByText("Kilo (bulk)")).toBeInTheDocument();
   });
 });

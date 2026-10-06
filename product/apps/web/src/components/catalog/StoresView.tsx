@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
+import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues, Mode } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
 import { CODE_PATTERN, type Department, type Store, type StoreKind } from "./types";
@@ -15,7 +16,15 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
   const kinds = useActiveList<StoreKind>("catalog/v1/store-kinds");
   const departments = useActiveList<Department>("catalog/v1/departments");
 
-  const kindName = useCallback((code: string) => kinds.find((k) => k.code === code)?.name ?? code, [kinds]);
+  const displayName = useDisplayName();
+  const kindName = useCallback(
+    (code: string) => {
+      const kind = kinds.find((k) => k.code === code);
+      return kind ? displayName("storeKinds", kind) : code;
+    },
+    [kinds, displayName],
+  );
+  const kindOptions = useMemo(() => kinds.map((k) => ({ value: k.code, label: displayName("storeKinds", k) })), [kinds, displayName]);
   const departmentName = useCallback(
     (id: string | null) => (id ? (departments.find((d) => d.id === id)?.name ?? "…") : common("none")),
     [departments, common],
@@ -33,20 +42,20 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
           </span>
         ),
       },
-      { key: "name", label: t("name"), render: (r) => r.name },
+      { key: "name", label: t("name"), render: (r) => displayName("stores", r) },
       { key: "kind", label: t("kind"), render: (r) => kindName(r.kind_code) },
       { key: "department", label: t("department"), render: (r) => departmentName(r.department_id) },
       { key: "allocatable", label: t("allocatable"), render: (r) => (r.allocatable ? common("yes") : common("no")) },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t, common, kindName, departmentName],
+    [t, common, kindName, departmentName, displayName],
   );
 
   const fields = useMemo<FieldDef[]>(
     () => [
       { name: "code", label: t("code"), kind: "text", required: true, createOnly: true, upper: true, maxLength: 32, pattern: CODE_PATTERN },
       { name: "name", label: t("name"), kind: "text", required: true, maxLength: 200 },
-      { name: "kind_code", label: t("kind"), kind: "select", required: true, options: kinds.map((k) => ({ value: k.code, label: k.name })) },
+      { name: "kind_code", label: t("kind"), kind: "select", required: true, options: kindOptions },
       {
         name: "department_id",
         label: t("department"),
@@ -57,7 +66,7 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
       },
       { name: "allocatable", label: t("allocatable"), kind: "checkbox", hint: t("allocatableHint") },
     ],
-    [t, kinds, departments],
+    [t, kindOptions, departments],
   );
 
   // A new store takes its kind's default for "allocatable" (an archive is not allocatable, for example)
@@ -85,7 +94,7 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
         department_id: r.department_id ?? "",
         allocatable: r.allocatable,
       })}
-      filters={[{ name: "kind_code", label: t("allKinds"), options: kinds.map((k) => ({ value: k.code, label: k.name })) }]}
+      filters={[{ name: "kind_code", label: t("allKinds"), options: kindOptions }]}
       canToggle={(r) => !r.is_default}
       extraActions={(r, run) =>
         !r.is_default && r.status === "active" && r.allocatable ? (
