@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API). Next: workflows P2-F*, then QR scan/print P2-Q*. Scope includes camera + offline scan |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes). Next: QR scan/print P2-Q*, then the web screens for inventory and workflows. Scope includes camera + offline scan |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -111,6 +111,19 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (workflows: receipts, QC, stock issues, transfers)
+
+- **P2-F01–F04 done (API, svc-workflow), under `/api/workflow/v1`:** inbound receipts (`draft → posting → posted`), QC inspections opened automatically for stock that arrives pending (partial pass/fail per line, one `qc` transaction on completion), stock issues (`submit → approve` reserves FEFO/FIFO → `fulfill` consumes the reservations; cancelling an approved issue releases them), transfers along tenant transfer routes (route and kind chosen at creation, approval when the route asks for it, ship → in transit → receive, re-QC opens an inspection) with five template routes per tenant. Numbers `RC-`/`QC-`/`IS-`/`TR-000001`. Roles and facility scope as in 06-api-design §5. Every status change is published as `workflow.document_status_changed`.
+- **Workflow and inventory talk only over Kafka (Q24):** workflow publishes `workflow.posting_requested` with one inventory transaction (key `wf:<document>:<action>:<attempt>`, actor = the user); inventory posts it in a savepoint and answers with the transaction's event, or with the new `inventory.posting_rejected`. Workflow applies an answer only when it carries the key the document waits for; a refusal returns the document to its previous status with `last_error` (no `failed` status). Architecture, domain, data model, API and topic docs updated.
+- **Inventory additions:** `transfer_out` / `transfer_in` kinds, `inventory.transit` table (migration 0003), `GET /transit`, events `inventory.transfer_shipped` / `inventory.transfer_received`, up to 10 000 lines per transaction (one per unit), and the consumer of posting requests. Shared library: `wms_common.consumers` (runs a service's consumers) and `wms_common.replica` (catalog copy handlers), now used by inventory and workflow.
+- Tests: workflow 20 (real Postgres; inventory's answers fed through the real handlers: posting, rejection and retry, late answers ignored, inspections, issues, transfers, route matching and approvals, scopes), inventory 37, wms-common 72. Smoke now proves a live Kafka round trip (a transfer shipping more than exists comes back to draft with inventory's refusal code). Both images pass the protection check.
+- **Gaps (for the owner):**
+  1. Every stock issue needs a supervisor's approval; there is no tenant setting to skip it, and no self-approval rule (a supervisor may approve their own issue or transfer).
+  2. Issues are fulfilled in one go (no partial fulfilment or back-orders); reservations made on approval still never expire.
+  3. A document that refers to a SKU, facility or store created a moment ago may be refused with `*_NOT_FOUND` until workflow's catalog copy catches up; the user retries.
+  4. An inspection has one line per stock item, so a serialized receipt of 1 000 units means 1 000 lines to decide (decisions can be sent in bulk; a "pass all" shortcut is not there yet).
+  5. Workflow documents have no web screens yet, and no QR scan actions (P2-Q*).
+
 ### 2026-10-06 (inventory: ledger, packs, QC, FEFO/FIFO, reservations)
 
 - **P2-D01–D07 done (API, svc-inventory):** local copy of catalog SKUs, units, facilities and stores filled from `wms.catalog.events` (inbox-backed consumer, newer `version` wins; the topic is now compacted so a new consumer rebuilds the whole copy). Stock model per ADR-004/ADR-012: lots, packs with expiry groups or serial units, holdings per position and QC state, the `balances` view (`on_hand`, `pending_qc`, `qc_failed`, `reserved`, `expired`, `available`), append-only ledger. One command API `POST /transactions` with kinds `receipt`, `qc`, `consumption`, `adjustment`, `serialize`, `reserve`, `release`: atomic, idempotent (replay returns the stored result), per-SKU advisory locks, unit precision checked. Reads: `/balances`, `/stock`, `/packs`, `/packs/{id}`, `/ledger`, `/reservations`, `/transactions/{id}`, `POST /allocations/preview` (FEFO/FIFO), all limited to the caller's facility scope. One outbox event per transaction on `wms.inventory.events`.
@@ -119,10 +132,10 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - **Infra fix found on the way:** Kafka kept its data in `/tmp` inside the container instead of the `kafka-data` volume, so every re-create lost all topics and messages (the catalog events of earlier sessions were gone). `KAFKA_LOG_DIRS` now points at the volume. The dev stack's catalog events were published again to fill the inventory copy.
 - **Owner defaults applied (questionnaire was cancelled; change any of them):** pack codes are tenant-wide `P-000123` (units `P-000123-1`, groups `P-000123-G1`); expired stock stays on hand but is never allocatable, reservable or consumable; a missing expiry defaults to receipt date + SKU shelf life; a missing lot code is generated as `L-YYYYMMDD-NNN`.
 - **Open gaps (for the owner):**
-  1. Postings come only from the service account (and adjustments from admins/supervisors) until the workflow documents (P2-F) exist; there is no inventory UI yet.
+  1. ~~Postings come only from the service account until the workflow documents exist~~ closed by P2-F01–F04 (see the next note); there is no inventory UI yet.
   2. Supplier QR / supplier lot code on a pack, and duplicate-scan protection, come with P2-Q03a. QR identities for packs and units (svc-qr registry, resolve) come with P2-Q01; inventory codes are already the values those labels will carry.
   3. Reservations do not expire; nothing sweeps stale ones yet.
-  4. In-transit stock and transfers come with P2-F04.
+  4. ~~In-transit stock and transfers come with P2-F04~~ closed: `transfer_out` / `transfer_in` and `inventory.transit`.
   5. Deactivating a facility or store in the catalog does not yet check whether stock is still there.
   6. A catalog record published before an inventory copy existed is only recovered because the topic is compacted; there is no "resend catalog" admin action yet.
 

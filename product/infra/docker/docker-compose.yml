@@ -564,6 +564,8 @@ services:
       <<: *svc-deps
       migrate-workflow:
         condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
     volumes: *approle-workflow
     healthcheck: *svc-healthcheck
     networks: [backend]

@@ -85,6 +85,40 @@ foreach ($svc in $Services) {
             Check 'catalog SKU is known to inventory (allocation preview)' ($status -eq 200) "status $status"
         }
     }
+    if ($svc -eq 'workflow') {
+        Check 'QC queue answers' ((StatusOf { Invoke-RestMethod "$url/inspections?status=open" -Headers $auth }) -eq 200)
+        Check 'transfer routes exist' (@(Invoke-RestMethod "$url/transfer-routes" -Headers $auth).Count -ge 1)
+        # Round trip over Kafka without changing stock: ship more than exists; inventory refuses and the
+        # transfer returns to draft with the refusal's code.
+        $sku = @((Invoke-RestMethod "$Base/api/catalog/v1/skus?limit=1" -Headers $auth).items) | Select-Object -First 1
+        $facilities = @((Invoke-RestMethod "$Base/api/catalog/v1/facilities?limit=2" -Headers $auth).items)
+        $store = @((Invoke-RestMethod "$Base/api/catalog/v1/stores" -Headers $auth).items | Where-Object { $_.is_default }) | Select-Object -First 1
+        if ($sku -and $facilities.Count -ge 2 -and $store) {
+            $body = @{
+                from_facility_id = $facilities[0].id; from_store_id = $store.id
+                to_facility_id = $facilities[1].id; to_store_id = $store.id
+                lines = @(@{ sku_id = $sku.id; quantity = '999999' })
+            } | ConvertTo-Json -Depth 4
+            $transfer = $null
+            for ($i = 0; $i -lt 15 -and -not $transfer; $i++) {
+                try { $transfer = Invoke-RestMethod -Method Post "$url/transfers" -Headers $auth -ContentType 'application/json' -Body $body }
+                catch { Start-Sleep 2 }  # the catalog copy may still be filling after a fresh start
+            }
+            Check 'transfer draft created' ([bool]$transfer)
+            if ($transfer) {
+                $null = Invoke-RestMethod -Method Post "$url/transfers/$($transfer.id)/ship" -Headers $auth
+                $state = $null
+                for ($i = 0; $i -lt 20; $i++) {
+                    $state = Invoke-RestMethod "$url/transfers/$($transfer.id)" -Headers $auth
+                    if ($state.status -ne 'shipping') { break }
+                    Start-Sleep 1
+                }
+                Check 'inventory answered the posting request over Kafka' ($state.status -eq 'draft' -and $state.last_error.code) "status $($state.status) $($state.last_error.code)"
+                $null = Invoke-RestMethod -Method Post "$url/transfers/$($transfer.id)/cancel" -Headers $auth
+            }
+        }
+        else { Write-Host '  (skipped the Kafka round trip: needs a SKU, two facilities and a default store)' }
+    }
     $probe = if ($svc -eq 'platform') { "$url/me" } else { "$url/info" }
     Check 'no token -> 401' ((StatusOf { Invoke-RestMethod $probe }) -eq 401)
     Check 'garbage token -> 401' ((StatusOf { Invoke-RestMethod $probe -Headers @{ Authorization = 'Bearer a.b.c' } }) -eq 401)

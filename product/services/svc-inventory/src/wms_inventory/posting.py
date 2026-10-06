@@ -22,7 +22,7 @@ from wms_common.auth import Principal
 from wms_common.errors import Conflict, NotFound, ProblemError
 
 from .common import Catalog, Facility, Row, Sku, Store, check_precision, require_active
-from .models import CreatedItem, CreatedPack, Movement, QcStatus, ReservationOut
+from .models import CreatedItem, CreatedPack, Movement, QcStatus, ReservationOut, TransitOut
 
 ZERO = Decimal(0)
 
@@ -85,6 +85,7 @@ class Posting:
         self.packs: list[CreatedPack] = []
         self.items: list[CreatedItem] = []
         self.reservations: list[ReservationOut] = []
+        self.transit: list[TransitOut] = []
         self._item_cache: dict[UUID, Item] = {}
 
     # --- locking and lookups ---------------------------------------------------------------------------

@@ -214,21 +214,23 @@ Create issue (draft) → allocation preview (QC-cleared available only)
 workflow  create transfer (from facility+store → to facility+store, reason)
           → matched against enabled TransferRoute (else rejected: no route)
           → kind derived: relocation | custody | relocation_custody
+workflow  approve, when the route requires it   → status approved
 workflow  ship (UI or scan "Mark transferred")  → status shipping
-          → outbox event workflow.transfer_ship_requested   (topic wms.workflow.events)
-inventory consumes it → checks availability, posts ledger transfer_out
-          → outbox event inventory.transfer_shipped  (or inventory.transfer_rejected)
-workflow consumes it → in_transit  (or failed)
+          → outbox event workflow.posting_requested {transfer_out}   (topic wms.workflow.events)
+inventory consumes it → checks availability, posts ledger transfer_out, records the stock in transit
+          → outbox event inventory.transfer_shipped  (or inventory.posting_rejected)
+workflow consumes it → in_transit  (or back to draft/approved with last_error)
 workflow  receive (scan "Mark received")        → status receiving
-          → outbox event workflow.transfer_receive_requested
+          → outbox event workflow.posting_requested {transfer_in}
 inventory consumes it → posts ledger transfer_in (to destination store/facility)
-          → outbox event inventory.transfer_received
-workflow consumes it → received
+          → outbox event inventory.transfer_received  (or inventory.posting_rejected)
+workflow consumes it → received; stock that arrived pending opens a QC inspection
+          (a rejection returns it to in_transit)
   → re-QC only if the route says so; to a non-allocatable store (archive): stock stays
     on-hand but leaves "available"
 ```
 
-Workflow and inventory never call each other directly for transfers; they only exchange events, and no service contains a hard-coded source/destination list. Handlers are idempotent (event id), so redelivery cannot post a leg twice.
+Workflow and inventory never call each other directly (receipts, QC, issues and transfers alike); they only exchange events, and no service contains a hard-coded source/destination list. Handlers are idempotent (event id, and the request's idempotency key), so redelivery cannot post a leg twice. Workflow applies an answer only when it carries the key the document is waiting for. There is no `failed` status: a refused posting returns the document to its previous status with the problem in `last_error`, and the user retries.
 
 Allocation (FEFO/FIFO) for an issue is scoped to the **store(s)** the requesting department may draw from; a production-floor issue draws from the production-floor store, not from the storehouse.
 

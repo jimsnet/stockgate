@@ -9,9 +9,9 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 | Topic | Producer | Consumers | Key | Partitions | Retention |
 |-------|----------|-----------|-----|-----------|-----------|
 | `wms.platform.events` | svc-platform (outbox) | notification, others | tenant/branding id | 3 | 7 d |
-| `wms.catalog.events` | svc-catalog (outbox) | inventory (local copy, group `wms.inventory.catalog-events`) | record id | 3 | compacted: latest event per record kept for good |
-| `wms.inventory.events` | svc-inventory (outbox) | workflow, notification | transaction id | 6 | 7 d |
-| `wms.workflow.events` | svc-workflow (outbox) | inventory (posts transfer legs), notification | document id (transfer id keeps its events ordered) | 3 | 7 d |
+| `wms.catalog.events` | svc-catalog (outbox) | inventory and workflow (local copies, groups `wms.inventory.catalog-events`, `wms.workflow.catalog-events`) | record id | 3 | compacted: latest event per record kept for good |
+| `wms.inventory.events` | svc-inventory (outbox) | workflow (answers to its posting requests, group `wms.workflow.inventory-events`), notification | transaction id (rejections: document id) | 6 | 7 d |
+| `wms.workflow.events` | svc-workflow (outbox) | inventory (posting requests, group `wms.inventory.workflow-events`), notification | document id (one document's events stay ordered) | 3 | 7 d |
 | `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
 | `wms.notification.commands` | any service (outbox) | svc-notification (group `wms.notification.commands`) | aggregate id | 3 | 3 d |
 | `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |
@@ -29,19 +29,23 @@ One event per posted transaction (aggregate `transaction`, key = transaction id)
 | `serialize` | `inventory.units_serialized` |
 | `reserve` | `inventory.stock_reserved` |
 | `release` | `inventory.reservation_released` |
+| `transfer_out` | `inventory.transfer_shipped` (with `transit`) |
+| `transfer_in` | `inventory.transfer_received` |
 
 Events of different transactions on the same SKU are not ordered relative to each other. A consumer that needs current quantities reads them from the inventory API instead of summing events.
 
-## Transfer events (planned, P2-F04)
+## Workflow ⇄ inventory (posting requests)
 
-Transfers are a conversation between workflow and inventory over Kafka; neither calls the other directly and no source/destination is hard-coded (tenant **transfer routes** are data).
+Workflow documents (receipts, QC inspections, issues, transfers) change stock only through this conversation; neither service calls the other, and no source/destination is hard-coded (tenant **transfer routes** are data).
 
 | Event | Topic | Producer | Reaction |
 |-------|-------|----------|----------|
-| `workflow.transfer_ship_requested` | `wms.workflow.events` | workflow | inventory checks availability, posts `transfer_out` |
-| `inventory.transfer_shipped` / `inventory.transfer_rejected` | `wms.inventory.events` | inventory | workflow moves to `in_transit` / `failed` |
-| `workflow.transfer_receive_requested` | `wms.workflow.events` | workflow | inventory posts `transfer_in` |
-| `inventory.transfer_received` | `wms.inventory.events` | inventory | workflow marks `received` |
+| `workflow.posting_requested` | `wms.workflow.events` | workflow | `{transaction}`: the same body as `POST /transactions` (idempotency key `wf:<document>:<action>:<attempt>`, document reference). Inventory posts it as the envelope's actor, in its own savepoint |
+| the transaction's event (table above) | `wms.inventory.events` | inventory | workflow moves the document on (e.g. `posting → posted`, `shipping → in_transit`) |
+| `inventory.posting_rejected` | `wms.inventory.events` | inventory | `{idempotency_key, kind, document_type, document_id, status, code, detail, extras}`; nothing was posted. Workflow returns the document to its previous status with `last_error` |
+| `workflow.document_status_changed` | `wms.workflow.events` | workflow | `{document_type, id, number, status, previous_status}` for notifications |
+
+Workflow applies an answer only when its idempotency key is the one the document is waiting for, so late answers to an earlier attempt and redeliveries change nothing; inventory returns the stored result for a repeated key without posting again.
 
 ## Conventions
 

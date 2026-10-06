@@ -5,8 +5,9 @@ and the same body returns the stored result (``200``, header ``Idempotent-Replay
 again; the same key with a different body is refused (``409 IDEMPOTENCY_KEY_REUSED``). A request that fails
 leaves nothing behind, so it can be retried with the same key.
 
-Roles: documents (receipts, QC, issues) are posted by the workflow service's account; stock corrections
-(``adjustment``) may also be posted by supervisors and administrators, with a reason.
+Roles: documents (receipts, QC, issues, transfers) are posted by the workflow service, normally through
+``workflow.posting_requested`` events (``workflow_requests``) and otherwise with its service account; stock
+corrections (``adjustment``) may also be posted by supervisors and administrators, with a reason.
 """
 
 from __future__ import annotations
@@ -19,12 +20,13 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, Response
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import Conflict, Forbidden, NotFound
 from wms_common.outbox import enqueue_event
 
-from . import kinds
+from . import kinds, transfers
 from .allocation import PreviewIn, PreviewOut, allocate
 from .common import ADJUST_ROLES, SERVICE_ROLES, Catalog, Poster, Reader
 from .models import TransactionIn, TransactionOut
@@ -40,6 +42,8 @@ _POST: dict[str, Callable[[Posting, Any], Awaitable[None]]] = {
     "serialize": kinds.post_serialize,
     "reserve": kinds.post_reserve,
     "release": kinds.post_release,
+    "transfer_out": transfers.post_transfer_out,
+    "transfer_in": transfers.post_transfer_in,
 }
 
 _EVENTS = {
@@ -49,6 +53,8 @@ _EVENTS = {
     "serialize": "inventory.units_serialized",
     "reserve": "inventory.stock_reserved",
     "release": "inventory.reservation_released",
+    "transfer_out": "inventory.transfer_shipped",
+    "transfer_in": "inventory.transfer_received",
 }
 
 
@@ -70,6 +76,16 @@ async def post_transaction(
     response: Response,
 ) -> TransactionOut:
     _allowed(principal, body.kind)
+    out, replayed = await execute(session, principal, body)
+    if replayed:
+        response.status_code = 200
+        response.headers["Idempotent-Replayed"] = "true"
+    return out
+
+
+async def execute(session: AsyncSession, principal: Principal, body: Any) -> tuple[TransactionOut, bool]:
+    """Post ``body`` (a ``TransactionIn``) in the caller's transaction. Returns the result and whether it
+    is the stored result of an earlier request with the same key (nothing was posted this time)."""
     request_hash = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
     occurred_at = datetime.now(UTC)
     transaction_id = uuid4()
@@ -96,7 +112,7 @@ async def post_transaction(
         )
     ).scalar_one_or_none()
     if claimed is None:
-        return await _replay(session, principal, body.idempotency_key, request_hash, response)
+        return await _replay(session, principal, body.idempotency_key, request_hash), True
 
     posting = Posting(
         session,
@@ -122,6 +138,7 @@ async def post_transaction(
         packs=posting.packs,
         stock_items=posting.items,
         reservations=posting.reservations,
+        transit=posting.transit,
     )
     await session.execute(
         text(
@@ -130,12 +147,10 @@ async def post_transaction(
         {"r": out.model_dump_json(), "t": principal.tenant_id, "id": transaction_id},
     )
     await _emit(session, principal, out)
-    return out
+    return out, False
 
 
-async def _replay(
-    session: Session, principal: Principal, key: str, request_hash: str, response: Response
-) -> TransactionOut:
+async def _replay(session: AsyncSession, principal: Principal, key: str, request_hash: str) -> TransactionOut:
     row = (
         (
             await session.execute(
@@ -153,12 +168,10 @@ async def _replay(
         raise Conflict(
             "This idempotency key was already used for a different request", code="IDEMPOTENCY_KEY_REUSED"
         )
-    response.status_code = 200
-    response.headers["Idempotent-Replayed"] = "true"
     return TransactionOut.model_validate(row["result"])
 
 
-async def _emit(session: Session, principal: Principal, out: TransactionOut) -> None:
+async def _emit(session: AsyncSession, principal: Principal, out: TransactionOut) -> None:
     payload = out.model_dump(mode="json")
     batches: list[tuple[str, dict[str, Any]]] = []
     if out.kind == "qc":

@@ -1,0 +1,203 @@
+"""What every workflow document shares: numbers, status changes, and asking inventory to post.
+
+A document never changes stock itself. When a user posts, approves, ships… workflow emits
+``workflow.posting_requested`` (one inventory transaction, idempotency key ``wf:<document>:<action>:<n>``)
+and moves the document into a waiting status (``posting``, ``reserving``, ``shipping``…). Inventory
+answers with the transaction's event or ``inventory.posting_rejected``; ``inventory_events`` applies the
+answer only if it carries the key the document is waiting for (``pending_key``), so a late or repeated
+answer is ignored. A rejection returns the document to where it was, with the problem in ``last_error``.
+
+Every status change is also published as ``workflow.document_status_changed`` (for notifications).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from wms_common.auth import Principal
+from wms_common.errors import Conflict, NotFound
+from wms_common.outbox import enqueue_event
+
+from .common import Row
+
+POSTING_REQUESTED = "workflow.posting_requested"
+STATUS_CHANGED = "workflow.document_status_changed"
+
+# document type (as inventory records it) -> table, number prefix, not-found code
+DOCUMENTS: dict[str, tuple[str, str, str]] = {
+    "inbound_receipt": ("receipts", "RC", "RECEIPT_NOT_FOUND"),
+    "quality_inspection": ("inspections", "QC", "INSPECTION_NOT_FOUND"),
+    "stock_issue": ("issues", "IS", "ISSUE_NOT_FOUND"),
+    "transfer": ("transfers", "TR", "TRANSFER_NOT_FOUND"),
+}
+
+
+class ProblemOut(BaseModel):
+    """Why inventory refused the last posting request (codes as in the inventory API)."""
+
+    code: str
+    detail: str | None = None
+    status: int | None = None
+    extras: dict[str, Any] = {}
+    at: datetime | None = None
+
+
+async def next_number(session: AsyncSession, tenant_id: UUID, document_type: str) -> str:
+    table, prefix, _ = DOCUMENTS[document_type]
+    value = (
+        await session.execute(
+            text(
+                "INSERT INTO workflow.code_counters (tenant_id, name, value) VALUES (:t, :n, 1) "
+                "ON CONFLICT (tenant_id, name) DO UPDATE SET value = workflow.code_counters.value + 1 "
+                "RETURNING value"
+            ),
+            {"t": tenant_id, "n": table},
+        )
+    ).scalar_one()
+    return f"{prefix}-{int(value):06d}"
+
+
+async def load(
+    session: AsyncSession, document_type: str, tenant_id: UUID, document_id: UUID, *, lock: bool = False
+) -> Row:
+    table, _, not_found = DOCUMENTS[document_type]
+    statement = f"SELECT * FROM workflow.{table} WHERE tenant_id = :t AND id = :i"  # noqa: S608
+    if lock:
+        statement += " FOR UPDATE"
+    row = (
+        (await session.execute(text(statement), {"t": tenant_id, "i": document_id})).mappings().one_or_none()
+    )
+    if row is None:
+        raise NotFound("Document not found", code=not_found)
+    return row
+
+
+def require_status(row: Row, *allowed: str) -> None:
+    if row["status"] not in allowed:
+        raise Conflict(
+            f"Not possible while the document is {row['status']}",
+            code="INVALID_STATUS",
+            extras={"status": row["status"], "allowed": list(allowed)},
+        )
+
+
+async def update(
+    session: AsyncSession,
+    document_type: str,
+    row: Row,
+    actor: str,
+    values: Mapping[str, Any],
+) -> Row:
+    """Apply ``values`` (column names from our code), bump the version, publish a status change."""
+    table = DOCUMENTS[document_type][0]
+    sets = "".join(f"{column} = {placeholder(column, value)}, " for column, value in values.items())
+    statement = (
+        f"UPDATE workflow.{table} SET {sets}version = version + 1, updated_at = now(), "  # noqa: S608
+        "updated_by = :_actor WHERE tenant_id = :_t AND id = :_id RETURNING *"
+    )
+    params = {k: jsonable(v) for k, v in values.items()}
+    new = (
+        (
+            await session.execute(
+                text(statement), {**params, "_actor": actor, "_t": row["tenant_id"], "_id": row["id"]}
+            )
+        )
+        .mappings()
+        .one()
+    )
+    if new["status"] != row["status"]:
+        await status_changed(session, document_type, new, actor, previous=row["status"])
+    return new
+
+
+async def status_changed(
+    session: AsyncSession, document_type: str, row: Row, actor: str, *, previous: str | None
+) -> None:
+    await enqueue_event(
+        session,
+        domain="workflow",
+        tenant_id=row["tenant_id"],
+        event_type=STATUS_CHANGED,
+        aggregate_type=document_type,
+        aggregate_id=str(row["id"]),
+        payload={
+            "document_type": document_type,
+            "id": str(row["id"]),
+            "number": row["number"],
+            "status": row["status"],
+            "previous_status": previous,
+        },
+        actor=actor,
+    )
+
+
+async def request_posting(
+    session: AsyncSession,
+    principal: Principal,
+    document_type: str,
+    row: Row,
+    *,
+    action: str,
+    transaction: dict[str, Any],
+    status: str,
+    values: Mapping[str, Any] | None = None,
+) -> Row:
+    """Ask inventory to post ``transaction`` for this document and wait in ``status``."""
+    attempts = int(row["attempts"]) + 1
+    key = f"wf:{row['id']}:{action}:{attempts}"
+    body = {
+        **transaction,
+        "idempotency_key": key,
+        "document_type": document_type,
+        "document_id": str(row["id"]),
+    }
+    await enqueue_event(
+        session,
+        domain="workflow",
+        tenant_id=principal.tenant_id,
+        event_type=POSTING_REQUESTED,
+        aggregate_type=document_type,
+        aggregate_id=str(row["id"]),
+        payload={"transaction": body},
+        actor=principal.user_id,
+    )
+    return await update(
+        session,
+        document_type,
+        row,
+        principal.user_id,
+        {**(values or {}), "status": status, "pending_key": key, "attempts": attempts, "last_error": None},
+    )
+
+
+def rejection(payload: Mapping[str, Any], occurred_at: str) -> dict[str, Any]:
+    return {
+        "code": payload.get("code") or "POSTING_REJECTED",
+        "detail": payload.get("detail"),
+        "status": payload.get("status"),
+        "extras": payload.get("extras") or {},
+        "at": occurred_at,
+    }
+
+
+def last_error(row: Row) -> ProblemOut | None:
+    value = row["last_error"]
+    return ProblemOut.model_validate(value) if value else None
+
+
+def placeholder(column: str, value: Any) -> str:
+    """Bind placeholder for ``column``; JSON values (dicts, lists) are cast to jsonb."""
+    return f"CAST(:{column} AS jsonb)" if isinstance(value, dict | list) else f":{column}"
+
+
+def jsonable(value: Any) -> Any:
+    if isinstance(value, dict | list):
+        return json.dumps(value, default=str)
+    return value

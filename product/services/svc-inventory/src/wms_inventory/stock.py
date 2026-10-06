@@ -1,4 +1,5 @@
-"""Read APIs: balances, stock on hand, packs, ledger, reservations. All limited to the caller's facilities."""
+"""Read APIs: balances, stock on hand, packs, ledger, reservations, in-transit stock. All limited to the
+caller's facilities."""
 
 from __future__ import annotations
 
@@ -450,4 +451,76 @@ async def list_reservations(
     )
     return Page[ReservationRow](
         items=[ReservationRow.model_validate(dict(r)) for r in rows], total=total, limit=limit, offset=offset
+    )
+
+
+# --- in transit ----------------------------------------------------------------------------------------
+
+
+class TransitRow(BaseModel):
+    id: UUID
+    stock_item_id: UUID
+    code: str
+    sku_id: UUID
+    sku_code: str
+    qc_status: QcStatus
+    quantity: Qty
+    from_facility_id: UUID
+    from_facility_code: str
+    from_store_id: UUID
+    from_store_code: str
+    to_facility_id: UUID
+    to_facility_code: str
+    to_store_id: UUID
+    to_store_code: str
+    document_type: str
+    document_id: UUID
+    status: Literal["in_transit", "received"]
+    expiry_date: date | None
+    shipped_at: datetime
+    received_at: datetime | None
+
+
+@router.get("/transit", summary="Stock shipped by a transfer and not yet (or already) received")
+async def list_transit(
+    principal: Reader,
+    session: Session,
+    document_type: Annotated[str | None, Query(max_length=40)] = None,
+    document_id: UUID | None = None,
+    sku_id: UUID | None = None,
+    status: Literal["in_transit", "received"] | None = "in_transit",
+    limit: LimitQuery = 50,
+    offset: OffsetQuery = 0,
+) -> Page[TransitRow]:
+    params: dict[str, Any] = {"t": principal.tenant_id}
+    # visible when either end of the transfer is in the caller's scope
+    where = [
+        "x.tenant_id = :t",
+        f"({scope_sql(principal, 'ff.path', params)} OR {scope_sql(principal, 'tf.path', params)})",
+    ]
+    for column, value in (
+        ("document_type", document_type),
+        ("document_id", document_id),
+        ("sku_id", sku_id),
+        ("status", status),
+    ):
+        if value is not None:
+            where.append(f"x.{column} = :{column}")
+            params[column] = value
+    select = (
+        "SELECT x.*, i.code, i.expiry_date, k.sku_code, ff.code AS from_facility_code, "
+        "fs.code AS from_store_code, tf.code AS to_facility_code, ts.code AS to_store_code "
+        "FROM inventory.transit x "
+        "JOIN inventory.stock_items i ON i.tenant_id = x.tenant_id AND i.id = x.stock_item_id "
+        "JOIN inventory.skus k ON k.tenant_id = x.tenant_id AND k.id = x.sku_id "
+        "JOIN inventory.facilities ff ON ff.tenant_id = x.tenant_id AND ff.id = x.from_facility_id "
+        "JOIN inventory.stores fs ON fs.tenant_id = x.tenant_id AND fs.id = x.from_store_id "
+        "JOIN inventory.facilities tf ON tf.tenant_id = x.tenant_id AND tf.id = x.to_facility_id "
+        "JOIN inventory.stores ts ON ts.tenant_id = x.tenant_id AND ts.id = x.to_store_id"
+    )
+    total, rows = await _page(
+        session, select, where, params, order_sql="x.shipped_at, i.code, x.id", limit=limit, offset=offset
+    )
+    return Page[TransitRow](
+        items=[TransitRow.model_validate(dict(r)) for r in rows], total=total, limit=limit, offset=offset
     )

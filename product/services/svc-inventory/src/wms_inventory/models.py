@@ -123,6 +123,39 @@ class ReleaseLine(Body):
     quantity: Quantity | None = None  # None = everything still open
 
 
+class TransferOutLine(Body):
+    """Ship stock from one position towards another: a chosen stock item, or by SKU in FEFO order.
+
+    ``facility_id`` / ``store_id`` are the source position. By SKU, only free (unreserved) stock in the
+    given QC state at exactly that position is taken, earliest expiry first; expired stock is moved too.
+    """
+
+    stock_item_id: UUID | None = None
+    sku_id: UUID | None = None
+    facility_id: UUID
+    store_id: UUID
+    to_facility_id: UUID
+    to_store_id: UUID
+    qc_status: QcStatus = "passed"
+    quantity: Quantity
+
+    @model_validator(mode="after")
+    def _form(self) -> Self:
+        if (self.stock_item_id is None) == (self.sku_id is None):
+            raise ValueError("give exactly one of stock_item_id or sku_id")
+        if self.facility_id == self.to_facility_id and self.store_id == self.to_store_id:
+            raise ValueError("a transfer must change the facility, the store, or both")
+        return self
+
+
+class TransferInLine(Body):
+    """Put in-transit stock into its destination. ``re_qc`` (from the transfer route) sends QC-passed stock
+    of SKUs marked ``re_qc_on_transfer`` back to ``pending``; other stock keeps its QC state."""
+
+    transit_id: UUID
+    re_qc: bool = False
+
+
 # --- transactions ----------------------------------------------------------------------------------
 
 
@@ -139,7 +172,8 @@ class _Transaction(Body):
         return self
 
 
-Lines = Field(min_length=1, max_length=500)
+# A QC decision or a transfer covers every unit of a document one by one, so allow as many lines as units.
+Lines = Field(min_length=1, max_length=MAX_UNITS_PER_LINE)
 
 
 class ReceiptTransaction(_Transaction):
@@ -189,6 +223,24 @@ class ReleaseTransaction(_Transaction):
     lines: list[ReleaseLine] = Lines
 
 
+class _DocumentTransaction(_Transaction):
+    @model_validator(mode="after")
+    def _owner(self) -> Self:
+        if self.document_id is None:
+            raise ValueError("a transfer belongs to a document (document_type, document_id)")
+        return self
+
+
+class TransferOutTransaction(_DocumentTransaction):
+    kind: Literal["transfer_out"]
+    lines: list[TransferOutLine] = Lines
+
+
+class TransferInTransaction(_DocumentTransaction):
+    kind: Literal["transfer_in"]
+    lines: list[TransferInLine] = Lines
+
+
 TransactionIn = Annotated[
     ReceiptTransaction
     | QcTransaction
@@ -196,7 +248,9 @@ TransactionIn = Annotated[
     | AdjustmentTransaction
     | SerializeTransaction
     | ReserveTransaction
-    | ReleaseTransaction,
+    | ReleaseTransaction
+    | TransferOutTransaction
+    | TransferInTransaction,
     Field(discriminator="kind"),
 ]
 
@@ -251,6 +305,23 @@ class ReservationOut(BaseModel):
     expiry_date: date | None
 
 
+class TransitOut(BaseModel):
+    """Stock between two positions: shipped by ``transfer_out``, not yet received by ``transfer_in``."""
+
+    id: UUID
+    stock_item_id: UUID
+    code: str
+    sku_id: UUID
+    qc_status: QcStatus  # as shipped; may become pending on receipt (re-QC)
+    quantity: Qty
+    from_facility_id: UUID
+    from_store_id: UUID
+    to_facility_id: UUID
+    to_store_id: UUID
+    status: Literal["in_transit", "received"]
+    expiry_date: date | None
+
+
 class TransactionOut(BaseModel):
     id: UUID
     kind: str
@@ -263,3 +334,4 @@ class TransactionOut(BaseModel):
     packs: list[CreatedPack]
     stock_items: list[CreatedItem]
     reservations: list[ReservationOut]
+    transit: list[TransitOut] = []

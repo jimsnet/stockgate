@@ -155,6 +155,12 @@ Not built yet: `/dashboard` (aggregates for the overview page).
 | `serialize` | `service_worker` | `stock_item_id` (a serialize-on-demand group), `facility_id`, `store_id`, `qc_status` (default `passed`), `quantity` (units) | Splits units off the group as `{pack}-{n}`, numbering on from the highest index |
 | `reserve` | `service_worker` | either a pick (`stock_item_id`, `facility_id`, `store_id`) or `sku_id` + `strategy`; `quantity` | Reserves available stock for the transaction's document (required) |
 | `release` | `service_worker` | `reservation_id`, `quantity`? (default all open) | Gives reserved stock back |
+| `transfer_out` | `service_worker` | `stock_item_id` or `sku_id` (free stock at exactly that position, earliest expiry first, expired included), `facility_id`, `store_id` (source), `to_facility_id`, `to_store_id`, `qc_status` (default `passed`), `quantity` | Takes the stock out of the source and records it in transit (`transit` in the response); needs a document |
+| `transfer_in` | `service_worker` | `transit_id`, `re_qc` | Puts in-transit stock into its destination; with `re_qc`, passed stock of SKUs flagged `re_qc_on_transfer` arrives `pending`; needs a document |
+
+`GET /api/inventory/v1/transit` lists stock in transit (filters `document_type`, `document_id`, `sku_id`, `status` default `in_transit`; visible when either end is in the caller's scope). A transaction may carry up to 10 000 lines (one per unit for QC decisions and transfers). `TRANSIT_NOT_FOUND` (404), `TRANSIT_CLOSED` and `TRANSIT_MISMATCH` (409) belong to the transfer kinds.
+
+Workflow does not call this API: it publishes `workflow.posting_requested` with the same transaction body, and inventory answers with the event below or `inventory.posting_rejected` (see §5).
 
 Other roles get `403 ROLE_NOT_ALLOWED`: stock changes through documents, which the workflow service (P2-F) posts with its service account.
 
@@ -261,21 +267,57 @@ For `serialized_item` SKUs use `units: [{ "expiry_at": "..." }, …]` (or `defau
 
 ## 5. Workflow APIs
 
+Served under `/api/workflow/v1` (built in P2-F01–F04).
+
+**How documents change stock.** Workflow never writes stock. An action that changes stock (post, complete,
+approve, fulfil, ship, receive, cancel an approved issue) returns `202` with the document in a waiting
+status and publishes `workflow.posting_requested` with one inventory transaction (idempotency key
+`wf:<document id>:<action>:<attempt>`; the envelope actor is the user). Inventory posts it, recording that
+user, and answers with the transaction's normal event, or with `inventory.posting_rejected` carrying the
+problem code. The document then moves on, or returns to where it was with the problem in `last_error`
+(retrying makes a new attempt). Answers with any other key are ignored. Every status change is published as
+`workflow.document_status_changed`. Clients poll the document (or follow the status events).
+
+**Roles.** Read: every role. Create, edit, post, fulfil, ship, receive: admins, supervisor, operator and the
+service account. QC decisions: admins, supervisor, quality_inspector and the service account. Approvals:
+admins and supervisor (a route may require tenant_admin). Routes: tenant and platform admins. Documents are
+limited to the caller's facility scope (a transfer: either end; shipping needs the source, receiving the
+destination). `If-Match` is optional on every change; responses carry `ETag`.
+
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/api/workflows/v1/receipts` | Create inbound draft |
-| POST | `/api/workflows/v1/receipts/{id}/post` | Post receipt → inventory |
-| POST | `/api/workflows/v1/issues` | Create stock issue |
-| POST | `/api/workflows/v1/issues/{id}/allocate` | Attach preview picks |
-| POST | `/api/workflows/v1/issues/{id}/submit` | Submit for approval |
-| POST | `/api/workflows/v1/issues/{id}/approve` | Supervisor approve |
-| POST | `/api/workflows/v1/issues/{id}/fulfill` | Post consumption |
-| POST | `/api/workflows/v1/transfers` | Create transfer: `from {facility_id, store_id}` → `to {facility_id, store_id}`, lines, `reason`; must match an enabled transfer route; response includes derived `kind` |
-| POST | `/api/workflows/v1/transfers/{id}/ship` | Ship: returns `202`, status `shipping`, then `in_transit` once inventory confirms |
-| POST | `/api/workflows/v1/transfers/{id}/receive` | Receive: returns `202`, status `receiving`, then `received` |
-| GET/POST/PATCH | `/api/workflows/v1/transfer-routes` | Tenant-configurable allowed routes (source/destination selectors, approval role, re-QC) |
-| POST | `/api/workflows/v1/cycle-counts` | Start count |
-| POST | `/api/workflows/v1/cycle-counts/{id}/complete` | Complete + variances |
+| POST / GET | `/receipts` | Create a draft (`facility_id`, optional `store_id` (default store), `source_ref`, `notes`, lines as inventory receipt lines without the position) / list (`status`, `facility_id`, `q`) |
+| GET / PUT | `/receipts/{id}` | Read (lines, created packs and items, `inspection_id`) / replace while `draft` |
+| POST | `/receipts/{id}/post` | `draft → posting → posted` (inventory `receipt`); stock arriving `pending` opens an inspection |
+| POST | `/receipts/{id}/cancel` | Cancel a draft |
+| POST / GET | `/issues` | Create a draft (`facility_id` (and below), optional `store_id`, `strategy` fefo\|fifo, `cost_center`, `needed_by`, lines `{sku_id, quantity}`, each SKU once) / list |
+| GET / PUT | `/issues/{id}` | Read (lines, reservations) / replace while `draft` |
+| POST | `/issues/{id}/submit` | `draft → submitted` |
+| POST | `/issues/{id}/approve` | Supervisor: `submitted → reserving → approved` (inventory `reserve`; what was approved is what will be issued) |
+| POST | `/issues/{id}/fulfill` | `approved → fulfilling → fulfilled` (inventory `consumption` of the reservations) |
+| POST | `/issues/{id}/cancel` | `draft`/`submitted` → `cancelled`; `approved` (supervisor) → `releasing → cancelled` |
+| GET / POST | `/transfer-routes` | List (templates are created on first use) / add a route |
+| GET / PUT | `/transfer-routes/{id}` | Read / replace (open transfers keep the controls they were created with) |
+| POST / GET | `/transfers` | Create a draft (`from_facility_id`, `from_store_id`, `to_facility_id`, `to_store_id`, `reason`, lines `{sku_id, stock_item_id?, qc_status, quantity}`); the route and `kind` are chosen here / list (`status`, `facility_id` = either end, `q`) |
+| GET / PUT | `/transfers/{id}` | Read (lines, what is in transit, `inspection_id`) / replace while `draft` |
+| POST | `/transfers/{id}/approve` | When the route requires it: `draft → approved` |
+| POST | `/transfers/{id}/ship` | `draft`/`approved` → `shipping → in_transit` (inventory `transfer_out`) |
+| POST | `/transfers/{id}/receive` | `in_transit → receiving → received` (inventory `transfer_in`; with the route's re-QC, an inspection opens) |
+| POST | `/transfers/{id}/cancel` | Cancel before shipping |
+| POST | `/cycle-counts` … | Later (cycle counts) |
+
+**Transfer routes.** A route selects source and destination by store kind, store and/or facility subtree
+(empty = any) and carries `requires_approval_role`, `re_qc`, `allow_reverse`, `enabled`. The strictest
+matching route applies (approval role, tenant_admin first; then re-QC; then code). Templates per tenant:
+storehouse → production store; production store ⇄ production floor; storehouse → storehouse; any → archive
+and archive → any (both need a supervisor). Taking stock out of a non-allocatable store needs a `reason` and
+a supervisor or admin.
+
+**Error codes.** `NO_LINES`, `INVALID_STATUS`, `NO_TRANSFER_ROUTE`, `APPROVAL_REQUIRED`,
+`APPROVAL_NOT_REQUIRED`, `REASON_REQUIRED`, `DUPLICATE_SKU`, `NOTHING_RESERVED`, `UNDECIDED_LINES`,
+`DECISION_TOTAL_MISMATCH`, `LINE_NOT_FOUND`, `FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `DUPLICATE_CODE`,
+`*_NOT_FOUND` (422 when a SKU, facility or store is not in workflow's copy of the catalog yet), `*_INACTIVE`,
+`VERSION_MISMATCH`. Inventory's refusals arrive in `last_error.code` with inventory's codes.
 
 ## 6. QR APIs
 
@@ -314,11 +356,16 @@ Creates identities `ITEM-10042-1`, `ITEM-10042-2`, `ITEM-10042-3` (+ optional bl
 
 ## 6b. QC APIs (workflow)
 
+Inspections are opened automatically for stock that arrives `pending` (a posted receipt, a transfer received
+with re-QC): one line per stock item and position.
+
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/workflows/v1/qc/queue` | Pending QC work |
-| POST | `/api/workflows/v1/qc/inspections` | Create inspection |
-| POST | `/api/workflows/v1/qc/inspections/{id}/complete` | Pass/fail lines |
+| GET | `/api/workflow/v1/inspections?status=open` | The QC queue (also `facility_id`, `source_id`, `q`) |
+| GET | `/api/workflow/v1/inspections/{id}` | An inspection with its lines |
+| PUT | `/api/workflow/v1/inspections/{id}/decisions` | Record `{line_no, passed_quantity, failed_quantity, reason_code, notes}` for some or all lines; the two must add up to the line quantity, a failure needs a `reason_code` |
+| POST | `/api/workflow/v1/inspections/{id}/complete` | Every line decided: `open → posting → completed` (one inventory `qc` transaction) |
+| POST | `/api/workflow/v1/inspections/{id}/cancel` | Cancel (the stock stays `pending`) |
 
 ## 7. Auth-facing (Keycloak)
 
@@ -342,11 +389,11 @@ App may expose:
 | `inventory.stock_consumed` | Issue fulfilled / scan consumed |
 | `inventory.units_serialized` | Units of a serialize-on-demand pack got their own codes |
 | `inventory.stock_reserved` / `inventory.reservation_released` | Stock reserved for a document / given back |
-| `workflow.transfer_ship_requested` | User/scan shipped a transfer (inventory posts transfer_out) |
-| `inventory.transfer_shipped` | Inventory posted the out leg; transfer is in transit |
-| `inventory.transfer_rejected` | Inventory refused (e.g. insufficient available stock) |
-| `workflow.transfer_receive_requested` | Destination confirmed receipt (inventory posts transfer_in) |
-| `inventory.transfer_received` | Inventory posted the in leg; transfer complete |
+| `workflow.posting_requested` | A workflow document asks inventory to post one transaction (topic `wms.workflow.events`; payload `{transaction}`) |
+| `inventory.posting_rejected` | Inventory refused a requested posting: `{idempotency_key, kind, document_type, document_id, status, code, detail, extras}`; nothing was posted |
+| `inventory.transfer_shipped` | Inventory posted the out leg (`transfer_out`); the stock is in transit |
+| `inventory.transfer_received` | Inventory posted the in leg (`transfer_in`) |
+| `workflow.document_status_changed` | A receipt, inspection, issue or transfer changed status: `{document_type, id, number, status, previous_status}` |
 | `inventory.adjusted` | Stock correction (cycle count or supervisor) |
 | `platform.branding_updated` | Branding change |
 | `catalog.<aggregate>_created` / `catalog.<aggregate>_updated` | Facility, store, store_kind, department, uom or sku changed (topic `wms.catalog.events`). Payload is the full record plus `changed` (field names) on updates, so consumers can keep a local copy without calling back |

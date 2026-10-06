@@ -59,7 +59,7 @@ Module boundaries and data ownership are enforced **in separate services from Re
 | Pattern | Use |
 |---------|-----|
 | Synchronous REST/OpenAPI | UI → gateway → services |
-| Service-to-service HTTP | workflow → inventory commands (internal network + JWT) |
+| Posting requests over Kafka | workflow → inventory: `workflow.posting_requested` carries one inventory transaction; inventory answers with the transaction's event or `inventory.posting_rejected`. No direct calls between services (decision Q24) |
 | Transactional outbox → **Kafka** | Durable domain events for decoupling |
 | Kafka consumers | notification, read-model updates, integrations, workers |
 | Redis (optional) | Short-lived cache, optional rate-limit store—**not** the system event bus |

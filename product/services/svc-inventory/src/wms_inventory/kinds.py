@@ -10,7 +10,7 @@ from sqlalchemy import text
 from wms_common.errors import Conflict, NotFound, ProblemError
 
 from .allocation import PreviewIn, allocate
-from .common import Sku
+from .common import Row, Sku
 from .models import (
     MAX_UNITS_PER_LINE,
     AdjustmentTransaction,
@@ -42,7 +42,23 @@ async def skus_of(posting: Posting, body: object) -> set[UUID]:
         if getattr(line, "reservation_id", None) is not None:
             reservation = await _reservation(posting, line.reservation_id, lock=False)
             skus.add(UUID(str(reservation["sku_id"])))
+        if getattr(line, "transit_id", None) is not None:
+            skus.add((await transit_row(posting, line.transit_id, lock=False))["sku_id"])
     return skus
+
+
+async def transit_row(posting: Posting, transit_id: UUID, *, lock: bool = True) -> Row:
+    statement = "SELECT * FROM inventory.transit WHERE tenant_id = :t AND id = :i"
+    if lock:
+        statement += " FOR UPDATE"
+    row = (
+        (await posting.session.execute(text(statement), {"t": posting.tenant, "i": transit_id}))
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise NotFound("In-transit stock not found", code="TRANSIT_NOT_FOUND", extras={"id": str(transit_id)})
+    return row
 
 
 async def _pack_sku(posting: Posting, pack_id: UUID) -> UUID:

@@ -107,6 +107,7 @@ class Sku:
     shelf_life_days: int | None
     default_block_size: int | None
     requires_qc: bool
+    re_qc_on_transfer: bool
     status: str
     decimal_places: int
 
@@ -174,6 +175,7 @@ class Catalog:
                 shelf_life_days=row["shelf_life_days"],
                 default_block_size=row["default_block_size"],
                 requires_qc=row["requires_qc"],
+                re_qc_on_transfer=row["re_qc_on_transfer"],
                 status=row["status"],
                 decimal_places=row["decimal_places"],
             )

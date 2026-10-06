@@ -2,74 +2,49 @@
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
+from collections.abc import Mapping
 
 from fastapi import FastAPI
 from wms_common.app import create_app
-from wms_common.consumer import ConsumerRunner, EventProcessor
+from wms_common.consumers import Consumers, ConsumerSpec
 from wms_common.context import AppContext
-from wms_common.kafka import KafkaPublisher, KafkaSource, Publisher, Source
+from wms_common.kafka import Publisher, Source
 
 from . import __version__
 from .replica import CATALOG_TOPIC, catalog_handlers
 from .routes import router
-from .settings import CATALOG_GROUP, Settings
+from .settings import CATALOG_GROUP, WORKFLOW_GROUP, Settings
 from .stock import router as stock_router
 from .transactions import router as transactions_router
+from .workflow_requests import WORKFLOW_TOPIC, workflow_handlers
 
 
 def create(
     settings: Settings | None = None,
     *,
-    source: Source | None = None,
+    sources: Mapping[str, Source] | None = None,
     dead_letter: Publisher | None = None,
 ) -> FastAPI:
-    """Collaborators are injectable so tests run the real consumer without Kafka."""
+    """Collaborators are injectable so tests run the real consumers without Kafka."""
     settings = settings or Settings()
-    running: dict[str, object] = {}
+    consumers = Consumers(
+        specs=[
+            ConsumerSpec("inventory-catalog", [CATALOG_TOPIC], CATALOG_GROUP, catalog_handlers()),
+            ConsumerSpec("inventory-workflow", [WORKFLOW_TOPIC], WORKFLOW_GROUP, workflow_handlers()),
+        ],
+        bootstrap_servers=settings.kafka_bootstrap_servers,
+        client_id="svc-inventory",
+        max_attempts=settings.consumer_max_attempts,
+        sources=sources or {},
+        dead_letter=dead_letter,
+    )
 
     async def on_startup(ctx: AppContext) -> None:
-        if not settings.consumer_enabled:
-            return
-        assert ctx.db is not None
-        the_dead = dead_letter or KafkaPublisher(settings.kafka_bootstrap_servers, client_id="svc-inventory")
-        the_source = source or KafkaSource(
-            settings.kafka_bootstrap_servers,
-            topics=[CATALOG_TOPIC],
-            group_id=CATALOG_GROUP,
-            client_id="svc-inventory",
-        )
-        await the_dead.start()
-        await the_source.start()
-        processor = EventProcessor(
-            ctx.db,
-            consumer="inventory-catalog",
-            handlers=catalog_handlers(),
-            dead_letter=the_dead,
-            max_attempts=settings.consumer_max_attempts,
-        )
-        runner = ConsumerRunner(the_source, processor)
-        ctx.health.add("catalog-consumer", runner.probe)
-        running.update(runner=runner, source=the_source, dead=the_dead)
-        running["task"] = asyncio.create_task(runner.run(), name="inventory-catalog-consumer")
+        if settings.consumer_enabled:
+            await consumers.start(ctx)
 
     async def on_shutdown(_ctx: AppContext) -> None:
-        runner = running.get("runner")
-        task = running.get("task")
-        if isinstance(runner, ConsumerRunner):
-            runner.stop()
-        if isinstance(task, asyncio.Task):
-            try:
-                await asyncio.wait_for(task, 10)
-            except TimeoutError:
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
-        for name in ("source", "dead"):
-            part = running.get(name)
-            if part is not None:
-                await part.stop()  # type: ignore[attr-defined]
+        await consumers.stop()
 
     return create_app(
         settings,

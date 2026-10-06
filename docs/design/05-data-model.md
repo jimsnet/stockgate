@@ -224,6 +224,16 @@ inventory.reservations (
   created_at TIMESTAMPTZ NOT NULL, closed_at TIMESTAMPTZ NULL
 );
 
+-- migration 0003: stock between two positions (transfer_out ships it, transfer_in receives it)
+inventory.transit (
+  tenant_id, id, stock_item_id, sku_id, qc_status /* as shipped */, quantity NUMERIC(18,6),
+  from_facility_id, from_store_id, to_facility_id, to_store_id,   -- CHECK: the position changes
+  status TEXT NOT NULL,                -- in_transit | received
+  document_type, document_id, shipped_transaction_id, received_transaction_id,
+  -- CHECK ((status = 'received') = (received_transaction_id IS NOT NULL))
+  shipped_at, received_at
+);
+
 inventory.code_counters (tenant_id, name, value)   -- tenant-wide pack and lot code sequences
 ```
 
@@ -231,19 +241,42 @@ inventory.code_counters (tenant_id, name, value)   -- tenant-wide pack and lot c
 
 ### workflow
 
+Migration `0002_documents`. Every document table shares: `tenant_id, id, number (UNIQUE per tenant), status,
+pending_key, last_error JSONB, attempts, version, created_by, updated_by, created_at, updated_at`.
+`pending_key` is the idempotency key of the posting request the document is waiting for; inventory's answer
+is applied only when it carries that key.
+
 ```sql
-workflow.inbound_receipts (... status, facility_id, source_ref, ...);
-workflow.inbound_receipt_lines (... sku_id, qty, lot_code, expiry_at, ...);
-workflow.stock_issues (... status, strategy, cost_object, ...);
-workflow.stock_issue_lines (... requested_qty, fulfilled_qty, ...);
-workflow.stock_issue_allocations (... lot_id/serial_id, qty, ...);
-workflow.transfer_orders (... from_facility_id, to_facility_id, from_store_id, to_store_id,
-  route_id, kind, reason, status, ...);   -- CHECK (from_facility_id <> to_facility_id OR from_store_id <> to_store_id)
-workflow.transfer_lines (...);
-workflow.transfer_routes (id, tenant_id, code, name, src_selector JSONB, dst_selector JSONB,
-  requires_approval_role, re_qc BOOL, allow_reverse BOOL, enabled BOOL);
-workflow.cycle_count_sessions (...);
-workflow.cycle_count_lines (...);
+-- local copy of catalog master data, fed by wms.catalog.events (newer version wins)
+workflow.uoms / skus / facilities (path COLLATE "C") / stores
+workflow.code_counters (tenant_id, name, value);          -- document numbers RC-/QC-/IS-/TR-000001
+workflow.inbox (...);                                     -- consumed event ids
+
+workflow.receipts (... status draft|posting|posted|cancelled, facility_id, store_id, source_ref, notes,
+  transaction_id, result JSONB /* packs and items created */, posted_at);
+workflow.receipt_lines (tenant_id, receipt_id, line_no, sku_id, quantity, lot_code, expiry_date,
+  block_size, groups JSONB, unit_expiry JSONB);
+workflow.inspections (... status open|posting|completed|cancelled, facility_id,
+  source_type inbound_receipt|transfer, source_id, source_number, completed_at, completed_by);
+workflow.inspection_lines (tenant_id, inspection_id, line_no, stock_item_id, code, sku_id, facility_id,
+  store_id, quantity, passed_quantity, failed_quantity, reason_code, notes);  -- passed + failed = quantity
+workflow.issues (... status draft|submitted|reserving|approved|fulfilling|fulfilled|releasing|cancelled,
+  facility_id, store_id, strategy fefo|fifo, cost_center, needed_by, notes, approved_by, approved_at,
+  fulfilled_at);
+workflow.issue_lines (tenant_id, issue_id, line_no, sku_id UNIQUE per issue, quantity, fulfilled_quantity);
+workflow.issue_reservations (tenant_id, id /* inventory's reservation id */, issue_id, stock_item_id, code,
+  sku_id, facility_id, store_id, quantity, open_quantity, status, expiry_date);
+workflow.transfer_routes (tenant_id, id, code, name, src_store_kind, src_store_id, src_facility_id,
+  dst_store_kind, dst_store_id, dst_facility_id,       -- NULL = any; a facility selects its whole subtree
+  requires_approval_role supervisor|tenant_admin, re_qc, allow_reverse, enabled, version, ...);
+workflow.transfers (... status draft|approved|shipping|in_transit|receiving|received|cancelled,
+  kind relocation|custody|relocation_custody, route_id, from_facility_id, from_store_id, to_facility_id,
+  to_store_id, reason, re_qc, requires_approval_role /* copied from the route */, approved_by, approved_at,
+  shipped_at, received_at);   -- CHECK (from_facility_id <> to_facility_id OR from_store_id <> to_store_id)
+workflow.transfer_lines (tenant_id, transfer_id, line_no, sku_id, stock_item_id, qc_status, quantity);
+workflow.transfer_transit (tenant_id, id /* inventory's transit id */, transfer_id, stock_item_id, code,
+  sku_id, qc_status, quantity, status, expiry_date);
+-- later: cycle_count_sessions, cycle_count_lines
 ```
 
 ### qr
