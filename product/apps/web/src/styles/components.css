@@ -167,6 +167,41 @@ textarea.input {
   padding-inline: var(--space-3);
   font-size: 0.875rem;
 }
+.button-icon {
+  min-inline-size: 2.25rem;
+  padding-inline: var(--space-2);
+}
+.sku-code-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.sku-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+}
+.sku-qr .qr {
+  inline-size: 10rem;
+  block-size: 10rem;
+  flex: none;
+  border: 1px solid var(--color-border);
+}
+.sku-qr figcaption {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-inline-size: 12rem;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.sku-qr-code {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
 .code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.875rem;

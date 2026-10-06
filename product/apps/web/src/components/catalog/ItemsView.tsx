@@ -1,10 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
+import { SkuQrButton, SkuQrDialog, SkuQrPreview, useQrScheme } from "./SkuQr";
 import { SKU_PATTERN, TRACKING_MODES, type Sku, type Uom } from "./types";
 import { useActiveList } from "./useActiveList";
 
@@ -32,10 +33,21 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
   const uoms = useActiveList<Uom>("catalog/v1/uoms");
   const displayName = useDisplayName();
   const modes = useMemo(() => TRACKING_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) })), [t]);
+  const scheme = useQrScheme();
+  const [qrFor, setQrFor] = useState<Sku | null>(null);
 
   const columns = useMemo<Column<Sku>[]>(
     () => [
-      { key: "code", label: t("code"), render: (r) => <code className="code">{r.sku_code}</code> },
+      {
+        key: "code",
+        label: t("code"),
+        render: (r) => (
+          <span className="sku-code-cell">
+            <code className="code">{r.sku_code}</code>
+            <SkuQrButton code={r.sku_code} onClick={() => setQrFor(r)} />
+          </span>
+        ),
+      },
       {
         key: "name",
         label: t("name"),
@@ -90,6 +102,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
   );
 
   return (
+    <>
     <ResourceManager<Sku>
       resource="catalog/v1/skus"
       columns={columns}
@@ -119,6 +132,14 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         emptyBody: t("emptyBody"),
         listLabel: t("listLabel"),
       }}
+      dialogExtra={(values) => (
+        <section className="field" aria-label={t("qr")}>
+          <span className="field-label">{t("qr")}</span>
+          <SkuQrPreview scheme={scheme} code={String(values.sku_code ?? "")} name={String(values.name ?? "")} />
+        </section>
+      )}
     />
+    <SkuQrDialog sku={qrFor} scheme={scheme} onClose={() => setQrFor(null)} />
+    </>
   );
 }

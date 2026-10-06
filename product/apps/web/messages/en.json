@@ -393,7 +393,14 @@
       "reQcHint": "Transferred stock goes back to inspection at the destination.",
       "status": "Status",
       "emptyTitle": "No products yet",
-      "emptyBody": "Add the products you keep in stock before receiving them."
+      "emptyBody": "Add the products you keep in stock before receiving them.",
+      "qr": "QR code",
+      "showQr": "Show QR code for {code}",
+      "qrTitle": "QR code for {code}",
+      "qrHint": "Scanning it finds this product. It holds {value}.",
+      "qrEmpty": "Enter a SKU to see its QR code.",
+      "qrNoScheme": "The QR code appears once the organisation's QR prefix has loaded.",
+      "qrPrint": "Print label"
     },
     "suppliers": {
       "description": "The companies you receive stock from, and how to read the codes they print on their packs.",

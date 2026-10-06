@@ -11,6 +11,7 @@ import { filterTree } from "./FacilitiesView";
 import { toBody, type FieldDef } from "./FormDialog";
 import { UnitsView } from "./MasterDataViews";
 import { nestProfile, profileToValues } from "./qrProfile";
+import { SkuQrPreview } from "./SkuQr";
 import { SuppliersView } from "./SuppliersView";
 import type { FacilityNode } from "./types";
 
@@ -50,6 +51,23 @@ const fields: FieldDef[] = [
   { name: "qc", label: "QC", kind: "checkbox" },
   { name: "serial", label: "Serial", kind: "select", visible: (v) => v.mode === "serial" },
 ];
+
+describe("SkuQrPreview", () => {
+  const wrap = (node: React.ReactNode) => <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ catalog: en.catalog }}>{node}</NextIntlClientProvider>;
+
+  it("draws the product's QR from the SKU as typed and links to printing it", () => {
+    render(wrap(<SkuQrPreview scheme="wms://" code="pump-100" name="Pump" />));
+    expect(screen.getByRole("img", { name: "QR code for PUMP-100" })).toBeInTheDocument();
+    expect(screen.getByText(/It holds wms:\/\/sku\/PUMP-100\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en.catalog.items.qrPrint })).toHaveAttribute("href", "/app/print?codes=wms%3A%2F%2Fsku%2FPUMP-100");
+  });
+
+  it("asks for a SKU until a valid one is typed", () => {
+    render(wrap(<SkuQrPreview scheme="wms://" code=" " />));
+    expect(screen.getByText(en.catalog.items.qrEmpty)).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+});
 
 describe("toBody", () => {
   it("creates with filled-in fields only, upper-cases codes and converts numbers", () => {
