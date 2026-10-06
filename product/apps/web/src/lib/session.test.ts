@@ -54,7 +54,8 @@ describe("sealed session", () => {
     const sealed = await sealSession(session(), key);
     expect(await openSession(sealed, otherKey, NOW)).toBeNull();
     const parts = sealed.split(".");
-    parts[3] = (parts[3] ?? "").replace(/.$/, (c) => (c === "A" ? "B" : "A"));
+    // the first character: the last one of a base64url block can carry only padding bits
+    parts[3] = (parts[3] ?? "").replace(/^./, (c) => (c === "A" ? "B" : "A"));
     expect(await openSession(parts.join("."), key, NOW)).toBeNull();
     expect(await openSession(sealed.slice(0, -10), key, NOW)).toBeNull();
     expect(await openSession("not-a-token", key, NOW)).toBeNull();
