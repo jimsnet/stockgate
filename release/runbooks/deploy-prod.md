@@ -42,6 +42,7 @@ After the first successful start:
 | Rotate database passwords | `docker compose ... run --rm db-roles` after changing the values in OpenBao |
 | Change the SMTP relay | `bao kv put secret/wms/prod/smtp host=... port=... username=... password=... from=... starttls=true` (needs the root token) |
 | Change the public host | edit `PUBLIC_*`, `SEED_HOSTS`, `OIDC_ALLOWED_ISSUERS`, `PUBLIC_ORIGINS`, replace the certificate, `up -d`. Keycloak redirect URIs follow `PUBLIC_ORIGINS` automatically (`keycloak-config` job) |
+| Turn on observability | `TELEMETRY_ENABLED=true` in `.env`, then `up -d --profile obs` ... Grafana is internal only: tunnel to the `grafana` container (login `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`) |
 | Isolated QA with a mail catcher | `MAIL_MODE=mailpit` and add `--profile mailpit` |
 
 OpenBao's audit device logs every request to the container log (`docker compose ... logs openbao`); secret values are HMAC'd.

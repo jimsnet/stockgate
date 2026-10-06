@@ -3,7 +3,7 @@
 #   docker-compose.dev.yml   -> publishes ports, relaxed settings (local dev)
 #   docker-compose.prod.yml  -> hardened: TLS edge, nothing else published, preflight checks, limits (P1-I04)
 # Compose profiles:
-#   redis -> optional Redis      obs -> otel-collector + backends (P1-I05)
+#   redis -> optional Redis      obs -> otel-collector, Tempo (traces), Prometheus (metrics), Grafana
 #
 # Usage (from repo root):
 #   docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.dev.yml up -d
@@ -697,6 +697,53 @@ services:
       - npm-cache:/npm-cache
     networks: [backend]
 
+  # ---- observability (profile: obs). Set TELEMETRY_ENABLED=true in .env as well so services export. -------------
+  #   docker compose ... --profile obs up -d
+  otel-collector:
+    <<: *restart
+    profiles: [obs]
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ../otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    networks: [backend]
+
+  tempo:
+    <<: *restart
+    profiles: [obs]
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ../otel/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    networks: [backend]
+
+  prometheus:
+    <<: *restart
+    profiles: [obs]
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ../otel/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [backend]
+
+  grafana:
+    <<: *restart
+    profiles: [obs]
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-dev-only-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ../otel/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    networks: [backend]
+
   # Optional (profile: redis). Never the event bus; see ADR-011.
   redis:
     <<: *restart
@@ -722,6 +769,9 @@ volumes:
   web-next-cache:
   npm-cache:
   redis-data:
+  tempo-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
   backend:

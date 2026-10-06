@@ -50,6 +50,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       WMS_WEB_CLIENT_SECRET: ${WMS_WEB_CLIENT_SECRET:-}
       WMS_WORKER_CLIENT_SECRET: ${WMS_WORKER_CLIENT_SECRET:-}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
       BAO_KEY_SHARES: ${BAO_KEY_SHARES:-1}
       BAO_KEY_THRESHOLD: ${BAO_KEY_THRESHOLD:-1}
       MAIL_MODE: ${MAIL_MODE:-mailpit}
@@ -128,6 +129,16 @@ services:
   # Mail catcher for isolated QA only (MAIL_MODE=mailpit): docker compose ... --profile mailpit up -d
   mailpit:
     profiles: [mailpit]
+    logging: *logging
+
+  # ---- observability (only with --profile obs; nothing is published, reach Grafana through an SSH tunnel) ------
+  otel-collector:
+    logging: *logging
+  tempo:
+    logging: *logging
+  prometheus:
+    logging: *logging
+  grafana:
     logging: *logging
 
   # ---- one-shot jobs ---------------------------------------------------------------------------

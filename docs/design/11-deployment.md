@@ -56,7 +56,7 @@ services:
 | `docker-compose.dev.yml` | overlay | Publishes infrastructure ports on loopback, demo users, HTTP on :80 |
 | `docker-compose.prod.yml` | overlay | Hardened (implemented): TLS edge and HSTS, only the gateway published, `preflight` refuses dev defaults and a missing certificate, Keycloak in production mode, read-only/non-root/capability-less app containers with memory limits, capped logs, OpenBao audit to stdout, Mailpit only with `--profile mailpit`. Runbook: [deploy-prod.md](../../release/runbooks/deploy-prod.md) |
 | `prod-k8s` | Helm | Equivalent for Kubernetes (planned) |
-| `obs` | profile | otel-collector + backends; apps set `TELEMETRY_ENABLED=true` (P1-I05) |
+| `obs` | profile | Implemented (P1-I05): OpenTelemetry Collector (redacts credential attributes), Tempo (traces, 7 days), Prometheus (metrics, 15 days), Grafana with both data sources provisioned. Enable with `TELEMETRY_ENABLED=true` plus `--profile obs`. Dev overlay publishes Grafana on `127.0.0.1:3001` and Prometheus on `127.0.0.1:9090`; production publishes nothing (SSH tunnel). Logs stay on stdout (size-capped); a log backend is not part of R1 |
 | `redis` | profile | Start Redis only when cache/rate-limit is required |
 | `mailpit` | profile (prod overlay only) | Mail catcher for isolated QA |
 
