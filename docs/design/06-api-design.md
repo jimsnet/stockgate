@@ -292,9 +292,11 @@ destination). `If-Match` is optional on every change; responses carry `ETag`.
 | POST | `/receipts/{id}/cancel` | Cancel a draft |
 | POST / GET | `/issues` | Create a draft (`facility_id` (and below), optional `store_id`, `strategy` fefo\|fifo, `cost_center`, `needed_by`, lines `{sku_id, quantity}`, each SKU once) / list |
 | GET / PUT | `/issues/{id}` | Read (lines, reservations) / replace while `draft` |
-| POST | `/issues/{id}/submit` | `draft → submitted` |
-| POST | `/issues/{id}/approve` | Supervisor: `submitted → reserving → approved` (inventory `reserve`; what was approved is what will be issued) |
-| POST | `/issues/{id}/fulfill` | `approved → fulfilling → fulfilled` (inventory `consumption` of the reservations) |
+| POST | `/issues/{id}/submit` | `draft → submitted`; when the tenant needs no approval (settings), `draft → reserving → approved` at once |
+| POST | `/issues/{id}/approve` | Supervisor: `submitted → reserving → approved` (inventory `reserve`; what was approved is what will be issued). Not on one's own issue unless the tenant allows it (`SELF_APPROVAL`). Sets `reserved_until` when the tenant has a hold limit |
+| POST | `/issues/{id}/fulfill` | `approved`/`partially_fulfilled` → `fulfilling` → `fulfilled`. Body `{only_picked: true}` consumes only what was picked by scanning; the rest stays reserved and the issue becomes `partially_fulfilled` (`NOTHING_PICKED`) |
+| POST | `/issues/{id}/close` | `partially_fulfilled → releasing → closed`: the rest of the reservations is given back |
+| POST | `/issues/{id}/extend` | Supervisor: `{days}` (1–90) added to `reserved_until` (`NO_HOLD_LIMIT` when held until used) |
 | POST | `/issues/{id}/cancel` | `draft`/`submitted` → `cancelled`; `approved` (supervisor) → `releasing → cancelled` |
 | GET / POST | `/transfer-routes` | List (templates are created on first use) / add a route |
 | GET / PUT | `/transfer-routes/{id}` | Read / replace (open transfers keep the controls they were created with) |
@@ -302,7 +304,7 @@ destination). `If-Match` is optional on every change; responses carry `ETag`.
 | GET / PUT | `/transfers/{id}` | Read (lines, what is in transit, `inspection_id`) / replace while `draft` |
 | POST | `/transfers/{id}/approve` | When the route requires it: `draft → approved` |
 | POST | `/transfers/{id}/ship` | `draft`/`approved` → `shipping → in_transit` (inventory `transfer_out`) |
-| POST | `/transfers/{id}/receive` | `in_transit → receiving → received` (inventory `transfer_in`; with the route's re-QC, an inspection opens) |
+| POST | `/transfers/{id}/receive` | `in_transit → receiving → received` (inventory `transfer_in`; with the route's re-QC, an inspection opens). Body `{only_confirmed: true}` receives only what was confirmed by scanning; the rest stays in transit (`NOTHING_CONFIRMED`) |
 | POST | `/transfers/{id}/cancel` | Cancel before shipping |
 | POST | `/cycle-counts` … | Later (cycle counts) |
 
@@ -313,46 +315,77 @@ storehouse → production store; production store ⇄ production floor; storehou
 and archive → any (both need a supervisor). Taking stock out of a non-allocatable store needs a `reason` and
 a supervisor or admin.
 
-**Error codes.** `NO_LINES`, `INVALID_STATUS`, `NO_TRANSFER_ROUTE`, `APPROVAL_REQUIRED`,
-`APPROVAL_NOT_REQUIRED`, `REASON_REQUIRED`, `DUPLICATE_SKU`, `NOTHING_RESERVED`, `UNDECIDED_LINES`,
-`DECISION_TOTAL_MISMATCH`, `LINE_NOT_FOUND`, `FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `DUPLICATE_CODE`,
-`*_NOT_FOUND` (422 when a SKU, facility or store is not in workflow's copy of the catalog yet), `*_INACTIVE`,
-`VERSION_MISMATCH`. Inventory's refusals arrive in `last_error.code` with inventory's codes.
+**Reservation holds.** With `reservation_hold_days` > 0, an approved issue carries `reserved_until`. A sweeper
+inside the service (every minute, `SKIP LOCKED`, safe with several instances) releases the reservations of
+issues whose hold ran out: `releasing`, then `expired` when nothing was issued, else `closed`.
 
-## 6. QR APIs
+**Error codes.** `NO_LINES`, `INVALID_STATUS`, `NO_TRANSFER_ROUTE`, `APPROVAL_REQUIRED`,
+`APPROVAL_NOT_REQUIRED`, `SELF_APPROVAL`, `QC_BY_OTHER_USER`, `REASON_REQUIRED`, `ROLE_NOT_ALLOWED`,
+`DUPLICATE_SKU`, `NOTHING_RESERVED`, `NOTHING_PICKED`, `NOTHING_CONFIRMED`, `NO_HOLD_LIMIT`,
+`UNDECIDED_LINES`, `UNDECIDED_COUNT_CHANGED`, `DECISION_TOTAL_MISMATCH`, `LINE_NOT_FOUND`,
+`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
+store is not in workflow's copy of the catalog yet), `*_INACTIVE`, `VERSION_MISMATCH`. Inventory's refusals
+arrive in `last_error.code` with inventory's codes.
+
+### 5a. Workflow settings (per tenant)
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/api/qr/v1/identities` | Mint identity (item/block/sku/…) |
-| POST | `/api/qr/v1/identities/explode` | Mint block + `{base}-1`…`{base}-N` item QRs |
-| GET | `/api/qr/v1/identities/{value}` | Resolve |
-| POST | `/api/qr/v1/resolve` | Resolve body `{ "value": "..." }` |
-| POST | `/api/qr/v1/actions` | Scan action: `received` \| `transferred` \| `quality_checked` \| `consumed` |
-| POST | `/api/qr/v1/labels/render` | PNG/PDF using tenant branding |
+| GET | `/api/workflow/v1/settings` | Every role: the tenant's controls (defaults until an admin saves them); `ETag` |
+| PUT | `/api/workflow/v1/settings` | Tenant admin: replace them (`If-Match`; 412 on a stale version) |
 
-### Explode request (per-item suffixes)
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `require_issue_approval` | `true` | Issues wait for a supervisor's approval; off = submitting reserves at once |
+| `allow_self_approval` | `false` | Whoever created an issue (or transfer needing approval) may approve it |
+| `qc_by_other_user` | `true` | The person who posted the stock may not decide its QC |
+| `reservation_hold_days` | `0` | Days an approved issue holds its stock (0 = until used); see the sweeper above |
 
-```json
-{
-  "base_item_code": "ITEM-10042",
-  "block_size": 3,
-  "mint_block_qr": true,
-  "sku_id": "..."
-}
-```
+### 5b. Scan actions
 
-Creates identities `ITEM-10042-1`, `ITEM-10042-2`, `ITEM-10042-3` (+ optional block QR).
+Under `/api/workflow/v1/scan`. The scanner first resolves the code with the QR service (§6); these endpoints
+then act on the document the operator is working on. Stock never changes here: the documents post to
+inventory as usual.
 
-### Scan action request
+Every scan needs an `Idempotency-Key` header (8–128 of `A-Za-z0-9._:-`, one per scan, made by the device).
+A repeat with the same key and body returns the stored result with `Idempotent-Replayed: true`, so an offline
+queue may resend safely; the same key with a different body or user is `409 IDEMPOTENCY_KEY_REUSED`. Refused
+scans are not stored. Every body has `code` (as printed on the label) and optional `scanned_at` (device time).
 
-```json
-{
-  "value": "ITEM-10042-2",
-  "action": "quality_checked",
-  "decision": "pass",
-  "idempotency_key": "..."
-}
-```
+| Method | Path | Body | Effect |
+|--------|------|------|--------|
+| POST | `/scan/qc` | `inspection_id?` (default: oldest open inspection holding the code), `decision` pass\|fail, `quantity?` (fail part of one item; the rest passes), `reason_code` (needed to fail), `notes?` | Decides the inspection lines the code stands for (a pack code = all its lines). Same QC role and `qc_by_other_user` rules as the table |
+| POST | `/scan/pick` | `issue_id`, `quantity?` (default: all left) | Marks reserved stock as picked; `fulfill {only_picked}` consumes it |
+| POST | `/scan/transfer-add` | `transfer_id`, `stock_item_id`, `sku_id`, `quantity`, `qc_status` | Adds a line to a draft transfer |
+| POST | `/scan/transfer-confirm` | `transfer_id` | Confirms in-transit stock arrived; `receive {only_confirmed}` takes it in |
+| GET | `/scan/log?document_type=&document_id=&limit=` | | Scans recorded on a document, newest first (audit); a plain array |
+
+Results: `{action, code, document_type, document_id, number, status, version, detail}`. Codes: `NOT_IN_QC`,
+`NOT_RESERVED_FOR_ISSUE`, `NOT_IN_TRANSIT`, `ALREADY_PICKED`, `PICK_TOO_LARGE`, `QUANTITY_TOO_LARGE`,
+`SCAN_TOO_BROAD` (a quantity needs the code of one stock item).
+
+## 6. QR APIs
+
+Served by `svc-qr` under `/api/qr/v1`. It keeps a read model of codes (packs, lots, expiry groups, serial
+units, SKUs, facilities, stores) from the catalog, inventory and workflow topics, and never changes stock.
+
+**Payload.** A label's QR holds `<scheme><target>/<code>`, e.g. `wms://item/P-000001-2`. The scheme is the
+tenant's `qr_uri_scheme` (from `GET /api/platform/v1/tenants/me`); targets are `item`, `sku`, `facility`,
+`store`. A bare code (typed, or a keyboard-wedge scanner without the prefix) is also accepted and looked up
+across the targets.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/resolve?value=` | What a scanned value is: `target`, `kind`, `code`, `sku`, `pack_code`, `unit_index`, `expiry_date`, a pack's `contents`, the `positions` holding it in the caller's facility scope, open `documents` (reserved for an issue, in transit), and the `actions` the caller may take now (`qc`, `pick`, `transfer_add`, `transfer_confirm`, `print_label`, each with the document and ids needed). `422 INVALID_CODE` when the value is not a code at all, `404 CODE_NOT_FOUND` when nothing has that code |
+| POST | `/labels` | Operator: what to print on each label and records the print (see below) |
+| GET | `/labels/prints?code=&limit=&offset=` | Print history, newest first: `{id, layout, copies, codes, reprint, reason, printed_by, printed_at}`. A plain array, not a page |
+
+**Labels.** Body `{values (1–500), layout: small|medium|large|sheet, copies (1–20), reason?}`. Returns
+`{print_id, reprint, layout, copies, labels: [{target, kind, code, title, subtitle, uom, pack_code,
+unit_index, expiry_date}]}`. The browser draws the QR codes and the tenant branding and prints with print CSS
+(Save as PDF gives a PDF), so every script (Hindi, Arabic) renders. A stock label is a physical identity:
+printing one again, or more than one copy, needs a `reason` (`409 REPRINT_REASON_REQUIRED` with the
+`codes`); SKU and location labels print freely. Unknown values: `422 CODE_NOT_FOUND` with the `values`.
 
 ## 6b. QC APIs (workflow)
 
@@ -362,10 +395,17 @@ with re-QC): one line per stock item and position.
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/workflow/v1/inspections?status=open` | The QC queue (also `facility_id`, `source_id`, `q`) |
-| GET | `/api/workflow/v1/inspections/{id}` | An inspection with its lines |
+| GET | `/api/workflow/v1/inspections/{id}` | An inspection with its first lines, `line_count` and `decided_count` |
+| GET | `/api/workflow/v1/inspections/{id}/lines?decided=&q=&limit=&offset=` | Page through the lines (`decided=false`: still to decide; `q`: stock code). Large receipts have thousands |
 | PUT | `/api/workflow/v1/inspections/{id}/decisions` | Record `{line_no, passed_quantity, failed_quantity, reason_code, notes}` for some or all lines; the two must add up to the line quantity, a failure needs a `reason_code` |
+| GET | `/api/workflow/v1/inspections/{id}/decisions` | Every decision recorded, oldest first, with who, when and how (`form`, `bulk`, `scan`); a plain array (audit) |
+| POST | `/api/workflow/v1/inspections/{id}/decide-remaining` | `{decision: pass\|fail, expected_count, reason_code?, notes?}`: decides every undecided line in full. `expected_count` is the undecided count the user saw; `409 UNDECIDED_COUNT_CHANGED` if it moved |
 | POST | `/api/workflow/v1/inspections/{id}/complete` | Every line decided: `open → posting → completed` (one inventory `qc` transaction) |
 | POST | `/api/workflow/v1/inspections/{id}/cancel` | Cancel (the stock stays `pending`) |
+
+Reason codes: `damaged`, `expired`, `wrong_item`, `contaminated`, `quantity_mismatch`, `documentation`,
+`other`. With `qc_by_other_user` (default on), whoever posted the stock may not decide on it
+(`403 QC_BY_OTHER_USER`). Scanning decisions: `POST /scan/qc` (§5b).
 
 ## 7. Auth-facing (Keycloak)
 

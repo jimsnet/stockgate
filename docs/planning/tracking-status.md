@@ -1,7 +1,7 @@
 # Tracking status
 
 **Last updated:** 2026-10-06  
-**Current phase:** Phase 2 — Release 1 (catalog master data and branding API done; Settings UI, inventory and workflows next)  
+**Current phase:** Phase 2 — Release 1 (catalog, inventory, workflows, QR and their web screens done; supplier QR profiles next)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes). Next: QR scan/print P2-Q*, then the web screens for inventory and workflows. Scope includes camera + offline scan |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes), workflow tenant settings, QR resolve/labels/print audit (P2-Q01/Q02), web screens for inventory, workflows, scan (camera + offline queue) and label printing. Next: supplier QR profiles (P2-Q03a, needs a supplier master) |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -25,8 +25,8 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-----------|--------|-------------|--------|
 | M0 Planning closed | In progress | After checklist sign-off | — |
 | M1 Authenticated shell | Done | 2026-10-06 | 2026-10-06 (sign-in through Keycloak, branded shell, role-aware navigation, en/hi/ar incl. RTL) |
-| M2 Receive → QC → Available | Todo | _TBD_ | — |
-| M3 Consume + Transfer + Scan + offline | Todo | _TBD_ | — |
+| M2 Receive → QC → Available | In progress | _TBD_ | Receive, post and QC decisions verified in the browser 2026-10-06 |
+| M3 Consume + Transfer + Scan + offline | In progress | _TBD_ | Screens, scan task mode and offline queue built; end-to-end browser run of consume/transfer pending |
 | M4 R1 RC | Todo | _TBD_ | — |
 | M5 R1 GA `1.0.0` | Todo | _TBD_ | — |
 
@@ -110,6 +110,18 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-06 (gap answers, QR scan/print, web screens)
+
+- **Gap answers (svc-workflow):** tenant settings `GET/PUT /api/workflow/v1/settings` — `require_issue_approval` (default on), `allow_self_approval` (default **off**: nobody approves their own issue or transfer), `qc_by_other_user` (default on: whoever received stock cannot inspect it), `reservation_hold_days` (default 0 = no expiry). Issues can be fulfilled in part (`only_picked`, `partially_fulfilled`), closed (remaining reservations released) and extended; a sweep releases expired reservations. Inspections: pass/fail remaining with an expected count, paged lines, decision audit, reason codes.
+- **Scan actions (svc-workflow):** `POST /scan/qc|pick|transfer-add|transfer-confirm`, each requiring an `Idempotency-Key` (a retried scan acts once; the BFF forwards the key and `idempotent-replayed`).
+- **svc-qr (P2-Q01/Q02):** code registry projected from catalog, inventory and workflow events; `GET /resolve?value=` (accepts `<scheme><target>/<code>` or a bare code) returns what a code is, where it is, its open documents and the actions the caller may take; `POST /labels` returns label data and records every print (a reprint needs a reason, `409 REPRINT_REASON_REQUIRED`); `GET /labels/prints` is the print audit. The tenant's QR scheme is on `GET /platform/v1/tenants/me` (`qr_uri_scheme`).
+- **Web (P2 screens):** Overview (KPI cards and role-based work queues), Inventory (balances and stock rows with filters, expiry badges, select-to-print), Inbound, QC, Consumption, Transfers (+ Routes), Settings › Workflow, Scan (handheld wedge and camera — BarcodeDetector with a jsQR fallback; task mode for QC, pick, transfer add/confirm; offline queue in IndexedDB per user and tenant, replayed in order with the same idempotency keys) and Print (QR drawn as SVG in the browser, 38×25 / 50×30 / 100×50 mm and A4 3×8 sheet, prints once per prepared batch). en/hi/ar complete, RTL checked.
+- **Verified live in the browser:** receipt created and posted through Kafka (pack codes listed with a print link), labels prepared, reprint refused without a reason and recorded with one, scan lookup of a pack, QC by scan refused for the user who received the stock and accepted for an inspector (one scan decided the pack's 10 lines), Arabic RTL.
+- **Bugs found and fixed on the way:** the browser received only the `catalog`/`settings` messages (new screens showed raw keys; a test now checks every client namespace is sent); a line's quantity typed while its item details were loading was lost (regression test added); print history read a list endpoint as paged; a flaky session tamper test.
+- Tests: web 219 (vitest), smoke passes, web image passes the protection check.
+- **Known limits:** facility and store codes in lists come from the first 200 of each (larger tenants see "…" for the rest); people are shown by id where a name is not in the document; receipt unit-level expiry and expiry groups are not editable in the form yet; camera scanning needs HTTPS (or localhost).
+- **Open gap (for the owner):** supplier QR profiles (`opaque` / `url_template` / `gs1` / `regex`, Q8b) and the duplicate supplier-code check at receipt (Q8c, supervisor override) need a supplier master in the catalog, which does not exist yet (P2-Q03a).
 
 ### 2026-10-06 (workflows: receipts, QC, stock issues, transfers)
 
