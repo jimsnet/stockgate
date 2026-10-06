@@ -4,6 +4,7 @@ import { NoAccess } from "@/components/NoAccess";
 import { PageHeader } from "@/components/PageHeader";
 import { loadModule, moduleMetadata } from "@/lib/module";
 import { canEditItems } from "@/lib/nav";
+import { ItemsTabs } from "./tabs";
 
 export const generateMetadata = () => moduleMetadata("items");
 
@@ -13,6 +14,7 @@ export default async function ItemsPage() {
   return (
     <>
       <PageHeader title={t("nav.items")} description={t("modules.items.description")} />
+      <ItemsTabs current="items" />
       <ItemsView canWrite={canEditItems(user.roles)} />
     </>
   );

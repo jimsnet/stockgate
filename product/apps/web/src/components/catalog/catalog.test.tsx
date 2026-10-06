@@ -10,6 +10,8 @@ import { SEEDED_NAMES } from "./builtin";
 import { filterTree } from "./FacilitiesView";
 import { toBody, type FieldDef } from "./FormDialog";
 import { UnitsView } from "./MasterDataViews";
+import { nestProfile, profileToValues } from "./qrProfile";
+import { SuppliersView } from "./SuppliersView";
 import type { FacilityNode } from "./types";
 
 beforeAll(() => {
@@ -163,6 +165,53 @@ describe("ResourceManager (units)", () => {
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(en.catalog.common.saved));
+  });
+});
+
+describe("supplier label formats", () => {
+  it("sends one qr_profile, and only when its fields were touched", () => {
+    const values = { name: "Acme", ...profileToValues({ parser: "url_template", template: "https://a.example/{code}", date_format: "YYMMDD" }) };
+    expect(nestProfile({ name: "Acme" }, values, false)).toEqual({ name: "Acme" });
+    expect(nestProfile({ qr_template: "https://a.example/p/{code}" }, { ...values, qr_template: " https://a.example/p/{code} " }, false)).toEqual({
+      qr_profile: { parser: "url_template", template: "https://a.example/p/{code}", date_format: "YYMMDD" },
+    });
+    expect(nestProfile({ code: "ACME", name: "Acme" }, { ...values, qr_parser: "gs1" }, true)).toEqual({
+      code: "ACME",
+      name: "Acme",
+      qr_profile: { parser: "gs1", identity: "auto" },
+    });
+  });
+
+  it("tries a scan with the format being edited and explains a mismatch", async () => {
+    const calls: [string, RequestInit][] = [];
+    const responses = [
+      json({ items: [], total: 0, limit: 50, offset: 0 }),
+      json({ code: "QR_NOT_MATCHED", extras: { reason: "check_digit" } }, 422),
+      json({ code: "(01)09506000134352(21)A1", lot: "L7", expiry_date: "2027-01-31", production_date: null, quantity: "12", gtin: "09506000134352", serial: "A1", sscc: null }),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push([url, init]);
+        return responses.shift() ?? json({ items: [], total: 0, limit: 50, offset: 0 });
+      }),
+    );
+    withIntl(<SuppliersView canWrite />);
+    await userEvent.click((await screen.findAllByRole("button", { name: en.catalog.suppliers.add }))[0]!);
+    const dialog = screen.getByRole("dialog");
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Label format/), "gs1");
+    const sample = within(dialog).getByLabelText(en.catalog.suppliers.sample);
+
+    await userEvent.type(sample, "(01)09506000134353{Enter}");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(en.catalog.suppliers.reasons.check_digit);
+    expect(calls[1]![0]).toBe("/bff/api/catalog/v1/suppliers/qr-profile/test");
+    expect(JSON.parse(calls[1]![1].body as string)).toEqual({ qr_profile: { parser: "gs1", identity: "auto" }, value: "(01)09506000134353" });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: en.catalog.suppliers.test }));
+    const facts = await within(dialog).findByText(en.catalog.suppliers.parsed.lot);
+    expect(facts.nextElementSibling).toHaveTextContent("L7");
+    expect(within(dialog).queryByText(en.catalog.suppliers.parsed.sscc)).toBeNull();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 });
 

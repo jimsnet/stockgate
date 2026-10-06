@@ -32,6 +32,8 @@ PROD = "30000000-0000-4000-8000-000000000003"
 BOLT = "40000000-0000-4000-8000-000000000001"  # lot_quantity, EA, needs QC
 FLOUR = "40000000-0000-4000-8000-000000000002"  # expiry_group, KG (3 decimals)
 NUT = "40000000-0000-4000-8000-000000000005"  # lot_quantity, no QC
+ACME = "50000000-0000-4000-8000-000000000001"
+OLDCO = "50000000-0000-4000-8000-000000000002"  # inactive supplier
 
 
 def sku(sku_id: str, code: str, mode: str, **extra: Any) -> dict[str, Any]:
@@ -142,6 +144,18 @@ class Env:
             sku(NUT, "NUT", "lot_quantity", requires_qc=False),
         ):
             await self.event("catalog.sku_created", record)
+        for supplier_id, code, status in ((ACME, "ACME", "active"), (OLDCO, "OLDCO", "inactive")):
+            await self.event(
+                "catalog.supplier_created",
+                {
+                    "id": supplier_id,
+                    "code": code,
+                    "name": f"{code.title()} Ltd",
+                    "qr_profile": {"parser": "opaque"},
+                    "status": status,
+                    "version": 1,
+                },
+            )
 
     async def outbox(self, event_type: str | None = None) -> list[dict[str, Any]]:
         rows = await self.rows("SELECT event_type, payload FROM workflow.outbox ORDER BY occurred_at, id")

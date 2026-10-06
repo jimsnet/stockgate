@@ -164,7 +164,7 @@ Not built yet: `/dashboard` (aggregates for the overview page).
 
 | `kind` | Who may post | Line fields | Effect |
 |---|---|---|---|
-| `receipt` | `service_worker` | `sku_id`, `facility_id`, `store_id`? (default store), `quantity`, `lot_code`?, `expiry_date`?, `block_size`?, `groups`? `[{quantity, expiry_date}]`, `unit_expiry`? `[date]` | Creates lots, packs, groups or units (see the data model). Stock lands in `pending` when the SKU requires QC, otherwise `passed` |
+| `receipt` | `service_worker` | `sku_id`, `facility_id`, `store_id`? (default store), `supplier_id`, `quantity`, `lot_code`?, `expiry_date`?, `block_size`?, `groups`? `[{quantity, expiry_date}]`, `unit_expiry`? `[date]`, `supplier_code`?, `supplier_raw`?, `override_reason`? + `override_by`? | Creates lots, packs, groups or units (see the data model; packs of `block_size`, default the SKU's usual pack size, the last pack holding the rest). Stock lands in `pending` when the SKU requires QC, otherwise `passed`. A `supplier_code` needs the line to make one lot or exactly one pack (`422 SUPPLIER_CODE_ONE_PACK`); one already received from that supplier is `409 DUPLICATE_SUPPLIER_CODE` unless the line carries a supervisor's `override_reason` |
 | `qc` | `service_worker` | `stock_item_id` or `pack_id`, `facility_id`, `store_id`, `quantity`? (item only; default all pending), `decision` `pass` \| `fail`, `reason_code`? | Moves pending stock to `passed` or `failed` |
 | `consumption` | `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `quantity`, `reservation_id`? | Takes passed, unexpired stock from an allocatable store; with a reservation it uses the reserved part first |
 | `adjustment` | admins, `supervisor`, `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `qc_status`, `delta` (signed, not zero) | Corrects a quantity; `reason` is required |
@@ -255,31 +255,34 @@ Each pick is a lot, an expiry group or a serial unit; the pack itself is never a
 
 Stores (custody units) are catalog APIs, see §3.
 
-### Supplier QR profiles (platform/catalog)
+### Suppliers and their label formats (catalog, P2-Q03a)
+
+Every goods receipt names its supplier. A supplier's `qr_profile` says how to read the code on its labels
+(ADR-012); the code identifies one pack (or one delivery into a lot) at that supplier.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET/POST | `/api/catalog/v1/suppliers/{id}/qr-profile` | Parser config: `opaque` \| `url_template` \| `gs1` \| `regex` |
-| POST | `/api/catalog/v1/suppliers/{id}/qr-profile/test` | Try a sample scan string, show parsed code/lot/expiry |
+| GET / POST | `/api/catalog/v1/suppliers` | List (`q`, `status`) / create (`code`, `name`, `contact_name`?, `email`?, `phone`?, `notes`?, `qr_profile`, default `opaque`). Writers as for SKUs; event `catalog.supplier_created` |
+| GET / PATCH | `/api/catalog/v1/suppliers/{id}` | Read / change (`code` is immutable; `If-Match`); event `catalog.supplier_updated` |
+| POST | `/api/catalog/v1/suppliers/{id}/parse` | Read a scan with the supplier's format: `{value}` → `code`, `lot`, `expiry_date`, `production_date`, `quantity`, `gtin`, `serial`, `sscc` (absent values are `null`). Any reader |
+| POST | `/api/catalog/v1/suppliers/qr-profile/test` | Same with a profile that is not saved yet: `{qr_profile, value}` (the supplier form's "Try a scan") |
 
-### Receipt line (pack / expiry groups)
+| `parser` | Settings | `code` is |
+|---|---|---|
+| `opaque` | — | the whole scan |
+| `gs1` | `identity`: `auto` (default), `sscc`, `gtin_serial`, `element_string` | `(00)…` (SSCC), `(01)…(21)…` (GTIN + serial), or every element in order. Reads human-readable `(01)…`, raw with FNC1/`<GS>` separators and Digital Link URLs; check digits of 00/01/02 are verified. Lot `10`, expiry `17` (else `15`), production date `11`, quantity `37`/`30`, else net weight `310n` |
+| `url_template` | `template` with `{code}` and optionally `{lot}`, `{expiry}`, `{production_date}`, `{quantity}`; `date_format` | the `{code}` part |
+| `regex` | RE2 `pattern` with a named group `code` and optionally the others; `date_format` | the `code` group |
 
-```json
-{
-  "sku_id": "...",
-  "supplier_id": "...",
-  "supplier_qr": "raw scanned string",
-  "pack_size": 50,
-  "expiry_groups": [
-    { "quantity": "30", "expiry_at": "2027-03-01" },
-    { "quantity": "15", "expiry_at": "2027-06-01" },
-    { "quantity": "5",  "expiry_at": "2027-09-01" }
-  ],
-  "idempotency_key": "..."
-}
-```
+`date_format` is one of `YYMMDD` (default), `YYYYMMDD`, `YYYY-MM-DD`, `DD/MM/YYYY`, `DD.MM.YYYY`; GS1 dates are
+always `YYMMDD`. Scans are at most 512 characters. A scan that does not fit gives `422 QR_NOT_MATCHED` with
+`extras.reason` = `length` \| `pattern` \| `code` \| `date` \| `quantity` \| `gs1_format` \| `check_digit`.
+Other codes: `SUPPLIER_CODE_TAKEN` (409), `SUPPLIER_NOT_FOUND` (404).
 
-For `serialized_item` SKUs use `units: [{ "expiry_at": "..." }, …]` (or `default_expiry_at` + overrides). Sum of group quantities must equal `pack_size`. A `supplier_qr` already received returns `409` problem+json (`duplicate_supplier_code`); supervisors may retry with `override_reason`.
+Inventory keeps every received supplier code: `GET /api/inventory/v1/supplier-codes?supplier_id=&code=&raw=`
+(newest first, tenant-wide) answers where a code was received before; the receipt form uses it to warn before
+saving. The QR service resolves a supplier code (by raw scan or code) to its pack or stock item;
+`409 AMBIGUOUS_SUPPLIER_CODE` (`extras.candidates`) when a supervisor allowed it more than once.
 
 ## 5. Workflow APIs
 
@@ -303,9 +306,9 @@ may be repeated (up to 50); each means that facility and everything below it.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST / GET | `/receipts` | Create a draft (`facility_id`, optional `store_id` (default store), `source_ref`, `notes`, lines as inventory receipt lines without the position) / list (`status`, `facility_id`, `q`) |
-| GET / PUT | `/receipts/{id}` | Read (lines, created packs and items, `inspection_id`) / replace while `draft` |
-| POST | `/receipts/{id}/post` | `draft → posting → posted` (inventory `receipt`); stock arriving `pending` opens an inspection |
+| POST / GET | `/receipts` | Create a draft (`facility_id`, `supplier_id` (an active supplier), optional `store_id` (default store), `source_ref`, `notes`, lines as inventory receipt lines without the position and supplier; per line `supplier_code`?, `supplier_raw`?, `override_reason`?) / list (`status`, `facility_id`, `supplier_id`, `q` also matches the supplier) |
+| GET / PUT | `/receipts/{id}` | Read (supplier, lines, created packs, items and supplier codes, `inspection_id`) / replace while `draft`. A repeated supplier code within one receipt is `422 DUPLICATE_SUPPLIER_CODE` (`extras.line`, `first_line`). Only supervisors and admins may set an `override_reason` (`403 OVERRIDE_NOT_ALLOWED`); the server records them as `override_by`, and an override survives when someone else saves the draft again unchanged |
+| POST | `/receipts/{id}/post` | `draft → posting → posted` (inventory `receipt`); stock arriving `pending` opens an inspection. `422 SUPPLIER_REQUIRED` for an old draft without a supplier, `409 SUPPLIER_INACTIVE` |
 | POST | `/receipts/{id}/cancel` | Cancel a draft |
 | POST / GET | `/issues` | Create a draft (`facility_id` (and below), optional `store_id`, `strategy` fefo\|fifo, `cost_center`, `needed_by`, lines `{sku_id, quantity}`, each SKU once) / list |
 | GET / PUT | `/issues/{id}` | Read (lines, reservations) / replace while `draft` |

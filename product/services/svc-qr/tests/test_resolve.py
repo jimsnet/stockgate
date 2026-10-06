@@ -170,6 +170,56 @@ async def test_stock_in_transit_can_be_confirmed_at_the_destination(env: Env) ->
     ]
 
 
+def supplier_code(n: int, code: str, raw: str | None, *, pack: str | None, item: str) -> dict[str, Any]:
+    return {
+        "id": f"93000000-0000-4000-8000-00000000000{n}",
+        "supplier_id": "50000000-0000-4000-8000-000000000001",
+        "code": code,
+        "raw": raw,
+        "sku_id": FLOUR,
+        "pack_id": pack,
+        "pack_code": None,
+        "stock_item_id": item,
+        "stock_item_code": "x",
+        "transaction_id": "94000000-0000-4000-8000-000000000001",
+        "received_at": f"2026-10-0{n}T10:00:00+00:00",
+        "override_reason": None,
+        "override_by": None,
+    }
+
+
+async def test_a_suppliers_label_resolves_to_the_pack_or_lot_it_was_received_as(env: Env) -> None:
+    await receive(env)
+    gs1 = "]d20109506000134352\x1d21S1"
+    await env.transaction(
+        "inventory.stock_received",
+        supplier_codes=[
+            supplier_code(1, "(01)09506000134352(21)S1", gs1, pack=PACK, item=G1),
+            supplier_code(2, "DRUM 9", None, pack=None, item=LOT),
+        ],
+    )
+    by_raw = ok(await env.get("/resolve", value=gs1))
+    assert (by_raw["kind"], by_raw["code"], by_raw["supplier_code"]) == (
+        "pack",
+        "P-000001",
+        "(01)09506000134352(21)S1",
+    )
+    assert len(by_raw["contents"]) == 2
+    by_code = ok(await env.get("/resolve", value="(01)09506000134352(21)S1"))
+    assert by_code["code"] == "P-000001"
+    lot = ok(await env.get("/resolve", value="DRUM 9"))
+    assert (lot["kind"], lot["code"]) == ("lot", "L-1")
+    assert ok(await env.get("/resolve", value="L-1"))["supplier_code"] is None
+
+    # a supervisor allowed the same label on another delivery: the scan cannot choose
+    await env.transaction(
+        "inventory.stock_received", supplier_codes=[supplier_code(3, "DRUM 9", None, pack=PACK, item=G1)]
+    )
+    twice = await env.get("/resolve", value="DRUM 9")
+    assert (twice.status_code, twice.json()["code"]) == (409, "AMBIGUOUS_SUPPLIER_CODE")
+    assert [c["code"] for c in twice.json()["extras"]["candidates"]] == ["P-000001", "L-1"]
+
+
 async def test_skus_places_and_unknown_values(env: Env) -> None:
     await receive(env)
     bolt = ok(await env.get("/resolve", value="wms://sku/BOLT"))

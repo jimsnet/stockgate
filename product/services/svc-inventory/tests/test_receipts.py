@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from .helpers import ARCHIVE, BOLT, CABLE, FLOUR, NUT, SENSOR, WH1, WH2, Env, key, sku
+from .helpers import ACME, ARCHIVE, BOLT, CABLE, FLOUR, NUT, SENSOR, WH1, WH2, Env, key, sku
 
 TODAY = datetime.now(UTC).date()
 
@@ -139,6 +139,20 @@ async def test_mixed_expiry_pack_is_split_into_groups(env: Env) -> None:
     assert lot.json()["code"] == "FIELD_NOT_APPLICABLE"
 
 
+async def test_expiry_group_stock_is_split_into_packs_of_the_block_size(env: Env) -> None:
+    drums = await env.receive(FLOUR, "450.5", block_size=200, expiry_date="2027-05-01")
+    assert [p["received_quantity"] for p in drums["packs"]] == ["200.000000", "200.000000", "50.500000"]
+    assert {i["expiry_date"] for i in drums["stock_items"]} == {"2027-05-01"}
+
+    await env.event(
+        "catalog.sku_updated", sku(FLOUR, "FLOUR", "expiry_group", uom="KG", default_block_size=25, version=2)
+    )
+    usual = await env.receive(FLOUR, "60")
+    assert [p["received_quantity"] for p in usual["packs"]] == ["25.000000", "25.000000", "10.000000"]
+    grouped = await env.receive(FLOUR, "60", groups=[{"quantity": "60", "expiry_date": "2027-01-01"}])
+    assert len(grouped["packs"]) == 1
+
+
 async def test_serialize_on_demand_receives_a_group_per_pack(env: Env) -> None:
     result = await env.receive(CABLE, "25", block_size=10)
     assert [p["received_quantity"] for p in result["packs"]] == ["10.000000", "10.000000", "5.000000"]
@@ -149,7 +163,7 @@ async def test_a_retry_returns_the_first_result_and_a_reused_key_is_refused(env:
     body = {
         "idempotency_key": key(),
         "kind": "receipt",
-        "lines": [{"sku_id": NUT, "facility_id": WH1, "quantity": "3"}],
+        "lines": [{"sku_id": NUT, "facility_id": WH1, "quantity": "3", "supplier_id": ACME}],
     }
     first = await env.post("/transactions", body)
     again = await env.post("/transactions", body)
@@ -160,7 +174,8 @@ async def test_a_retry_returns_the_first_result_and_a_reused_key_is_refused(env:
     assert balance is not None and balance["on_hand"] == "3.000000"
 
     reused = await env.post(
-        "/transactions", {**body, "lines": [{"sku_id": NUT, "facility_id": WH1, "quantity": "4"}]}
+        "/transactions",
+        {**body, "lines": [{**body["lines"][0], "quantity": "4"}]},  # type: ignore[index]
     )
     assert reused.status_code == 409
     assert reused.json()["code"] == "IDEMPOTENCY_KEY_REUSED"

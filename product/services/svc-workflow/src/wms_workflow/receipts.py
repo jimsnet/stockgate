@@ -7,21 +7,22 @@ pending stock item is opened automatically (``inspections.open_for``).
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
-from wms_common.errors import ProblemError
+from wms_common.errors import Forbidden, ProblemError
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
 from . import inspections
 from .common import (
+    APPROVE_ROLES,
     Body,
     Catalog,
     FacilityQuery,
@@ -48,6 +49,9 @@ router = APIRouter(tags=["receipts"])
 DOC = "inbound_receipt"
 Status = Literal["draft", "posting", "posted", "cancelled"]
 UnitCount = Annotated[int, Field(ge=1, le=10000)]
+SupplierCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ScanText = Annotated[str, StringConstraints(min_length=1, max_length=512)]
+OverrideReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 # --- models ----------------------------------------------------------------------------------------
 
@@ -58,7 +62,12 @@ class GroupIn(Body):
 
 
 class ReceiptLineIn(Body):
-    """Same meaning as an inventory receipt line; the position comes from the receipt header."""
+    """Same meaning as an inventory receipt line; the position and supplier come from the receipt header.
+
+    ``supplier_code`` is the code on the supplier's label (``supplier_raw``: the scan it was read from).
+    A code already received from this supplier is refused on posting unless a supervisor saved the line
+    with an ``override_reason``.
+    """
 
     sku_id: UUID
     quantity: Quantity
@@ -67,11 +76,21 @@ class ReceiptLineIn(Body):
     block_size: UnitCount | None = None
     groups: list[GroupIn] | None = Field(default=None, min_length=1, max_length=100)
     unit_expiry: list[date | None] | None = Field(default=None, min_length=1, max_length=10000)
+    supplier_code: SupplierCode | None = None
+    supplier_raw: ScanText | None = None
+    override_reason: OverrideReason | None = None
+
+    @model_validator(mode="after")
+    def _supplier_code(self) -> Self:
+        if self.supplier_code is None and (self.supplier_raw or self.override_reason):
+            raise ValueError("supplier_raw and override_reason need a supplier_code")
+        return self
 
 
 class ReceiptIn(Body):
     facility_id: UUID
     store_id: UUID | None = None  # None = the tenant's default store
+    supplier_id: UUID
     source_ref: ShortText | None = None  # purchase order, delivery note…
     notes: LongText | None = None
     lines: list[ReceiptLineIn] = Field(default_factory=list, max_length=500)
@@ -92,6 +111,10 @@ class ReceiptLineOut(BaseModel):
     block_size: int | None
     groups: list[GroupOut] | None
     unit_expiry: list[date | None] | None
+    supplier_code: str | None
+    supplier_raw: str | None
+    override_reason: str | None
+    override_by: str | None
 
 
 class ReceivedPack(BaseModel):
@@ -107,11 +130,19 @@ class ReceivedItem(BaseModel):
     expiry_date: date | None
 
 
+class ReceivedSupplierCode(BaseModel):
+    code: str
+    pack_code: str | None
+    stock_item_code: str
+    override_by: str | None
+
+
 class ReceiptResult(BaseModel):
     """What inventory created (codes for labels)."""
 
     packs: list[ReceivedPack]
     stock_items: list[ReceivedItem]
+    supplier_codes: list[ReceivedSupplierCode] = []
 
 
 class ReceiptSummary(BaseModel):
@@ -121,6 +152,9 @@ class ReceiptSummary(BaseModel):
     facility_id: UUID
     facility_code: str
     store_id: UUID | None
+    supplier_id: UUID | None  # None only on receipts from before suppliers were required
+    supplier_code: str | None
+    supplier_name: str | None
     source_ref: str | None
     line_count: int
     last_error: ProblemOut | None
@@ -170,19 +204,83 @@ async def _check_lines(catalog: Catalog, lines: list[ReceiptLineIn]) -> None:
                 )
 
 
+def _check_supplier_codes(lines: list[ReceiptLineIn]) -> None:
+    seen: dict[str, int] = {}
+    for n, line in enumerate(lines, start=1):
+        if line.supplier_code is None:
+            continue
+        if line.supplier_code in seen:
+            raise ProblemError(
+                f"lines[{n}] repeats the supplier code of line {seen[line.supplier_code]}",
+                status=422,
+                code="DUPLICATE_SUPPLIER_CODE",
+                extras={
+                    "line": n,
+                    "first_line": seen[line.supplier_code],
+                    "supplier_code": line.supplier_code,
+                },
+            )
+        seen[line.supplier_code] = n
+
+
 async def _position(principal: Principal, catalog: Catalog, body: ReceiptIn) -> None:
     facility = await catalog.facility(body.facility_id)
     principal.require_facility(facility.path)
     if body.store_id is not None:
         await catalog.store(body.store_id)
+    supplier = await catalog.supplier(body.supplier_id)
+    require_active("supplier", supplier.status, "SUPPLIER_INACTIVE")
+
+
+async def _override_by(
+    session: AsyncSession, principal: Principal, receipt_id: UUID | None, lines: list[ReceiptLineIn]
+) -> list[str | None]:
+    """Who allowed each line's repeat of a supplier code. Only supervisors and administrators may; an
+    override they saved earlier survives when someone else saves the draft again unchanged."""
+    earlier: dict[tuple[str, str], str] = {}
+    if receipt_id is not None:
+        rows = await session.execute(
+            text(
+                "SELECT supplier_code, override_reason, override_by FROM workflow.receipt_lines "
+                "WHERE tenant_id = :t AND receipt_id = :r AND override_reason IS NOT NULL"
+            ),
+            {"t": principal.tenant_id, "r": receipt_id},
+        )
+        earlier = {(r.supplier_code, r.override_reason): r.override_by for r in rows}
+    approver = principal.has_any_role(*APPROVE_ROLES)
+    result: list[str | None] = []
+    for n, line in enumerate(lines, start=1):
+        if line.override_reason is None:
+            result.append(None)
+            continue
+        assert line.supplier_code is not None
+        kept = earlier.get((line.supplier_code, line.override_reason))
+        if approver:
+            result.append(principal.user_id if kept is None else kept)
+        elif kept is not None:
+            result.append(kept)
+        else:
+            raise Forbidden(
+                "Only a supervisor may allow a supplier code to be received again",
+                code="OVERRIDE_NOT_ALLOWED",
+                extras={"line": n},
+            )
+    return result
 
 
 # --- persistence -------------------------------------------------------------------------------------
 
 
 async def _write_lines(
-    session: AsyncSession, tenant_id: UUID, receipt_id: UUID, lines: list[ReceiptLineIn]
+    session: AsyncSession,
+    principal: Principal,
+    receipt_id: UUID,
+    lines: list[ReceiptLineIn],
+    *,
+    replace: bool,
 ) -> None:
+    tenant_id = principal.tenant_id
+    override_by = await _override_by(session, principal, receipt_id if replace else None, lines)
     await session.execute(
         text("DELETE FROM workflow.receipt_lines WHERE tenant_id = :t AND receipt_id = :r"),
         {"t": tenant_id, "r": receipt_id},
@@ -191,8 +289,9 @@ async def _write_lines(
         await session.execute(
             text(
                 "INSERT INTO workflow.receipt_lines (tenant_id, receipt_id, line_no, sku_id, quantity, "
-                "lot_code, expiry_date, block_size, groups, unit_expiry) VALUES (:t, :r, :n, :sku, :q, :lot, "
-                ":exp, :bs, CAST(:groups AS jsonb), CAST(:units AS jsonb))"
+                "lot_code, expiry_date, block_size, groups, unit_expiry, supplier_code, supplier_raw, "
+                "override_reason, override_by) VALUES (:t, :r, :n, :sku, :q, :lot, :exp, :bs, "
+                "CAST(:groups AS jsonb), CAST(:units AS jsonb), :code, :raw, :reason, :by)"
             ),
             {
                 "t": tenant_id,
@@ -209,6 +308,10 @@ async def _write_lines(
                 "units": docs.jsonable([d.isoformat() if d else None for d in line.unit_expiry])
                 if line.unit_expiry
                 else None,
+                "code": line.supplier_code,
+                "raw": line.supplier_raw,
+                "reason": line.override_reason,
+                "by": override_by[n - 1],
             },
         )
 
@@ -242,8 +345,21 @@ async def _out(session: AsyncSession, row: Row) -> ReceiptOut:
             {"t": row["tenant_id"], "s": DOC, "i": row["id"]},
         )
     ).scalar_one_or_none()
+    supplier = (
+        (
+            await session.execute(
+                text(
+                    "SELECT code AS supplier_code, name AS supplier_name FROM workflow.suppliers "
+                    "WHERE tenant_id = :t AND id = :i"
+                ),
+                {"t": row["tenant_id"], "i": row["supplier_id"]},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
     return ReceiptOut(
-        **_summary_fields(row, facility_code, len(lines)),
+        **_summary_fields(row, facility_code, len(lines), supplier),
         notes=row["notes"],
         lines=[ReceiptLineOut.model_validate(dict(line)) for line in lines],
         transaction_id=row["transaction_id"],
@@ -252,7 +368,9 @@ async def _out(session: AsyncSession, row: Row) -> ReceiptOut:
     )
 
 
-def _summary_fields(row: Row, facility_code: str | None, line_count: int) -> dict[str, Any]:
+def _summary_fields(
+    row: Row, facility_code: str | None, line_count: int, supplier: Row | None
+) -> dict[str, Any]:
     return {
         "id": row["id"],
         "number": row["number"],
@@ -260,6 +378,9 @@ def _summary_fields(row: Row, facility_code: str | None, line_count: int) -> dic
         "facility_id": row["facility_id"],
         "facility_code": facility_code or "?",
         "store_id": row["store_id"],
+        "supplier_id": row["supplier_id"],
+        "supplier_code": supplier["supplier_code"] if supplier else None,
+        "supplier_name": supplier["supplier_name"] if supplier else None,
         "source_ref": row["source_ref"],
         "line_count": line_count,
         "last_error": docs.last_error(row),
@@ -295,6 +416,7 @@ async def create_receipt(
     catalog = Catalog(session, principal.tenant_id)
     await _position(principal, catalog, body)
     await _check_lines(catalog, body.lines)
+    _check_supplier_codes(body.lines)
     receipt_id = uuid4()
     number = await docs.next_number(session, principal.tenant_id, DOC)
     row = (
@@ -302,8 +424,8 @@ async def create_receipt(
             await session.execute(
                 text(
                     "INSERT INTO workflow.receipts (tenant_id, id, number, status, facility_id, store_id, "
-                    "source_ref, notes, created_by, updated_by) VALUES (:t, :id, :n, 'draft', :f, :s, :ref, "
-                    ":notes, :a, :a) RETURNING *"
+                    "supplier_id, source_ref, notes, created_by, updated_by) "
+                    "VALUES (:t, :id, :n, 'draft', :f, :s, :sup, :ref, :notes, :a, :a) RETURNING *"
                 ),
                 {
                     "t": principal.tenant_id,
@@ -311,6 +433,7 @@ async def create_receipt(
                     "n": number,
                     "f": body.facility_id,
                     "s": body.store_id,
+                    "sup": body.supplier_id,
                     "ref": body.source_ref,
                     "notes": body.notes,
                     "a": principal.user_id,
@@ -320,7 +443,7 @@ async def create_receipt(
         .mappings()
         .one()
     )
-    await _write_lines(session, principal.tenant_id, receipt_id, body.lines)
+    await _write_lines(session, principal, receipt_id, body.lines, replace=False)
     await docs.status_changed(session, DOC, row, principal.user_id, previous=None)
     response.headers["Location"] = f"{request.url.path.rstrip('/')}/{receipt_id}"
     return _respond(response, await _out(session, row))
@@ -332,7 +455,10 @@ async def list_receipts(
     session: Session,
     status: Status | None = None,
     facility_id: FacilityQuery = None,
-    q: Annotated[str | None, Query(max_length=100, description="Number or source reference")] = None,
+    supplier_id: UUID | None = None,
+    q: Annotated[
+        str | None, Query(max_length=100, description="Number, source reference or supplier")
+    ] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[ReceiptSummary]:
@@ -343,26 +469,34 @@ async def list_receipts(
         params["status"] = status
     if facility_id:
         where.append(facilities_sql("f.path", params, facility_id))
+    if supplier_id is not None:
+        where.append("r.supplier_id = :supplier")
+        params["supplier"] = supplier_id
     if q:
-        where.append("(r.number ILIKE :q ESCAPE '\\' OR r.source_ref ILIKE :q ESCAPE '\\')")
+        where.append(
+            "(r.number ILIKE :q ESCAPE '\\' OR r.source_ref ILIKE :q ESCAPE '\\' "
+            "OR sup.code ILIKE :q ESCAPE '\\' OR sup.name ILIKE :q ESCAPE '\\')"
+        )
         params["q"] = like_pattern(q)
     body = (
         "FROM workflow.receipts r "
         "JOIN workflow.facilities f ON f.tenant_id = r.tenant_id AND f.id = r.facility_id "
+        "LEFT JOIN workflow.suppliers sup ON sup.tenant_id = r.tenant_id AND sup.id = r.supplier_id "
         f"WHERE {' AND '.join(where)}"
     )
     total = (await session.execute(text(f"SELECT count(*) {body}"), params)).scalar_one()  # noqa: S608
     rows = (
         await session.execute(
             text(
-                "SELECT r.*, f.code AS facility_code, (SELECT count(*) FROM workflow.receipt_lines l "  # noqa: S608
+                "SELECT r.*, f.code AS facility_code, sup.code AS supplier_code, sup.name AS supplier_name, "  # noqa: S608
+                "(SELECT count(*) FROM workflow.receipt_lines l "
                 "WHERE l.tenant_id = r.tenant_id AND l.receipt_id = r.id) AS line_count "
                 f"{body} ORDER BY r.created_at DESC, r.number DESC LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
         )
     ).mappings()
-    items = [ReceiptSummary(**_summary_fields(r, r["facility_code"], r["line_count"])) for r in rows]
+    items = [ReceiptSummary(**_summary_fields(r, r["facility_code"], r["line_count"], r)) for r in rows]
     return Page[ReceiptSummary](items=items, total=int(total), limit=limit, offset=offset)
 
 
@@ -388,7 +522,8 @@ async def replace_receipt(
     catalog = Catalog(session, principal.tenant_id)
     await _position(principal, catalog, body)
     await _check_lines(catalog, body.lines)
-    await _write_lines(session, principal.tenant_id, receipt_id, body.lines)
+    _check_supplier_codes(body.lines)
+    await _write_lines(session, principal, receipt_id, body.lines, replace=True)
     row = await docs.update(
         session,
         DOC,
@@ -397,6 +532,7 @@ async def replace_receipt(
         {
             "facility_id": body.facility_id,
             "store_id": body.store_id,
+            "supplier_id": body.supplier_id,
             "source_ref": body.source_ref,
             "notes": body.notes,
             "last_error": None,
@@ -418,6 +554,10 @@ async def post_receipt(
     catalog = Catalog(session, principal.tenant_id)
     facility = await catalog.facility(row["facility_id"])
     require_active("facility", facility.status, "FACILITY_INACTIVE")
+    if row["supplier_id"] is None:
+        raise ProblemError("Choose the supplier before posting", status=422, code="SUPPLIER_REQUIRED")
+    supplier = await catalog.supplier(row["supplier_id"])
+    require_active("supplier", supplier.status, "SUPPLIER_INACTIVE")
     for line in lines:
         sku = await catalog.sku(line["sku_id"])
         require_active("SKU", sku.status, "SKU_INACTIVE")
@@ -447,10 +587,12 @@ def _inventory_line(row: Row, line: Row) -> dict[str, Any]:
         "sku_id": str(line["sku_id"]),
         "facility_id": str(row["facility_id"]),
         "quantity": str(line["quantity"]),
+        "supplier_id": str(row["supplier_id"]),
     }
     if row["store_id"] is not None:
         out["store_id"] = str(row["store_id"])
-    for field in ("lot_code", "block_size", "groups", "unit_expiry"):
+    fields = ("lot_code", "block_size", "groups", "unit_expiry")
+    for field in (*fields, "supplier_code", "supplier_raw", "override_reason", "override_by"):
         if line[field] is not None:
             out[field] = line[field]
     if line["expiry_date"] is not None:
@@ -477,6 +619,15 @@ async def on_posted(
                 "expiry_date": i["expiry_date"],
             }
             for i in payload.get("stock_items", [])
+        ],
+        "supplier_codes": [
+            {
+                "code": c["code"],
+                "pack_code": c["pack_code"],
+                "stock_item_code": c["stock_item_code"],
+                "override_by": c["override_by"],
+            }
+            for c in payload.get("supplier_codes", [])
         ],
     }
     row = await docs.update(

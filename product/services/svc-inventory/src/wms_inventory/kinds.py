@@ -23,6 +23,7 @@ from .models import (
     ReservationOut,
     ReserveTransaction,
     SerializeTransaction,
+    SupplierCodeOut,
 )
 from .posting import ZERO, Item, Posting, insufficient, not_applicable, pack_count, require_receivable
 
@@ -93,6 +94,13 @@ async def _reservation(posting: Posting, reservation_id: UUID, *, lock: bool = T
 
 
 async def post_receipt(posting: Posting, body: ReceiptTransaction) -> None:
+    # concurrent receipts of the same supplier code queue up here (in a fixed order, so never deadlock)
+    keys = {(line.supplier_id, line.supplier_code) for line in body.lines if line.supplier_code is not None}
+    for supplier_id, code in sorted(keys, key=str):
+        await posting.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+            {"k": f"inventory:{posting.tenant}:supplier-code:{supplier_id}:{code}"},
+        )
     for line in body.lines:
         sku = await posting.catalog.sku(line.sku_id)
         facility, store = await posting.position(line.facility_id, line.store_id)
@@ -100,12 +108,104 @@ async def post_receipt(posting: Posting, body: ReceiptTransaction) -> None:
         posting.check_quantity(sku, line.quantity)
         status = "pending" if sku.requires_qc else "passed"
         expiry = posting.default_expiry(sku, line.expiry_date)
+        posting.supplier_id = line.supplier_id
+        first_pack, first_item = len(posting.packs), len(posting.items)
+        lot: Item | None = None
         if sku.tracking_mode == "lot_quantity":
-            await _receive_lot(posting, sku, line, facility.id, store.id, status, expiry)
+            lot = await _receive_lot(posting, sku, line, facility.id, store.id, status, expiry)
         elif sku.units_at_receipt:
             await _receive_units(posting, sku, line, facility.id, store.id, status, expiry)
         else:
             await _receive_groups(posting, sku, line, facility.id, store.id, status, expiry)
+        if line.supplier_code is not None:
+            await _register_supplier_code(posting, line, lot, first_pack, first_item)
+    posting.supplier_id = None
+
+
+async def _register_supplier_code(
+    posting: Posting, line: ReceiptLine, lot: Item | None, first_pack: int, first_item: int
+) -> None:
+    assert line.supplier_code is not None
+    packs = posting.packs[first_pack:]
+    if lot is None and len(packs) != 1:
+        raise ProblemError(
+            "A supplier code names one pack; receive each labelled pack on its own line",
+            status=422,
+            code="SUPPLIER_CODE_ONE_PACK",
+            extras={"packs": len(packs)},
+        )
+    previous = (
+        (
+            await posting.session.execute(
+                text(
+                    "SELECT c.received_at, p.code AS pack_code, i.code AS stock_item_code "
+                    "FROM inventory.supplier_codes c "
+                    "JOIN inventory.stock_items i ON i.tenant_id = c.tenant_id AND i.id = c.stock_item_id "
+                    "LEFT JOIN inventory.packs p ON p.tenant_id = c.tenant_id AND p.id = c.pack_id "
+                    "WHERE c.tenant_id = :t AND c.supplier_id = :s AND c.code = :c "
+                    "AND c.override_reason IS NULL"
+                ),
+                {"t": posting.tenant, "s": line.supplier_id, "c": line.supplier_code},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if previous is not None and line.override_reason is None:
+        raise Conflict(
+            "This supplier code was already received",
+            code="DUPLICATE_SUPPLIER_CODE",
+            extras={
+                "supplier_code": line.supplier_code,
+                "pack_code": previous["pack_code"],
+                "stock_item_code": previous["stock_item_code"],
+                "received_at": previous["received_at"].isoformat(),
+            },
+        )
+    # an override only matters for a repeat; a first receipt is the one the code is unique for
+    override_reason, override_by = (line.override_reason, line.override_by) if previous else (None, None)
+    if lot is not None:
+        item_id, item_code, pack_id, pack_code = lot.id, lot.code, None, None
+    else:
+        created = next(i for i in posting.items[first_item:] if i.pack_id == packs[0].id)
+        item_id, item_code, pack_id, pack_code = created.id, created.code, packs[0].id, packs[0].code
+    out = SupplierCodeOut(
+        id=uuid4(),
+        supplier_id=line.supplier_id,
+        code=line.supplier_code,
+        raw=line.supplier_raw,
+        sku_id=line.sku_id,
+        pack_id=pack_id,
+        pack_code=pack_code,
+        stock_item_id=item_id,
+        stock_item_code=item_code,
+        transaction_id=posting.transaction_id,
+        received_at=posting.occurred_at,
+        override_reason=override_reason,
+        override_by=override_by,
+    )
+    await posting.session.execute(
+        text(
+            "INSERT INTO inventory.supplier_codes (tenant_id, id, supplier_id, code, raw, sku_id, pack_id, "
+            "stock_item_id, transaction_id, received_at, override_reason, override_by) "
+            "VALUES (:t, :id, :s, :c, :raw, :sku, :p, :i, :tx, :at, :reason, :by)"
+        ),
+        {
+            "t": posting.tenant,
+            "id": out.id,
+            "s": out.supplier_id,
+            "c": out.code,
+            "raw": out.raw,
+            "sku": out.sku_id,
+            "p": out.pack_id,
+            "i": out.stock_item_id,
+            "tx": out.transaction_id,
+            "at": out.received_at,
+            "reason": out.override_reason,
+            "by": out.override_by,
+        },
+    )
+    posting.supplier_codes.append(out)
 
 
 async def _receive_lot(
@@ -116,7 +216,7 @@ async def _receive_lot(
     store_id: UUID,
     status: str,
     expiry: date | None,
-) -> None:
+) -> Item:
     for field in ("block_size", "groups", "unit_expiry"):
         if getattr(line, field) is not None:
             raise not_applicable(field, "does not apply to lot-tracked SKUs")
@@ -153,6 +253,7 @@ async def _receive_lot(
             sku.id, "lot", await _generated_lot_code(posting, sku), expiry_date=expiry
         )
     await posting.move(item, facility_id, store_id, None, status, line.quantity, "receipt")  # type: ignore[arg-type]
+    return item
 
 
 async def _generated_lot_code(posting: Posting, sku: Sku) -> str:
@@ -242,12 +343,14 @@ async def _receive_groups(
     status: str,
     expiry: date | None,
 ) -> None:
-    """Expiry-group SKUs, and serialized SKUs whose units get codes later (``serialize_on = demand``)."""
+    """Expiry-group SKUs, and serialized SKUs whose units get codes later (``serialize_on = demand``).
+
+    One pack with one group per expiry (``groups``), or packs of ``block_size`` (default: the SKU's usual
+    pack size; the last pack holds the rest), or else one pack.
+    """
     for field in ("lot_code", "unit_expiry"):
         if getattr(line, field) is not None:
             raise not_applicable(field, "does not apply to SKUs tracked by pack and expiry group")
-    if line.block_size is not None and sku.tracking_mode != "serialized_item":
-        raise not_applicable("block_size", "applies to serialized SKUs only")
     if sku.discrete:
         _whole_units(sku, line.quantity)
 
@@ -277,12 +380,17 @@ async def _receive_groups(
         return
 
     sizes = [line.quantity]
-    if line.block_size is not None:
-        count = int(line.quantity)
-        sizes = [
-            Decimal(min(line.block_size, count - n * line.block_size))
-            for n in range(pack_count(count, line.block_size))
-        ]
+    block = line.block_size or sku.default_block_size
+    if block is not None:
+        full, rest = divmod(line.quantity, Decimal(block))
+        if full + (1 if rest else 0) > MAX_UNITS_PER_LINE:
+            raise ProblemError(
+                f"At most {MAX_UNITS_PER_LINE} packs per line",
+                status=422,
+                code="TOO_MANY_UNITS",
+                extras={"max": MAX_UNITS_PER_LINE},
+            )
+        sizes = [Decimal(block)] * int(full) + ([rest] if rest else [])
     first = await posting.next_numbers("pack", len(sizes))
     for n, size in enumerate(sizes):
         pack = await posting.new_pack(sku, first + n, size)

@@ -12,7 +12,7 @@ from wms_common.testing import TENANT
 
 from wms_inventory.workflow_requests import handle_posting_request
 
-from .helpers import NUT, WH1, Env, key
+from .helpers import ACME, NUT, WH1, Env, key
 
 DOC_ID = str(uuid.uuid4())
 
@@ -37,7 +37,7 @@ def receipt(quantity: str, idempotency_key: str | None = None) -> dict[str, Any]
         "idempotency_key": idempotency_key or key(),
         "document_type": "inbound_receipt",
         "document_id": DOC_ID,
-        "lines": [{"sku_id": NUT, "facility_id": WH1, "quantity": quantity}],
+        "lines": [{"sku_id": NUT, "facility_id": WH1, "quantity": quantity, "supplier_id": ACME}],
     }
 
 

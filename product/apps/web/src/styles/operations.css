@@ -179,6 +179,22 @@ button.subnav-link {
 .line-remove {
   justify-self: start;
 }
+.line-wide {
+  display: grid;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+}
+.line-wide:empty {
+  display: none;
+}
+.line-card > .field-row {
+  grid-column: 1 / -1;
+}
+.field-row > .input,
+.field-row > .input-row,
+.field-row > .field-hint {
+  max-width: 40rem;
+}
 .code-list {
   display: flex;
   flex-wrap: wrap;

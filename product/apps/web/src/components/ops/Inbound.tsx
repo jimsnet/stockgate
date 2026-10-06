@@ -9,8 +9,9 @@ import { editableQty, useAction, useDates, useDocument, usePlaces, useQty } from
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
+import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
 import type { Receipt } from "./types";
-import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
+import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/receipts";
 
@@ -32,6 +33,7 @@ export function ReceiptsList({ canWrite }: { canWrite: boolean }) {
         { key: "number", label: tc("number"), render: (r) => r.number },
         { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
         { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
+        { key: "supplier", label: t("supplier"), render: (r) => (r.supplier_code ? <span className="code">{r.supplier_code}</span> : "—") },
         { key: "ref", label: t("sourceRef"), render: (r) => r.source_ref ?? "—" },
         { key: "lines", label: tc("lines"), render: (r) => r.line_count },
         { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
@@ -39,16 +41,18 @@ export function ReceiptsList({ canWrite }: { canWrite: boolean }) {
     />
   );
 }
-interface Line extends LineBase {
+interface Line extends LineBase, SupplierFields {
   lot_code: string;
   expiry_date: string;
   block_size: string;
 }
 
-const blankLine = () => newLine<Line>({ lot_code: "", expiry_date: "", block_size: "" });
+const blankLine = () =>
+  newLine<Line>({ lot_code: "", expiry_date: "", block_size: "", supplier_code: "", supplier_raw: "", override_reason: "", override_by: null });
 
 interface Draft {
   facility: Option | null;
+  supplier: Option | null;
   store_id: string;
   source_ref: string;
   notes: string;
@@ -58,6 +62,7 @@ interface Draft {
 function toDraft(r: Receipt): Draft {
   return {
     facility: { id: r.facility_id, label: r.facility_code },
+    supplier: r.supplier_id ? { id: r.supplier_id, label: r.supplier_code ?? "", meta: r.supplier_name ?? undefined } : null,
     store_id: r.store_id ?? "",
     source_ref: r.source_ref ?? "",
     notes: r.notes ?? "",
@@ -69,47 +74,77 @@ function toDraft(r: Receipt): Draft {
       lot_code: l.lot_code ?? "",
       expiry_date: l.expiry_date ?? "",
       block_size: l.block_size ? String(l.block_size) : "",
+      supplier_code: l.supplier_code ?? "",
+      supplier_raw: l.supplier_raw ?? "",
+      override_reason: l.override_reason ?? "",
+      override_by: l.override_by,
     })),
   };
+}
+
+/** `d` with the item records already fetched for `from`'s lines: what is sent depends on the tracking mode. */
+function withInfo(d: Draft, from: Draft): Draft {
+  return { ...d, lines: d.lines.map((l) => ({ ...l, info: l.info ?? from.lines.find((f) => f.key === l.key && f.sku?.id === l.sku?.id)?.info ?? null })) };
 }
 
 function toBody(d: Draft) {
   return {
     facility_id: d.facility?.id,
+    supplier_id: d.supplier?.id,
     store_id: d.store_id || null,
     source_ref: d.source_ref.trim() || null,
     notes: d.notes.trim() || null,
     lines: d.lines.map((l) => {
       const mode = l.info?.tracking_mode;
+      const code = l.supplier_code.trim();
       return {
         sku_id: l.sku?.id,
         quantity: l.quantity.trim(),
         lot_code: mode === "lot_quantity" && l.lot_code.trim() ? l.lot_code.trim() : null,
         expiry_date: l.expiry_date || null,
         block_size: mode && mode !== "lot_quantity" && l.block_size ? Number(l.block_size) : null,
+        supplier_code: code || null,
+        supplier_raw: code && l.supplier_raw ? l.supplier_raw : null,
+        override_reason: code && l.override_reason.trim() ? l.override_reason.trim() : null,
       };
     }),
   };
 }
 
-export function ReceiptView({ id, canWrite }: { id: string; canWrite: boolean }) {
+/** `canOverride`: may allow a supplier code that was received before (supervisors). */
+/** Line number of an earlier line with the same supplier code (one code is one pack). */
+function firstWithCode(lines: Line[], line: Line): number | null {
+  const code = line.supplier_code.trim();
+  if (!code) return null;
+  const n = lines.findIndex((l) => l.supplier_code.trim() === code);
+  return lines[n] === line ? null : n + 1;
+}
+
+export function ReceiptView({ id, canWrite, canOverride }: { id: string; canWrite: boolean; canOverride: boolean }) {
   const t = useTranslations("ops.inbound");
   const isNew = id === "new";
   const { data, setData, error, reload, waiting } = useDocument<Receipt>(isNew ? null : `${BASE}/${id}`);
-  if (isNew) return <ReceiptEditor receipt={null} canWrite={canWrite} onSaved={() => undefined} />;
+  if (isNew) return <ReceiptEditor receipt={null} canWrite={canWrite} canOverride={canOverride} onSaved={() => undefined} />;
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return <Loading />;
-  if (data.status === "draft" && canWrite) return <ReceiptEditor receipt={data} canWrite={canWrite} onSaved={setData} />;
+  if (data.status === "draft" && canWrite) return <ReceiptEditor receipt={data} canWrite={canWrite} canOverride={canOverride} onSaved={setData} />;
   return <ReceiptDetail receipt={data} waiting={waiting} back={t("back")} />;
 }
 
-function ReceiptEditor({ receipt, canWrite, onSaved }: { receipt: Receipt | null; canWrite: boolean; onSaved: (r: Receipt) => void }) {
+interface EditorProps {
+  receipt: Receipt | null;
+  canWrite: boolean;
+  canOverride: boolean;
+  onSaved: (r: Receipt) => void;
+}
+
+function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps) {
   const t = useTranslations("ops.inbound");
   const td = useTranslations("ops.doc");
   const router = useRouter();
   const places = usePlaces();
   const initial = useMemo<Draft>(
-    () => (receipt ? toDraft(receipt) : { facility: null, store_id: "", source_ref: "", notes: "", lines: [blankLine()] }),
+    () => (receipt ? toDraft(receipt) : { facility: null, supplier: null, store_id: "", source_ref: "", notes: "", lines: [blankLine()] }),
     [receipt],
   );
   const [draft, setDraft] = useState<Draft>(initial);
@@ -117,7 +152,7 @@ function ReceiptEditor({ receipt, canWrite, onSaved }: { receipt: Receipt | null
   const [saveError, setSaveError] = useState<unknown>(null);
   const done = useCallback((r: Receipt) => onSaved(r), [onSaved]);
   const action = useAction<Receipt>(done);
-  const dirty = JSON.stringify(toBody(draft)) !== JSON.stringify(toBody(initial)) || receipt === null;
+  const dirty = JSON.stringify(toBody(draft)) !== JSON.stringify(toBody(withInfo(initial, draft))) || receipt === null;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -130,7 +165,7 @@ function ReceiptEditor({ receipt, canWrite, onSaved }: { receipt: Receipt | null
       } else {
         const saved = await api<Receipt>(`${BASE}/${receipt.id}`, { method: "PUT", body: toBody(draft), version: receipt.version });
         onSaved(saved);
-        setDraft(toDraft(saved));
+        setDraft(withInfo(toDraft(saved), draft));
       }
     } catch (failure) {
       setSaveError(failure);
@@ -182,6 +217,15 @@ function ReceiptEditor({ receipt, canWrite, onSaved }: { receipt: Receipt | null
             toOption={facilityOption}
             onChange={(facility) => setDraft((d) => ({ ...d, facility }))}
           />
+          <Picker
+            label={t("supplier")}
+            value={draft.supplier}
+            required
+            resource="catalog/v1/suppliers"
+            toOption={supplierOption}
+            hint={t("supplierHint")}
+            onChange={(supplier) => setDraft((d) => ({ ...d, supplier }))}
+          />
           <StoreSelect
             label={t("store")}
             value={draft.store_id}
@@ -232,6 +276,14 @@ function ReceiptEditor({ receipt, canWrite, onSaved }: { receipt: Receipt | null
                     />
                   </div>
                 ) : null}
+                <SupplierLabel
+                  lineKey={line.key}
+                  fields={line}
+                  supplierId={draft.supplier?.id ?? null}
+                  sameAs={firstWithCode(draft.lines, line)}
+                  canOverride={canOverride}
+                  set={set}
+                />
               </>
             );
           }}
@@ -258,6 +310,16 @@ function ReceiptDetail({ receipt, waiting, back }: { receipt: Receipt; waiting: 
       <Facts
         items={[
           [t("facility"), <span key="f" className="code">{receipt.facility_code}</span>],
+          [
+            t("supplier"),
+            receipt.supplier_code ? (
+              <span key="sup">
+                <span className="code">{receipt.supplier_code}</span> {receipt.supplier_name}
+              </span>
+            ) : (
+              "—"
+            ),
+          ],
           [
             t("store"),
             receipt.store_id ? (
@@ -319,6 +381,7 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
           <th scope="col">{tc("quantity")}</th>
           <th scope="col">{t("lot")}</th>
           <th scope="col">{t("expiry")}</th>
+          <th scope="col">{t("supplierCode")}</th>
         </tr>
       </thead>
       <tbody>
@@ -331,6 +394,10 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
             <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
             <td data-label={t("lot")}>{l.lot_code ?? "—"}</td>
             <td data-label={t("expiry")}>{date(l.expiry_date)}</td>
+            <td data-label={t("supplierCode")}>
+              {l.supplier_code ? <span className="code">{l.supplier_code}</span> : "—"}
+              {l.override_reason ? <span className="cell-meta">{t("overrideNote", { reason: l.override_reason })}</span> : null}
+            </td>
           </tr>
         ))}
       </tbody>

@@ -2,7 +2,8 @@
 
 * ``wms.catalog.events``: SKUs, facilities and stores (upserted by version).
 * ``wms.inventory.events``: the codes inventory created (packs and stock items), the quantity of every
-  stock item per position and QC status (the sum of movements), reservations and stock in transit.
+  stock item per position and QC status (the sum of movements), reservations, stock in transit and the
+  supplier codes received on packs.
 * ``wms.workflow.events``: number and status of each workflow document.
 
 Inventory's transactions arrive on different partitions, so their events may come in any order. Every
@@ -176,6 +177,24 @@ async def apply_transaction(session: AsyncSession, envelope: Envelope) -> None:
                 "di": r["document_id"],
                 "o": Decimal(r["open_quantity"]),
                 "st": r["status"],
+            },
+        )
+    for c in payload.get("supplier_codes", []):
+        # a supplier code names a pack, or the lot a delivery went into
+        await session.execute(
+            text(
+                "INSERT INTO qr.supplier_codes (tenant_id, id, supplier_id, code, raw, target_id, "
+                "received_at) VALUES (:t, :id, :s, :c, :raw, :target, :at) "
+                "ON CONFLICT (tenant_id, id) DO NOTHING"
+            ),
+            {
+                "t": t,
+                "id": c["id"],
+                "s": c["supplier_id"],
+                "c": c["code"],
+                "raw": c.get("raw"),
+                "target": c["pack_id"] or c["stock_item_id"],
+                "at": datetime.fromisoformat(c["received_at"]),
             },
         )
     for tr in payload.get("transit", []):

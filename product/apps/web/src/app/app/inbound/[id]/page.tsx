@@ -3,7 +3,7 @@ import { NoAccess } from "@/components/NoAccess";
 import { ReceiptView } from "@/components/ops/Inbound";
 import { PageHeader } from "@/components/PageHeader";
 import { loadModule, moduleMetadata } from "@/lib/module";
-import { canOperate } from "@/lib/nav";
+import { canApprove, canOperate } from "@/lib/nav";
 import { documentId } from "@/lib/params";
 
 export const generateMetadata = () => moduleMetadata("inbound");
@@ -14,7 +14,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader title={t("nav.inbound")} />
-      <ReceiptView key={id} id={id} canWrite={canOperate(user.roles)} />
+      <ReceiptView key={id} id={id} canWrite={canOperate(user.roles)} canOverride={canApprove(user.roles)} />
     </>
   );
 }

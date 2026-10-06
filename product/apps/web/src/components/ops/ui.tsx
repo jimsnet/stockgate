@@ -312,6 +312,11 @@ export const facilityOption = (row: never): Option => {
   return { id: f.id, label: f.code, meta: f.name };
 };
 
+export const supplierOption = (row: never): Option => {
+  const s = row as { id: string; code: string; name: string };
+  return { id: s.id, label: s.code, meta: s.name };
+};
+
 export function TextField({
   label,
   value,
@@ -320,6 +325,7 @@ export function TextField({
   hint,
   code,
   required,
+  wide,
   type = "text",
 }: {
   label: string;
@@ -329,11 +335,13 @@ export function TextField({
   hint?: string;
   code?: boolean;
   required?: boolean;
+  /** a row of its own in a line card */
+  wide?: boolean;
   type?: "text" | "date" | "number";
 }) {
   const id = useId();
   return (
-    <div className="field">
+    <div className={wide ? "field field-row" : "field"}>
       <label htmlFor={id} className="field-label">
         {label}
         {required ? <span aria-hidden="true"> *</span> : null}

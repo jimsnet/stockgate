@@ -19,7 +19,7 @@ from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
-from wms_common.errors import NotFound, ProblemError
+from wms_common.errors import Conflict, NotFound, ProblemError
 
 from .common import OPERATE_ROLES, QC_ROLES, Qty, Reader, Scanned, Target, parse
 
@@ -93,6 +93,7 @@ class Resolved(BaseModel):
     positions: list[Position]
     documents: list[OpenDocument]
     actions: list[Action]
+    supplier_code: str | None = None  # set when the scan was a supplier's label
 
 
 # --- lookups -------------------------------------------------------------------------------------------
@@ -425,16 +426,61 @@ async def lookup(
     return None
 
 
-@router.get("/resolve", summary="What a scanned value is, where its stock is and what can be done with it")
+async def _by_supplier_code(session: AsyncSession, principal: Principal, value: str) -> Resolved | None:
+    """A supplier's label, matched by the exact scanned text or by the code read from it on receipt."""
+    text_value = value.strip()
+    params = {"t": principal.tenant_id, "v": text_value}
+    matches = (
+        await session.execute(
+            text(
+                "SELECT DISTINCT ON (c.target_id) c.target_id, c.code AS supplier_code, s.code, "
+                "c.received_at FROM qr.supplier_codes c "
+                "JOIN qr.stock_codes s ON s.tenant_id = c.tenant_id AND s.target_id = c.target_id "
+                "WHERE c.tenant_id = :t AND (c.raw = :v OR c.code = :v) "
+                "ORDER BY c.target_id, c.received_at DESC"
+            ),
+            params,
+        )
+    ).all()
+    if not matches:
+        return None
+    if len(matches) > 1:
+        candidates = sorted(matches, key=lambda m: m.received_at, reverse=True)
+        raise Conflict(
+            "This supplier code was received more than once; scan our label or choose one",
+            code="AMBIGUOUS_SUPPLIER_CODE",
+            extras={
+                "candidates": [{"code": m.code, "received_at": m.received_at.isoformat()} for m in candidates]
+            },
+        )
+    [match] = matches
+    row = await _one(
+        session,
+        "SELECT * FROM qr.stock_codes WHERE tenant_id = :t AND code = :c",
+        {"t": principal.tenant_id, "c": match.code},
+    )
+    assert row is not None
+    found = await _stock(session, principal, value, row, light=False)
+    found.supplier_code = match.supplier_code
+    return found
+
+
+@router.get(
+    "/resolve",
+    summary="What a scanned value is, where its stock is and what can be done with it",
+    description="Our own codes are tried first, then the codes on suppliers' labels recorded at receipt.",
+)
 async def resolve(
     principal: Reader,
     session: Session,
     value: Annotated[str, Query(min_length=1, max_length=512, description="The scanned text")],
 ) -> Resolved:
     scanned = parse(value)
+    found = await lookup(session, principal, value, scanned) if scanned is not None else None
+    if found is None:
+        found = await _by_supplier_code(session, principal, value)
+    if found is not None:
+        return found
     if scanned is None:
         raise ProblemError("This is not a code this system printed or knows", status=422, code="INVALID_CODE")
-    found = await lookup(session, principal, value, scanned)
-    if found is None:
-        raise NotFound("Nothing is known by this code", code="CODE_NOT_FOUND", extras={"code": scanned.code})
-    return found
+    raise NotFound("Nothing is known by this code", code="CODE_NOT_FOUND", extras={"code": scanned.code})

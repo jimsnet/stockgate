@@ -42,6 +42,12 @@ class StoreRecord(ReplicaRecord):
     status: str
 
 
+class SupplierRecord(ReplicaRecord):
+    code: str
+    name: str
+    status: str
+
+
 def catalog_handlers() -> dict[str, Handler]:
     return _catalog_handlers(
         "workflow",
@@ -50,5 +56,6 @@ def catalog_handlers() -> dict[str, Handler]:
             ("sku", "skus", SkuRecord),
             ("facility", "facilities", FacilityRecord),
             ("store", "stores", StoreRecord),
+            ("supplier", "suppliers", SupplierRecord),
         ),
     )

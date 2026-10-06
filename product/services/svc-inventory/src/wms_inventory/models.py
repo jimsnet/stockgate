@@ -16,6 +16,8 @@ Strategy = Literal["fefo", "fifo"]
 ItemKind = Literal["lot", "expiry_group", "serial_item"]
 ReasonCode = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 UnitCount = Annotated[int, Field(ge=1, le=10000)]
+SupplierCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ScanText = Annotated[str, StringConstraints(min_length=1, max_length=512)]
 
 # A serialized line mints one stock item per unit; keep a single transaction reasonably small.
 MAX_UNITS_PER_LINE = 10000
@@ -42,6 +44,10 @@ class ReceiptLine(Body):
     * ``expiry_group`` and serialized SKUs: one pack, or several of ``block_size`` units for serialized
       SKUs. ``groups`` splits a single pack by expiry; ``unit_expiry`` sets serialized units one by one.
     * ``expiry_date`` defaults to the receipt date plus the SKU's shelf life.
+    * ``supplier_code``: the code on the supplier's label (``supplier_raw`` is the scan it came from). It
+      identifies one pack, so the line must make exactly one pack or go into one lot. A code already
+      received from this supplier is refused unless ``override_reason`` / ``override_by`` say who allowed it
+      (the workflow service checks that this person is a supervisor).
     """
 
     sku_id: UUID
@@ -53,6 +59,19 @@ class ReceiptLine(Body):
     block_size: UnitCount | None = None
     groups: list[GroupIn] | None = Field(default=None, min_length=1, max_length=100)
     unit_expiry: list[date | None] | None = Field(default=None, min_length=1, max_length=MAX_UNITS_PER_LINE)
+    supplier_id: UUID
+    supplier_code: SupplierCode | None = None
+    supplier_raw: ScanText | None = None
+    override_reason: Reason | None = None
+    override_by: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+
+    @model_validator(mode="after")
+    def _supplier_code(self) -> Self:
+        if self.supplier_code is None and (self.supplier_raw or self.override_reason):
+            raise ValueError("supplier_raw and override_reason need a supplier_code")
+        if (self.override_reason is None) != (self.override_by is None):
+            raise ValueError("override_reason and override_by go together")
+        return self
 
 
 class QcLine(Body):
@@ -288,6 +307,25 @@ class CreatedPack(BaseModel):
     code: str
     sku_id: UUID
     received_quantity: Qty
+    supplier_id: UUID | None = None
+
+
+class SupplierCodeOut(BaseModel):
+    """A supplier's code as received: the pack (or lot) it names and, if it was a repeat, who allowed it."""
+
+    id: UUID
+    supplier_id: UUID
+    code: str
+    raw: str | None
+    sku_id: UUID
+    pack_id: UUID | None
+    pack_code: str | None
+    stock_item_id: UUID
+    stock_item_code: str
+    transaction_id: UUID
+    received_at: datetime
+    override_reason: str | None
+    override_by: str | None
 
 
 class ReservationOut(BaseModel):
@@ -335,3 +373,4 @@ class TransactionOut(BaseModel):
     stock_items: list[CreatedItem]
     reservations: list[ReservationOut]
     transit: list[TransitOut] = []
+    supplier_codes: list[SupplierCodeOut] = []

@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from wms_common.context import CurrentPrincipal
 
-from . import __version__, departments, facilities, skus, stores, uoms
+from . import __version__, departments, facilities, skus, stores, suppliers, uoms
 
 router = APIRouter(tags=["catalog"])
 
@@ -29,3 +29,4 @@ router.include_router(stores.router)
 router.include_router(departments.router)
 router.include_router(uoms.router)
 router.include_router(skus.router)
+router.include_router(suppliers.router)

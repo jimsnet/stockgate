@@ -18,6 +18,7 @@ from wms_catalog.settings import Settings
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 
 TABLES = [
+    "catalog.suppliers",
     "catalog.skus",
     "catalog.uoms",
     "catalog.stores",

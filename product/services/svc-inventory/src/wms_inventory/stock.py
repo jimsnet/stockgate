@@ -17,7 +17,7 @@ from wms_common.context import Session
 from wms_common.errors import NotFound
 
 from .common import Catalog, LimitQuery, OffsetQuery, Page, Qty, Reader, Row, scope_sql, subtrees_sql
-from .models import ItemKind, QcStatus
+from .models import ItemKind, QcStatus, SupplierCodeOut
 
 router = APIRouter(tags=["stock"])
 
@@ -323,6 +323,42 @@ async def get_pack(pack_id: UUID, principal: Reader, session: Session) -> PackDe
         raise NotFound("Pack not found", code="PACK_NOT_FOUND")
     contents = await list_stock(principal, session, pack_id=pack_id, order="code", limit=200, offset=0)
     return PackDetail.model_validate({**_pack(row), "contents": contents.items})
+
+
+# --- supplier codes --------------------------------------------------------------------------------
+
+
+@router.get(
+    "/supplier-codes",
+    summary="Where a supplier's code (or a scanned text) was received before, newest first",
+    description="Receiving checks this before posting, so it covers every facility of the tenant: a code "
+    "received anywhere is a repeat.",
+)
+async def list_supplier_codes(
+    principal: Reader,
+    session: Session,
+    supplier_id: UUID | None = None,
+    code: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    raw: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
+    limit: LimitQuery = 50,
+    offset: OffsetQuery = 0,
+) -> Page[SupplierCodeOut]:
+    where = ["c.tenant_id = :t"]
+    params: dict[str, Any] = {"t": principal.tenant_id}
+    for column, value in (("supplier_id", supplier_id), ("code", code), ("raw", raw)):
+        if value is not None:
+            where.append(f"c.{column} = :{column}")
+            params[column] = value
+    select = (
+        "SELECT c.*, p.code AS pack_code, i.code AS stock_item_code FROM inventory.supplier_codes c "
+        "JOIN inventory.stock_items i ON i.tenant_id = c.tenant_id AND i.id = c.stock_item_id "
+        "LEFT JOIN inventory.packs p ON p.tenant_id = c.tenant_id AND p.id = c.pack_id"
+    )
+    total, rows = await _page(
+        session, select, where, params, order_sql="c.received_at DESC, c.id", limit=limit, offset=offset
+    )
+    items = [SupplierCodeOut.model_validate(dict(r)) for r in rows]
+    return Page[SupplierCodeOut](items=items, total=total, limit=limit, offset=offset)
 
 
 # --- ledger ----------------------------------------------------------------------------------------

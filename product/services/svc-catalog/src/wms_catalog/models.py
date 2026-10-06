@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .fields import Body, Code, KindCode, Name, ShortName, SkuCode, Status, UomCode
+from .qr_profile import MAX_SCAN, OpaqueProfile, QrProfile
 
 FacilityType = Literal["site", "warehouse", "zone", "rack", "bin"]
 TrackingMode = Literal["lot_quantity", "serialized_item", "expiry_group"]
@@ -216,3 +217,57 @@ class SkuPatch(Body):
     requires_qc: bool | None = None
     re_qc_on_transfer: bool | None = None
     status: Status | None = None
+
+
+# --- suppliers -------------------------------------------------------------------------------------
+
+ContactName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+Email = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^([^@\s]+@[^@\s]+\.[^@\s]+)?$")
+]
+Phone = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40, pattern=r"^[0-9+()./ -]*$")]
+Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+ScanText = Annotated[str, StringConstraints(min_length=1, max_length=MAX_SCAN)]
+
+
+class SupplierOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    contact_name: str | None
+    email: str | None
+    phone: str | None
+    notes: str | None
+    qr_profile: QrProfile
+    status: Status
+
+
+class SupplierCreate(Body):
+    code: Code
+    name: Name
+    contact_name: ContactName | None = None
+    email: Email | None = None
+    phone: Phone | None = None
+    notes: Notes | None = None
+    qr_profile: QrProfile = Field(default_factory=lambda: OpaqueProfile(parser="opaque"))
+
+
+class SupplierPatch(Body):
+    """``code`` is immutable: received packs refer to the supplier by it in labels and reports."""
+
+    name: Name | None = None
+    contact_name: ContactName | None = None
+    email: Email | None = None
+    phone: Phone | None = None
+    notes: Notes | None = None
+    qr_profile: QrProfile | None = None
+    status: Status | None = None
+
+
+class ParseIn(Body):
+    value: ScanText
+
+
+class ProfileTestIn(Body):
+    qr_profile: QrProfile
+    value: ScanText

@@ -6,7 +6,11 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
 import { editableQty, isQuantity } from "./data";
+import { ReceiptView } from "./Inbound";
 import { LineEditor, type LineBase } from "./LineEditor";
+import { SupplierLabel, type ScanFill, type SupplierFields } from "./SupplierLabel";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 
 function Harness({ initial }: { initial: LineBase[] }) {
   const [lines, setLines] = useState(initial);
@@ -26,6 +30,117 @@ describe("quantities", () => {
     expect(editableQty("100")).toBe("100");
     expect(isQuantity("0.000000")).toBe(false);
     expect(isQuantity("1.1234567")).toBe(false);
+  });
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": status < 400 ? "application/json" : "application/problem+json" } });
+
+function LabelHarness({ canOverride }: { canOverride: boolean }) {
+  const [line, setLine] = useState<ScanFill & SupplierFields>({ supplier_code: "", supplier_raw: "", override_reason: "", override_by: null });
+  return (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      <SupplierLabel lineKey="a" fields={line} supplierId="sup-1" sameAs={null} canOverride={canOverride} set={(p) => setLine((l) => ({ ...l, ...p }))} />
+      <output data-testid="line">{JSON.stringify(line)}</output>
+    </NextIntlClientProvider>
+  );
+}
+
+describe("SupplierLabel", () => {
+  const repeat = { id: "c1", supplier_id: "sup-1", code: "P-77", pack_code: "PK-000123", stock_item_code: "SI-1", received_at: "2026-09-01T10:00:00Z" };
+
+  function stub() {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes("/parse")) return json({ code: "P-77", lot: "L1", expiry_date: "2027-01-31", production_date: null, quantity: "5" });
+        return json({ items: [repeat], total: 1, limit: 1, offset: 0 });
+      }),
+    );
+    return urls;
+  }
+
+  it("fills the line from a scan and warns an operator that a repeat needs a supervisor", async () => {
+    const urls = stub();
+    render(<LabelHarness canOverride={false} />);
+    await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierScan), "https://acme.example/p/P-77{Enter}");
+
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "P-77", supplier_raw: "https://acme.example/p/P-77", lot_code: "L1", expiry_date: "2027-01-31", quantity: "5" }));
+    expect(urls[0]).toBe("/bff/api/catalog/v1/suppliers/sup-1/parse");
+    expect(await screen.findByText(/PK-000123/)).toHaveTextContent(en.ops.inbound.repeatNeedsSupervisor);
+    expect(urls).toContain("/bff/api/inventory/v1/supplier-codes?supplier_id=sup-1&code=P-77&limit=1");
+    expect(screen.queryByLabelText(en.ops.inbound.overrideReason)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("lets a supervisor give the reason, and typing another code drops it", async () => {
+    stub();
+    render(<LabelHarness canOverride />);
+    await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierCode), "P-77");
+    await userEvent.type(await screen.findByLabelText(en.ops.inbound.overrideReason), "Label reused");
+    expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "P-77", override_reason: "Label reused" });
+
+    await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierCode), "8");
+    expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "P-778", override_reason: "" });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("ReceiptView", () => {
+  it("does not report unsaved changes on a saved draft once the item's tracking mode is known", async () => {
+    const receipt = {
+      id: "r1",
+      number: "RC-000009",
+      status: "draft",
+      version: 1,
+      created_at: "2026-10-06T10:00:00Z",
+      facility_id: "f1",
+      facility_code: "MUM-DRY",
+      store_id: null,
+      supplier_id: "sup-1",
+      supplier_code: "NORTHSTAR",
+      supplier_name: "Northstar Fasteners",
+      source_ref: "INV-1",
+      line_count: 1,
+      created_by: "u1",
+      posted_at: null,
+      notes: null,
+      lines: [
+        {
+          line_no: 1,
+          sku_id: "sku-1",
+          sku_code: "BOLT",
+          quantity: "500.000000",
+          lot_code: "NS-0917C",
+          expiry_date: null,
+          block_size: null,
+          supplier_code: null,
+          supplier_raw: null,
+          override_reason: null,
+          override_by: null,
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/receipts/r1")) return json(receipt);
+        if (url.includes("/skus/sku-1")) return json({ id: "sku-1", sku_code: "BOLT", name: "Bolt", base_uom_code: "EA", tracking_mode: "lot_quantity" });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+        <ReceiptView id="r1" canWrite canOverride={false} />
+      </NextIntlClientProvider>,
+    );
+
+    await screen.findByLabelText(/\(EA\)/);
+    expect(screen.getByDisplayValue("NS-0917C")).toBeInTheDocument();
+    expect(screen.queryByText(en.ops.doc.saveFirst)).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
 

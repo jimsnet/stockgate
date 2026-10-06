@@ -49,6 +49,8 @@ interface Props<T extends Row> {
   extraActions?: (row: T, run: (body: Record<string, unknown>) => Promise<void>) => React.ReactNode;
   pageSize?: number;
   adjust?: (changed: string, values: FormValues, mode: Mode) => FormValues;
+  transform?: (body: Record<string, unknown>, values: FormValues, mode: Mode) => Record<string, unknown>;
+  dialogExtra?: (values: FormValues) => React.ReactNode;
 }
 
 const DEBOUNCE_MS = 300;
@@ -72,6 +74,8 @@ export function ResourceManager<T extends Row>({
   extraActions,
   pageSize = 50,
   adjust,
+  transform,
+  dialogExtra,
 }: Props<T>) {
   const t = useTranslations("catalog.common");
   const message = useErrorMessage();
@@ -298,6 +302,8 @@ export function ResourceManager<T extends Row>({
           onSubmit={save}
           onClose={() => setDialog(null)}
           adjust={adjust}
+          transform={transform}
+          extra={dialogExtra}
         />
       ) : null}
     </section>

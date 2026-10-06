@@ -26,19 +26,48 @@ export interface ReceiptLine {
   lot_code: string | null;
   expiry_date: string | null;
   block_size: number | null;
+  supplier_code: string | null;
+  supplier_raw: string | null;
+  override_reason: string | null;
+  override_by: string | null;
+}
+
+/** Where a supplier's code was received before (inventory). */
+export interface SupplierCodeRecord {
+  id: string;
+  supplier_id: string;
+  code: string;
+  raw: string | null;
+  sku_id: string;
+  pack_id: string | null;
+  pack_code: string | null;
+  stock_item_id: string;
+  stock_item_code: string;
+  transaction_id: string;
+  received_at: string;
+  override_reason: string | null;
+  override_by: string | null;
 }
 
 export interface Receipt extends DocBase {
   facility_id: string;
   facility_code: string;
   store_id: string | null;
+  /** null only on receipts from before suppliers were required */
+  supplier_id: string | null;
+  supplier_code: string | null;
+  supplier_name: string | null;
   source_ref: string | null;
   line_count: number;
   created_by: string;
   posted_at: string | null;
   notes?: string | null;
   lines?: ReceiptLine[];
-  result?: { packs: { id: string; code: string }[]; stock_items: { id: string; kind: string; code: string; pack_id: string | null }[] } | null;
+  result?: {
+    packs: { id: string; code: string }[];
+    stock_items: { id: string; kind: string; code: string; pack_id: string | null }[];
+    supplier_codes?: { code: string; pack_code: string | null; stock_item_code: string; override_by: string | null }[];
+  } | null;
   inspection_id?: string | null;
 }
 

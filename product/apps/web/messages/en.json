@@ -247,9 +247,15 @@
       "PRESET_READ_ONLY": "Built-in themes cannot be changed. Save a copy instead.",
       "THEME_IS_DEFAULT": "This is the default theme. Make another theme the default first.",
       "THEME_LIMIT": "There are already 50 saved themes. Delete one first.",
-      "DUPLICATE_NAME": "Another theme already has this name."
+      "DUPLICATE_NAME": "Another theme already has this name.",
+      "SUPPLIER_CODE_TAKEN": "Another supplier already uses this code.",
+      "SUPPLIER_NOT_FOUND": "This supplier no longer exists. Reload the page.",
+      "QR_NOT_MATCHED": "The scan does not match this supplier's label format."
     },
     "tabs": {
+      "itemsLabel": "Items sections",
+      "items": "Items",
+      "suppliers": "Suppliers",
       "facilitiesLabel": "Facilities sections",
       "locations": "Locations",
       "stores": "Stores",
@@ -382,6 +388,70 @@
       "status": "Status",
       "emptyTitle": "No items yet",
       "emptyBody": "Add the items you keep in stock before receiving them."
+    },
+    "suppliers": {
+      "description": "The companies you receive stock from, and how to read the codes they print on their packs.",
+      "listLabel": "Suppliers",
+      "add": "Add supplier",
+      "createTitle": "New supplier",
+      "editTitle": "Edit supplier",
+      "code": "Code",
+      "codeHint": "Letters, digits, - and _. Cannot be changed later.",
+      "name": "Name",
+      "contact": "Contact",
+      "contactName": "Contact person",
+      "email": "Email",
+      "phone": "Phone",
+      "notes": "Notes",
+      "status": "Status",
+      "qrProfile": "Label format",
+      "qrProfileHint": "How to read the code on this supplier's packs. The same code cannot be received twice without a supervisor.",
+      "parsers": {
+        "opaque": "Plain code (the whole scan)",
+        "gs1": "GS1 barcode or Digital Link",
+        "url_template": "Web address template",
+        "regex": "Pattern (advanced)"
+      },
+      "identity": "Pack identity",
+      "identityHint": "Which GS1 values identify one pack.",
+      "identities": {
+        "auto": "Automatic (SSCC, else GTIN + serial, else all values)",
+        "sscc": "SSCC: shipping container (00)",
+        "gtin_serial": "GTIN + serial (01 + 21)",
+        "element_string": "All values together"
+      },
+      "template": "Address template",
+      "templateHint": "Put '{code}' where the pack code is; optionally '{lot}', '{expiry}', '{production_date}' and '{quantity}'. Example: https://acme.example/p/'{code}'?lot='{lot}'",
+      "pattern": "Pattern",
+      "patternHint": "A regular expression with a named group called code (RE2 syntax). Optional named groups: lot, expiry, production_date and quantity.",
+      "dateFormat": "Date format",
+      "testTitle": "Try a scan",
+      "sample": "Sample scan",
+      "sampleHint": "Scan or paste a code from one of this supplier's labels to check the format before saving.",
+      "test": "Test",
+      "testFailed": "The scan could not be tested. Please try again.",
+      "profileInvalid": "The label format is incomplete or not valid. Check the fields above.",
+      "reasons": {
+        "length": "The scan is empty or too long.",
+        "pattern": "The scan does not have the expected shape.",
+        "code": "No pack code was found in the scan.",
+        "date": "A date in the scan is not valid for the chosen date format.",
+        "quantity": "The quantity in the scan is not a valid number.",
+        "gs1_format": "This is not a valid GS1 code.",
+        "check_digit": "A GS1 check digit is wrong. The label may be damaged or mistyped."
+      },
+      "parsed": {
+        "code": "Pack code",
+        "lot": "Lot",
+        "expiry": "Expiry date",
+        "production": "Production date",
+        "quantity": "Quantity",
+        "gtin": "GTIN (product number)",
+        "serial": "Serial",
+        "sscc": "SSCC (shipping container)"
+      },
+      "emptyTitle": "No suppliers yet",
+      "emptyBody": "Add the suppliers you receive from. Every receipt names its supplier."
     }
   },
   "settings": {
@@ -545,7 +615,7 @@
     },
     "inbound": {
       "list": "Goods receipts",
-      "search": "Search by number or reference",
+      "search": "Search by number, reference or supplier",
       "emptyTitle": "No goods receipts yet",
       "emptyBody": "When a delivery arrives, create a goods receipt to record what came in.",
       "new": "New goods receipt",
@@ -567,7 +637,22 @@
       "received": "Received stock",
       "receivedHint": "Codes created: {count}. Print their labels and attach them before the stock is moved.",
       "printLabels": "Print labels",
-      "openInspection": "Open the inspection"
+      "openInspection": "Open the inspection",
+      "supplier": "Supplier",
+      "supplierHint": "Who delivered the goods. Their label format is used to read the codes on the packs.",
+      "supplierScan": "Supplier label",
+      "supplierScanHint": "Scan the supplier's label to fill in its code, and the batch, expiry and quantity when the label has them.",
+      "supplierFirst": "Choose the supplier first.",
+      "read": "Read",
+      "supplierCode": "Supplier code",
+      "sameCodeAs": "Line {line} already has this supplier code. One code is one pack: check the label.",
+      "repeat": "This code was already received on {date} (now {code}).",
+      "repeatReason": "If this really is a new pack, give the reason below.",
+      "repeatNeedsSupervisor": "Check the label. Only a supervisor can allow receiving it again.",
+      "repeatAllowed": "A supervisor has allowed receiving it again.",
+      "overrideReason": "Reason for receiving again",
+      "overrideReasonHint": "For example: the supplier reused the label on a new delivery.",
+      "overrideNote": "Received again: {reason}"
     },
     "qc": {
       "list": "Inspections",
@@ -923,7 +1008,13 @@
       "ISSUE_NOT_FOUND": "This stock issue does not exist or is outside your locations.",
       "TRANSFER_NOT_FOUND": "This transfer does not exist or is outside your locations.",
       "DEFAULT_STORE_UNKNOWN": "The default store is not known yet. Try again in a moment.",
-      "TOKEN_EXPIRED": "Your session has ended. Please sign in again."
+      "TOKEN_EXPIRED": "Your session has ended. Please sign in again.",
+      "SUPPLIER_REQUIRED": "Choose the supplier of this delivery first.",
+      "SUPPLIER_INACTIVE": "This supplier is inactive.",
+      "DUPLICATE_SUPPLIER_CODE": "A supplier code was already received. Check the label; only a supervisor can allow receiving it again.",
+      "OVERRIDE_NOT_ALLOWED": "Only a supervisor can allow a supplier code to be received again.",
+      "SUPPLIER_CODE_ONE_PACK": "A supplier code identifies one pack. Receive that line as a single pack, or remove the code.",
+      "AMBIGUOUS_SUPPLIER_CODE": "This supplier code was received more than once. Scan the system label instead."
     }
   },
   "scan": {

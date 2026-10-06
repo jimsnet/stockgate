@@ -22,7 +22,7 @@ from wms_common.auth import Principal
 from wms_common.errors import Conflict, NotFound, ProblemError
 
 from .common import Catalog, Facility, Row, Sku, Store, check_precision, require_active
-from .models import CreatedItem, CreatedPack, Movement, QcStatus, ReservationOut, TransitOut
+from .models import CreatedItem, CreatedPack, Movement, QcStatus, ReservationOut, SupplierCodeOut, TransitOut
 
 ZERO = Decimal(0)
 
@@ -86,6 +86,9 @@ class Posting:
         self.items: list[CreatedItem] = []
         self.reservations: list[ReservationOut] = []
         self.transit: list[TransitOut] = []
+        self.supplier_codes: list[SupplierCodeOut] = []
+        # the supplier of the receipt line being posted; recorded on the packs and stock items it creates
+        self.supplier_id: UUID | None = None
         self._item_cache: dict[UUID, Item] = {}
 
     # --- locking and lookups ---------------------------------------------------------------------------
@@ -290,11 +293,17 @@ class Posting:
         return int(last) - count + 1
 
     async def new_pack(self, sku: Sku, number: int, quantity: Decimal) -> CreatedPack:
-        pack = CreatedPack(id=uuid4(), code=f"P-{number:06d}", sku_id=sku.id, received_quantity=quantity)
+        pack = CreatedPack(
+            id=uuid4(),
+            code=f"P-{number:06d}",
+            sku_id=sku.id,
+            received_quantity=quantity,
+            supplier_id=self.supplier_id,
+        )
         await self.session.execute(
             text(
                 "INSERT INTO inventory.packs (tenant_id, id, sku_id, code, received_quantity, "
-                "transaction_id, received_at) VALUES (:t, :id, :sku, :code, :q, :tx, :at)"
+                "transaction_id, received_at, supplier_id) VALUES (:t, :id, :sku, :code, :q, :tx, :at, :sup)"
             ),
             {
                 "t": self.tenant,
@@ -304,6 +313,7 @@ class Posting:
                 "q": quantity,
                 "tx": self.transaction_id,
                 "at": self.occurred_at,
+                "sup": self.supplier_id,
             },
         )
         self.packs.append(pack)
@@ -333,8 +343,9 @@ class Posting:
         await self.session.execute(
             text(
                 "INSERT INTO inventory.stock_items (tenant_id, id, sku_id, kind, code, pack_id, "
-                "unit_index, expiry_date, received_at, transaction_id) "
-                "VALUES (:t, :id, :sku, :k, :c, :p, :u, :e, :r, :tx)"
+                "unit_index, expiry_date, received_at, transaction_id, supplier_id) "
+                "VALUES (:t, :id, :sku, :k, :c, :p, :u, :e, :r, :tx, "
+                "coalesce(:sup, (SELECT supplier_id FROM inventory.packs WHERE tenant_id = :t AND id = :p)))"
             ),
             {
                 "t": self.tenant,
@@ -347,6 +358,7 @@ class Posting:
                 "e": expiry_date,
                 "r": item.received_at,
                 "tx": self.transaction_id,
+                "sup": self.supplier_id,
             },
         )
         self._item_cache[item.id] = item

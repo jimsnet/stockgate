@@ -33,6 +33,10 @@ FLOUR = "40000000-0000-4000-8000-000000000002"  # expiry_group, KG (3 decimals),
 SENSOR = "40000000-0000-4000-8000-000000000003"  # serialized at receipt, block 3
 CABLE = "40000000-0000-4000-8000-000000000004"  # serialized on demand
 NUT = "40000000-0000-4000-8000-000000000005"  # lot_quantity, no QC, no shelf life
+ACME = (
+    "50000000-0000-4000-8000-000000000001"  # suppliers are not copied; inventory records the id it is given
+)
+BOLTCO = "50000000-0000-4000-8000-000000000002"
 
 _keys = itertools.count(1)
 
@@ -164,6 +168,8 @@ class Env:
     async def tx(
         self, kind: str, lines: list[dict[str, Any]], headers: dict[str, str] | None = None, **extra: Any
     ) -> httpx.Response:
+        if kind == "receipt":
+            lines = [{"supplier_id": ACME, **line} for line in lines]
         body = {"idempotency_key": extra.pop("idempotency_key", key()), "kind": kind, "lines": lines, **extra}
         return await self.post("/transactions", body, headers)
 

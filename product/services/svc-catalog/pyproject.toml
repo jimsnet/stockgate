@@ -10,6 +10,7 @@ python = "^3.12"
 wms-common = { path = "../../packages/wms-common" }
 # IANA time zone database for facility time zones (not guaranteed in slim base images)
 tzdata = ">=2025.2"
+google-re2 = "^1.1.20251105"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
@@ -42,3 +43,7 @@ ignore = ["S101"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["re2"]
+ignore_missing_imports = true

@@ -18,6 +18,7 @@ from .helpers import Env
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 TABLES = [
+    "qr.supplier_codes",
     "qr.label_prints",
     "qr.documents",
     "qr.transit",

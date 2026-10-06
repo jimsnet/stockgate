@@ -158,6 +158,14 @@ class Store:
     status: str
 
 
+@dataclass(frozen=True)
+class Supplier:
+    id: UUID
+    code: str
+    name: str
+    status: str
+
+
 class Catalog:
     """Per-request cache of master data from the local copy."""
 
@@ -214,6 +222,12 @@ class Catalog:
                 raise _unknown("Store", "STORE_NOT_FOUND", store_id)
             self._stores[store_id] = _store(row)
         return self._stores[store_id]
+
+    async def supplier(self, supplier_id: UUID) -> Supplier:
+        row = await self._one("suppliers", supplier_id)
+        if row is None:
+            raise _unknown("Supplier", "SUPPLIER_NOT_FOUND", supplier_id)
+        return Supplier(row["id"], row["code"], row["name"], row["status"])
 
     async def default_store(self) -> Store:
         row = (

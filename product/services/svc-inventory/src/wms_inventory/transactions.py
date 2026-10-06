@@ -139,6 +139,7 @@ async def execute(session: AsyncSession, principal: Principal, body: Any) -> tup
         stock_items=posting.items,
         reservations=posting.reservations,
         transit=posting.transit,
+        supplier_codes=posting.supplier_codes,
     )
     await session.execute(
         text(

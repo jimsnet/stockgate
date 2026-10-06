@@ -68,6 +68,39 @@ export interface Sku extends Audited {
   re_qc_on_transfer: boolean;
 }
 
+export const QR_PARSERS = ["opaque", "gs1", "url_template", "regex"] as const;
+export type QrParser = (typeof QR_PARSERS)[number];
+export const DATE_FORMATS = ["YYMMDD", "YYYYMMDD", "YYYY-MM-DD", "DD/MM/YYYY", "DD.MM.YYYY"] as const;
+export const GS1_IDENTITIES = ["auto", "sscc", "gtin_serial", "element_string"] as const;
+
+export type QrProfile =
+  | { parser: "opaque" }
+  | { parser: "gs1"; identity: (typeof GS1_IDENTITIES)[number] }
+  | { parser: "url_template"; template: string; date_format: string }
+  | { parser: "regex"; pattern: string; date_format: string };
+
+export interface Supplier extends Audited {
+  code: string;
+  name: string;
+  contact_name: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  qr_profile: QrProfile;
+}
+
+/** What a supplier's QR profile read from a scan (catalog: POST /suppliers/{id}/parse). */
+export interface ParsedScan {
+  code: string;
+  lot: string | null;
+  expiry_date: string | null;
+  production_date: string | null;
+  quantity: string | null;
+  gtin: string | null;
+  serial: string | null;
+  sscc: string | null;
+}
+
 /** HTML patterns mirroring the service's code rules (input is upper-cased before sending) */
 export const CODE_PATTERN = "[A-Za-z0-9][A-Za-z0-9_\\-]{0,31}";
 export const SKU_PATTERN = "[A-Za-z0-9][A-Za-z0-9._/\\-]{0,63}";

@@ -1,7 +1,7 @@
 # Tracking status
 
 **Last updated:** 2026-10-06  
-**Current phase:** Phase 2 — Release 1 (catalog, inventory, workflows, QR and their web screens done; supplier QR profiles next)  
+**Current phase:** Phase 2 — Release 1 (catalog, inventory, workflows, QR, suppliers and their web screens done)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes), workflow tenant settings, QR resolve/labels/print audit (P2-Q01/Q02), web screens for inventory, workflows, scan (camera + offline queue) and label printing, top-bar facility selection, theme library with per-user choice. Next: supplier QR profiles (P2-Q03a, needs a supplier master) |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes), workflow tenant settings, QR resolve/labels/print audit (P2-Q01/Q02), web screens for inventory, workflows, scan (camera + offline queue) and label printing, top-bar facility selection, theme library with per-user choice, suppliers with label formats and duplicate-code check (P2-Q03a), demo data scripts |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -110,6 +110,16 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-06 (suppliers and their label formats, demo data)
+
+- **P2-Q03a done:** supplier master in svc-catalog (`/api/catalog/v1/suppliers`, code, contacts, active/inactive) with a per-supplier label format: `opaque` (whole scan), `url_template` (`{code}`, `{lot}`, `{expiry}`), `gs1` (element strings in brackets or with FNC1, and Digital Link URLs; reads GTIN, serial, SSCC, lot, production date `(11)`, expiry `(17)`, count `(30)` and net quantity `(310n)`; GTIN/SSCC check digits verified; pack identity auto / SSCC / GTIN + serial / all values) and `regex` (named groups, RE2 so a pattern cannot hang the service). `POST /suppliers/{id}/parse` and `POST /suppliers/qr-profile/test` return the parsed facts, or `422 QR_NOT_MATCHED` with the reason.
+- **Receipts require a supplier** (owner decision). A line can carry the supplier's code: one code is one pack (`UNIQUE (tenant, supplier, code)` in inventory). Receiving a code again is blocked with `DUPLICATE_SUPPLIER_CODE` unless the line has a reason; only supervisors and admins may give it (`OVERRIDE_NOT_ALLOWED` otherwise), and the receipt records who allowed it. svc-qr resolves supplier codes to the pack.
+- **Web:** Items → Suppliers (list, editor with "Try a scan"); the receipt form has a required supplier, a label scan per line that fills code, batch, expiry and quantity, a warning when the code was received before (or appears twice in the receipt), and the override reason for supervisors. en/hi/ar.
+- **Fixes found on the way:** inventory rejected a block size on `expiry_group` items (now the stock is split into packs of the block size, the last pack takes the rest, per 05-data-model); a saved receipt draft showed "unsaved changes" as soon as the item details loaded, and after a save the batch field disappeared until reload (so the next save could drop the batch).
+- **Demo data:** `scripts/demo-data.ps1 [-Reset] [-Yes]` (dev/test only) empties the service schemas and Kafka topics, then `scripts/seed_demo.py` loads locations (Mumbai, Delhi, Pune), departments and stores, 20 items across every tracking mode and unit (litres, kg, metres, ml, rolls, boxes), seven suppliers covering every label format, and documents in every state: posted receipts read from real labels, passed and failed QC, an open inspection, a repeat code allowed by a supervisor, drafts, issues (fulfilled, approved, waiting) and transfers (received, in transit). Keycloak gets a public `wms-dev-cli` client for scripts (dev only).
+- **Checks:** web 230 tests, catalog 69, inventory 45, workflow 33, qr 12; smoke passes; all eight images pass the protection check (the notification and worker `:dev` images on this machine were stale builds with source and were rebuilt).
+- **Known limits:** a code scanned before the supplier is picked cannot be read (the scan field waits for the supplier); supplier codes are checked against received stock, not against other open drafts (two drafts with the same code: the second to post is blocked); `viewer@example.com` still has to change its temporary password at first sign-in.
 
 ### 2026-10-06 (gap answers, QR scan/print, web screens)
 

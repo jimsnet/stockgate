@@ -77,10 +77,14 @@ interface Props {
   onClose: () => void;
   /** derive other values from a change (e.g. a store kind's default "allocatable") */
   adjust?: (changed: string, values: FormValues, mode: Mode) => FormValues;
+  /** reshape the request body (e.g. nest several fields into one object) */
+  transform?: (body: Record<string, unknown>, values: FormValues, mode: Mode) => Record<string, unknown>;
+  /** content below the fields that depends on the values (e.g. a live preview) */
+  extra?: (values: FormValues) => React.ReactNode;
 }
 
 /** Native modal dialog: focus is trapped and restored by the browser, Escape closes it. */
-export function FormDialog({ open, title, mode, fields, initial, onSubmit, onClose, adjust }: Props) {
+export function FormDialog({ open, title, mode, fields, initial, onSubmit, onClose, adjust, transform, extra }: Props) {
   const t = useTranslations("catalog.common");
   const message = useErrorMessage();
   const ref = useRef<HTMLDialogElement>(null);
@@ -108,7 +112,8 @@ export function FormDialog({ open, title, mode, fields, initial, onSubmit, onClo
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const body = toBody(fields, values, mode, initial);
+    const plain = toBody(fields, values, mode, initial);
+    const body = transform ? transform(plain, values, mode) : plain;
     if (mode === "edit" && Object.keys(body).length === 0) {
       onClose();
       return;
@@ -159,6 +164,7 @@ export function FormDialog({ open, title, mode, fields, initial, onSubmit, onClo
                 onChange={(v) => set(field.name, v)}
               />
             ))}
+          {extra?.(values)}
         </div>
         <div className="dialog-actions">
           <button type="button" className="button button-secondary" onClick={onClose}>
