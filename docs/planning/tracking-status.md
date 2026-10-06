@@ -110,6 +110,12 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (worker: outbox relay)
+
+- **P1-S07 worker done:** `services/worker` relays every service outbox to Kafka (idempotent `acks=all` producer; strictly ordered per schema with an advisory lock, so several instances are safe; at-least-once; broker outages retried with backoff without burning attempts; permanently rejected messages dead-lettered to `wms.dead-letter` after 8 attempts; published rows purged after 7 days; `/readyz` fails when the loop stalls, Kafka rejects, or the oldest pending event is older than 5 min). 10 tests against a real Postgres; smoke now publishes a row through Postgres to Kafka and checks the `event_id` header. Dockerfile tolerates services without Alembic files.  
+- P1-S08 (OpenAPI per service) was already satisfied by the generated services (`/api/<svc>/v1/openapi.json`, asserted in tests and smoke).  
+- Next: P1-S10 (Mailpit test notification path) will add the Kafka consumer helper that the transfer events (P2-F04) also need.
+
 ### 2026-10-06 (login page, transfer model)
 
 - **Login:** branded Keycloak login theme `wms` ([ADR-016](../adr/016-branded-keycloak-login-theme.md)): same look as the app, tenant brand and colours from the public bootstrap, en/hi/ar with RTL, applies to sign-in, reset/update password, OTP and required actions. `/login` forwards straight to it unless there is an error or sign-out notice. Smoke: +2 checks. Existing realm updated with `kcadm`; fresh installs via realm JSON.  

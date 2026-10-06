@@ -26,6 +26,10 @@ RUN poetry install --only main --no-root --no-interaction
 # Service code, installed as a regular (non-editable) package
 COPY services/${SERVICE_DIR}/ /src/services/${SERVICE_DIR}/
 RUN pip install --no-deps .
+# Alembic files ship with services that own tables; the worker has none, so copy only what exists.
+RUN mkdir -p /out && cd /src/services/${SERVICE_DIR} \
+    && { [ ! -f alembic.ini ] || cp alembic.ini /out/; } \
+    && { [ ! -d migrations ] || cp -r migrations /out/migrations; }
 
 
 FROM ${PYTHON_IMAGE} AS runtime
@@ -39,8 +43,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN groupadd --system --gid 10001 wms && useradd --system --uid 10001 --gid wms --no-create-home wms
 COPY --from=build /opt/venv /opt/venv
 # Alembic configuration and migrations ship with the image (run by the migrate-* one-shot jobs)
-COPY --from=build /src/services/${SERVICE_DIR}/alembic.ini /app/alembic.ini
-COPY --from=build /src/services/${SERVICE_DIR}/migrations /app/migrations
+COPY --from=build /out/ /app/
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000

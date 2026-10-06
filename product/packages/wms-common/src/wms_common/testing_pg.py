@@ -66,3 +66,44 @@ def migrated_database(service_root: Path, schema: str) -> Iterator[str]:
 def truncate(url: str, tables: list[str]) -> None:
     with psycopg.connect(conninfo(url), autocommit=True) as conn:
         conn.execute(f"TRUNCATE {', '.join(tables)} CASCADE")  # noqa: S608 (caller-supplied constants)
+
+
+class _SqlRunner:
+    """Quacks like ``alembic.op`` for the one method the outbox DDL helpers use."""
+
+    def __init__(self, conn: psycopg.Connection[tuple[object, ...]]) -> None:
+        self._conn = conn
+
+    def execute(self, sql: str) -> None:
+        self._conn.execute(sql)
+
+
+@contextmanager
+def outbox_database(schemas: list[str]) -> Iterator[str]:
+    """A throw-away database with an empty ``outbox`` table in each of ``schemas`` (for the relay worker)."""
+    from .outbox import WORKER_APP_ROLE, create_outbox_table
+
+    admin_url = os.environ.get("TEST_DATABASE_URL")
+    if not admin_url:
+        pytest.skip("TEST_DATABASE_URL not set")
+    try:
+        admin = psycopg.connect(conninfo(admin_url), autocommit=True, connect_timeout=3)
+    except psycopg.OperationalError as exc:
+        pytest.skip(f"Postgres not reachable: {exc}")
+
+    name = f"wms_test_outbox_{uuid.uuid4().hex[:8]}"
+    admin.execute(f'CREATE DATABASE "{name}"')  # noqa: S608
+    url = make_url(admin_url).set(database=name).render_as_string(hide_password=False)
+    try:
+        admin.execute(
+            f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{WORKER_APP_ROLE}') "  # noqa: S608
+            f"THEN CREATE ROLE {WORKER_APP_ROLE} NOLOGIN; END IF; END $$"
+        )
+        with psycopg.connect(conninfo(admin_url, name), autocommit=True) as conn:
+            for schema in schemas:
+                conn.execute(f'CREATE SCHEMA "{schema}"')  # noqa: S608
+                create_outbox_table(_SqlRunner(conn), schema)
+        yield url
+    finally:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')  # noqa: S608
+        admin.close()

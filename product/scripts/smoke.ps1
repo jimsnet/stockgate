@@ -100,6 +100,27 @@ Check 'unknown Host header is refused (no redirect to Keycloak)' ([int]$forged.S
 Check 'BFF health is not exposed' ((Get-Page '/bff/health').Status -eq 404)
 $http.Dispose()
 
+Write-Host '== outbox relay (worker -> Kafka)'
+# Writes one event into platform.outbox as the Postgres superuser, then expects the worker to publish it to
+# Kafka (header event_id) and mark it published. Needs Docker access to the Compose project.
+$compose = "docker compose --env-file `"$EnvFile`" -f infra/docker/docker-compose.yml"
+$pgUser = (Get-Content $EnvFile | Where-Object { $_ -match '^POSTGRES_USER=' }) -replace '^[^=]+=', ''
+$eventId = [guid]::NewGuid().ToString()
+$insert = "INSERT INTO platform.outbox (id,tenant_id,topic,key,event_type,aggregate_type,aggregate_id,payload,occurred_at) VALUES ('$eventId','00000000-0000-4000-8000-000000000001','wms.platform.events','smoke','platform.smoke_relay','smoke','smoke','{}',now())"
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+    cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"$insert`" 2>&1" | Out-Null
+    $published = $false
+    for ($i = 0; $i -lt 20 -and -not $published; $i++) {
+        Start-Sleep -Milliseconds 500
+        $published = (cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -t -A -c `"SELECT published_at IS NOT NULL FROM platform.outbox WHERE id='$eventId'`" 2>&1") -match '^t'
+    }
+    Check 'worker marks the outbox event published' $published
+    $seen = cmd /c "$compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic wms.platform.events --from-beginning --timeout-ms 6000 --property print.headers=true 2>&1"
+    Check 'the event is on its Kafka topic with the event_id header' (($seen -join "`n") -match "event_id:$eventId")
+    cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"DELETE FROM platform.outbox WHERE id='$eventId'`" 2>&1" | Out-Null
+} finally { Pop-Location }
+
 Write-Host '== gateway exposure'
 Check '/healthz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/healthz" }) -eq 404)
 Check '/api/<svc>/v1/../../readyz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/api/platform/v1/../../readyz" }) -eq 404)

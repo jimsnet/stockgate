@@ -1,0 +1,48 @@
+[tool.poetry]
+name = "worker"
+version = "0.1.0"
+description = "Relays every service's transactional outbox to Kafka (at-least-once, ordered per key)."
+authors = ["Flagestrator"]
+packages = [{ include = "wms_worker", from = "src" }]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+wms-common = { path = "../../packages/wms-common" }
+aiokafka = "^0.12"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-asyncio = "^0.24"
+ruff = ">=0.8"
+mypy = "^1.13"
+
+[build-system]
+requires = ["poetry-core>=1.9"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S608"]
+# Schema names are validated identifiers (settings), not user input; SQL cannot bind identifiers.
+"src/wms_worker/relay.py" = ["S608"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["aiokafka", "aiokafka.*"]
+ignore_missing_imports = true

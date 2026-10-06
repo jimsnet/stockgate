@@ -150,6 +150,26 @@ x-approle-notification: &approle-notification
     read_only: true
     volume: { subpath: notification }
 
+x-svc-env-worker: &svc-env-worker
+  <<: *svc-env
+  SERVICE: worker
+
+x-py-build-worker: &py-build-worker
+  image: wms/worker:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: worker
+      APP_MODULE: wms_worker.main:create
+
+x-approle-worker: &approle-worker
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: worker }
+
 # <<x-services>>
 
 services:
@@ -553,6 +573,18 @@ services:
       migrate-notification:
         condition: service_completed_successfully
     volumes: *approle-notification
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  # Relays every service outbox to Kafka (ADR-008). No API; /healthz and /readyz only.
+  worker:
+    <<: [*restart, *py-build-worker]
+    environment: *svc-env-worker
+    depends_on:
+      <<: *svc-deps
+      kafka-init:
+        condition: service_completed_successfully
+    volumes: *approle-worker
     healthcheck: *svc-healthcheck
     networks: [backend]
 
