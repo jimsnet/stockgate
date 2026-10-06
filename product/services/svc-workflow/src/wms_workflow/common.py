@@ -101,6 +101,22 @@ def scope_sql(principal: Principal, column: str, params: dict[str, Any], prefix:
     return "(" + " OR ".join(parts) + ")" if parts else "FALSE"
 
 
+FacilityQuery = Annotated[
+    list[UUID] | None,
+    Query(max_length=50, description="These facilities and everything below them (repeat the parameter)"),
+]
+
+
+def facilities_sql(column: str, params: dict[str, Any], ids: list[UUID], name: str = "_fids") -> str:
+    """Condition: ``column`` is the path of one of the facilities ``ids`` or below one. Needs ``:t`` bound."""
+    params[name] = list(ids)
+    return (
+        "EXISTS (SELECT 1 FROM workflow.facilities sel WHERE sel.tenant_id = :t "  # noqa: S608
+        f"AND sel.id = ANY(CAST(:{name} AS uuid[])) "
+        f"AND ({column} = sel.path OR left({column}, length(sel.path) + 1) = sel.path || '.'))"
+    )
+
+
 def under(path: str, ancestor: str) -> bool:
     return path == ancestor or path.startswith(ancestor + ".")
 

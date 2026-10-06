@@ -151,6 +151,15 @@ async def test_route_matching(env: Env) -> None:
     assert (relocation["kind"], relocation["route_code"]) == ("relocation", "STORE-TO-STORE")
     both = ok(await env.post("/transfers", body(MAIN, PROD, to_facility_id=WH1_A)), 201)
     assert both["kind"] == "relocation_custody"
+
+    async def numbers(*facilities: str) -> set[str]:
+        page = ok(await env.get("/transfers", facility_id=list(facilities)))
+        return {t["number"] for t in page["items"]}
+
+    assert await numbers(WH2) == {relocation["number"]}
+    assert await numbers(WH1_A) == {both["number"]}
+    assert await numbers(WH2, WH1_A) == {relocation["number"], both["number"]}
+    assert await numbers(WH1) == {into_archive["number"], relocation["number"], both["number"]}
     assert (await env.post("/transfers", body(MAIN, MAIN))).status_code == 422
     special = {
         "code": "wh1-prod-back", "name": "Production back to stock in WH-01", "src_store_kind": "production_store",

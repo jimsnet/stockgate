@@ -16,6 +16,7 @@ from .assets import AssetStore
 from .assets import router as assets_router
 from .routes import router
 from .settings import Settings
+from .themes import router as themes_router
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ def create(settings: Settings | None = None, *, assets: AssetStore | None = None
         settings,
         title="Platform service",
         version=__version__,
-        routers=[router, admin_router, assets_router],
+        routers=[router, admin_router, themes_router, assets_router],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

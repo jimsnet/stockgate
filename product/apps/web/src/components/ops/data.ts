@@ -6,7 +6,7 @@ import { api, ApiError, type Paged } from "@/lib/api";
 import type { Facility, Store } from "../catalog/types";
 import { WAITING } from "./types";
 
-type Query = Record<string, string | number | boolean | null | undefined>;
+type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>;
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 

@@ -4,3 +4,8 @@ export const SESSION_COOKIE = "wms_session";
 export const PATH_HEADER = "x-wms-path";
 export const NONCE_HEADER = "x-nonce";
 export const NAV_COOKIE = "wms_nav";
+export const FACILITY_COOKIE = "wms_facilities";
+export const MAX_FACILITY_SELECTION = 50;
+export const THEME_COOKIE = "wms_theme";
+/** a preset key or a saved theme's UUID */
+export const THEME_ID = /^([a-z]{1,20}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;

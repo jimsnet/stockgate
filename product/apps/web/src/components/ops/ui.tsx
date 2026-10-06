@@ -191,6 +191,20 @@ export function Picker({ label, value, onChange, resource, toOption, required, d
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Option[]>([]);
   const [active, setActive] = useState(0);
+  const [resolved, setResolved] = useState<Option | null>(null);
+  const valueId = value?.id;
+  const needsLookup = value !== null && !value.meta;
+
+  // Saved documents carry only an id and a code; show the same "code · name" as a fresh pick.
+  useEffect(() => {
+    if (!valueId || !needsLookup) return;
+    const controller = new AbortController();
+    api<never>(`${resource}/${valueId}`, { signal: controller.signal })
+      .then((row) => setResolved(toOption(row)))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [valueId, needsLookup, resource, toOption]);
+  const shown = needsLookup && resolved?.id === valueId ? resolved : value;
 
   useEffect(() => {
     if (!open) return;
@@ -234,7 +248,7 @@ export function Picker({ label, value, onChange, resource, toOption, required, d
         spellCheck={false}
         disabled={disabled}
         required={required && value === null}
-        value={open ? text : value ? `${value.label}${value.meta ? ` · ${value.meta}` : ""}` : ""}
+        value={open ? text : shown ? `${shown.label}${shown.meta ? ` · ${shown.meta}` : ""}` : ""}
         onFocus={() => {
           setText("");
           setOpen(true);

@@ -110,3 +110,53 @@ DEFAULT_THEME = Theme.model_validate(
         "mode": "light",
     }
 )
+
+_DARK = Theme.model_validate(
+    {
+        "color": {
+            "background": "#111418",
+            "foreground": "#e8eaed",
+            "surface": "#1b1f24",
+            "primary": "#4cc38a",
+            "primaryForeground": "#0b1410",
+            "accent": "#f0a35e",
+            "muted": "#262b31",
+            "border": "#353b43",
+            "danger": "#f97066",
+            "success": "#4cc38a",
+            "warning": "#f5b74f",
+        },
+        "radius": DEFAULT_THEME.radius.model_dump(),
+        "typography": DEFAULT_THEME.typography.model_dump(by_alias=True),
+        "mode": "dark",
+    }
+)
+
+_HIGH_CONTRAST = Theme.model_validate(
+    {
+        "color": {
+            "background": "#ffffff",
+            "foreground": "#000000",
+            "surface": "#ffffff",
+            "primary": "#003d99",
+            "primaryForeground": "#ffffff",
+            "accent": "#8a3c00",
+            "muted": "#e6e6e6",
+            "border": "#000000",
+            "danger": "#a30000",
+            "success": "#005c2e",
+            "warning": "#6b4200",
+        },
+        "radius": {"sm": "2px", "md": "4px", "lg": "6px"},
+        "typography": {**DEFAULT_THEME.typography.model_dump(by_alias=True), "baseSizePx": 18},
+        "mode": "light",
+    }
+)
+
+# Built-in themes every tenant has; read-only, copied when an admin wants a variant. Ids are not UUIDs, so
+# they can never collide with a saved theme. Names are English; the web app shows its own translation.
+PRESETS: dict[str, tuple[str, Theme]] = {
+    "light": ("Light", DEFAULT_THEME),
+    "dark": ("Dark", _DARK),
+    "contrast": ("High contrast", _HIGH_CONTRAST),
+}

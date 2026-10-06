@@ -1,4 +1,5 @@
 import type { WebConfig } from "./config";
+import { THEME_ID } from "./constants";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./locales";
 import type { PublicOrigin } from "./origin";
 import { FALLBACK_THEME, parseTheme, type Theme } from "./theme";
@@ -11,6 +12,8 @@ export interface Branding {
   faviconUrl: string | null;
   supportUrl: string | null;
   theme: Theme;
+  /** library id of `theme` (a preset key or a saved theme's id) */
+  defaultThemeId: string;
 }
 
 export interface Bootstrap {
@@ -41,6 +44,7 @@ export const DEGRADED_BOOTSTRAP: Bootstrap = {
     faviconUrl: null,
     supportUrl: null,
     theme: FALLBACK_THEME,
+    defaultThemeId: "light",
   },
   version: null,
 };
@@ -106,6 +110,7 @@ export function parseBootstrap(body: unknown): Bootstrap | null {
       supportUrl: link(branding.support_url),
       // a theme the platform sent but we do not accept is replaced, not partially applied
       theme: parseTheme(branding.theme) ?? FALLBACK_THEME,
+      defaultThemeId: typeof branding.default_theme_id === "string" && THEME_ID.test(branding.default_theme_id) ? branding.default_theme_id : "light",
     },
     version: text(b.version, 64) || null,
   };

@@ -6,7 +6,7 @@ vi.mock("./oidc", async (importOriginal) => {
 });
 vi.mock("./bootstrap", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./bootstrap")>();
-  return { ...actual, clearBootstrapCache: vi.fn() };
+  return { ...actual, clearBootstrapCache: vi.fn(), loadBootstrap: vi.fn() };
 });
 
 import { writeSession, type CookieStore } from "./auth";
@@ -21,11 +21,13 @@ import {
   logoutHandler,
   proxyHandler,
   sessionHandler,
+  themeCssHandler,
   type Deps,
 } from "./handlers";
 import * as oidc from "./oidc";
 import { HttpError } from "./origin";
 import { openJson, type Session } from "./session";
+import { FALLBACK_THEME } from "./theme";
 
 const NOW = 1_800_000_000;
 const KEY = new Uint8Array(32).fill(9);
@@ -258,6 +260,54 @@ describe("path safety", () => {
     [["a\\b"], false],
   ])("%j -> %s", (segments, ok) => {
     expect(isSafePath(segments)).toBe(ok);
+  });
+});
+
+describe("theme stylesheet", () => {
+  const SAVED = "0b8f6c1e-5a43-4c8e-9a51-6d2f0e7b9c11";
+  const library = {
+    default_theme_id: "light",
+    items: [
+      { id: "light", name: "Light", preset: true, theme: FALLBACK_THEME },
+      { id: SAVED, name: "Depot", preset: false, theme: { ...FALLBACK_THEME, color: { ...FALLBACK_THEME.color, primary: "#123456" } } },
+    ],
+  };
+  const themes = () => vi.fn(async () => new Response(JSON.stringify(library), { status: 200, headers: { "content-type": "application/json" } }));
+
+  beforeEach(() => {
+    vi.mocked(bootstrap.loadBootstrap).mockResolvedValue({ data: bootstrap.DEGRADED_BOOTSTRAP, degraded: false });
+  });
+
+  it("serves the organisation default as CSS without asking the platform", async () => {
+    const upstream = themes();
+    const response = await themeCssHandler(req("/bff/theme.css"), deps(upstream as unknown as typeof fetch));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await response.text()).toContain(`--color-primary:${FALLBACK_THEME.color.primary}`);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("serves the user's chosen theme with their token, and answers 304 for the same CSS", async () => {
+    const upstream = themes();
+    const cookie = `${await sessionCookie()}; wms_theme=${SAVED}`;
+    const response = await themeCssHandler(req("/bff/theme.css", { headers: { cookie } }), deps(upstream as unknown as typeof fetch));
+    expect(await response.text()).toContain("--color-primary:#123456");
+    const [url, init] = upstream.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://svc-platform:8000/api/platform/v1/themes");
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer access-1");
+
+    const etag = response.headers.get("etag")!;
+    const again = await themeCssHandler(req("/bff/theme.css", { headers: { cookie, "if-none-match": etag } }), deps(themes() as unknown as typeof fetch));
+    expect(again.status).toBe(304);
+  });
+
+  it("falls back to the default for an unknown theme, a malformed cookie or no session", async () => {
+    const css = async (cookie: string) => (await themeCssHandler(req("/bff/theme.css", { headers: { cookie } }), deps(themes() as unknown as typeof fetch))).text();
+    const fallback = `--color-primary:${FALLBACK_THEME.color.primary}`;
+    expect(await css(`${await sessionCookie()}; wms_theme=7e1d6a52-8e7b-4f4e-8a0c-3f6f1b2c4d5e`)).toContain(fallback);
+    expect(await css(`${await sessionCookie()}; wms_theme=..%2Fx`)).toContain(fallback);
+    expect(await css(`wms_theme=${SAVED}`)).toContain(fallback);
   });
 });
 

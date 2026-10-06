@@ -16,12 +16,16 @@ from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import NotFound
 
-from .common import Catalog, LimitQuery, OffsetQuery, Page, Qty, Reader, Row, scope_sql, subtree_sql
+from .common import Catalog, LimitQuery, OffsetQuery, Page, Qty, Reader, Row, scope_sql, subtrees_sql
 from .models import ItemKind, QcStatus
 
 router = APIRouter(tags=["stock"])
 
 CodeQuery = Annotated[str | None, Query(max_length=100, description="Contains-match on the stock code")]
+FacilityQuery = Annotated[
+    list[UUID] | None,
+    Query(max_length=50, description="These facilities and everything below them (repeat the parameter)"),
+]
 
 
 def _like(term: str) -> str:
@@ -58,7 +62,7 @@ async def _common_filters(
     *,
     alias: str,
     sku_id: UUID | None,
-    facility_id: UUID | None,
+    facility_id: list[UUID] | None,
     store_id: UUID | None,
 ) -> None:
     params["t"] = principal.tenant_id
@@ -67,10 +71,11 @@ async def _common_filters(
     if sku_id is not None:
         where.append(f"{alias}.sku_id = :sku")
         params["sku"] = sku_id
-    if facility_id is not None:
-        facility = await Catalog(session, principal.tenant_id).facility(facility_id)
-        principal.require_facility(facility.path)
-        where.append(subtree_sql("f.path", params, facility.path))
+    if facility_id:
+        if len(facility_id) == 1:
+            facility = await Catalog(session, principal.tenant_id).facility(facility_id[0])
+            principal.require_facility(facility.path)
+        where.append(subtrees_sql("f.path", params, facility_id, "inventory.facilities"))
     if store_id is not None:
         where.append(f"{alias}.store_id = :store")
         params["store"] = store_id
@@ -108,7 +113,7 @@ async def list_balances(
     principal: Reader,
     session: Session,
     sku_id: UUID | None = None,
-    facility_id: Annotated[UUID | None, Query(description="This facility and everything below it")] = None,
+    facility_id: FacilityQuery = None,
     store_id: UUID | None = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
@@ -168,7 +173,7 @@ async def list_stock(
     principal: Reader,
     session: Session,
     sku_id: UUID | None = None,
-    facility_id: Annotated[UUID | None, Query(description="This facility and everything below it")] = None,
+    facility_id: FacilityQuery = None,
     store_id: UUID | None = None,
     pack_id: UUID | None = None,
     kind: ItemKind | None = None,
@@ -277,7 +282,7 @@ async def list_packs(
     principal: Reader,
     session: Session,
     sku_id: UUID | None = None,
-    facility_id: Annotated[UUID | None, Query(description="This facility and everything below it")] = None,
+    facility_id: FacilityQuery = None,
     q: Annotated[str | None, Query(max_length=100, description="Contains-match on the pack code")] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
@@ -349,7 +354,7 @@ async def list_ledger(
     principal: Reader,
     session: Session,
     sku_id: UUID | None = None,
-    facility_id: Annotated[UUID | None, Query(description="This facility and everything below it")] = None,
+    facility_id: FacilityQuery = None,
     store_id: UUID | None = None,
     stock_item_id: UUID | None = None,
     transaction_id: UUID | None = None,

@@ -87,6 +87,8 @@ class PublicBranding(BaseModel):
     favicon_url: str | None
     support_url: str | None
     theme: dict[str, Any]
+    # which library theme ``theme`` is (users may pick another one in the app)
+    default_theme_id: str
 
 
 class BootstrapResponse(BaseModel):
@@ -113,6 +115,7 @@ def _bootstrap_body(record: BrandingRecord) -> BootstrapResponse:
             favicon_url=asset_url(record.favicon_object_key),
             support_url=record.support_url,
             theme=record.theme.to_json(),
+            default_theme_id=record.default_theme_id,
         ),
         version=record.updated_at.isoformat(),
     )

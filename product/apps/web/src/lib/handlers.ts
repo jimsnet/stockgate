@@ -1,7 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cookieOptions, clearSession, ensureFresh, readSession, writeSession } from "./auth";
-import { clearBootstrapCache } from "./bootstrap";
+import { clearBootstrapCache, loadBootstrap } from "./bootstrap";
+import { THEME_COOKIE, THEME_ID } from "./constants";
 import type { WebConfig } from "./config";
 import { SERVICES } from "./config";
 import { assertCsrfSafe } from "./csrf";
@@ -20,6 +21,7 @@ import {
 import { HttpError, resolvePublicOrigin, type PublicOrigin } from "./origin";
 import { errorResponse, problem } from "./problem";
 import { openJson, sealJson, toUser } from "./session";
+import { parseTheme, themeToCss, type Theme } from "./theme";
 
 export interface Deps {
   config: WebConfig;
@@ -203,6 +205,58 @@ export async function localeHandler(request: Request, deps: Deps): Promise<NextR
   return jar.applyTo(new NextResponse(null, { status: 204 }));
 }
 
+// ----------------------------------------------------------- theme.css
+
+/**
+ * The page's theme as a stylesheet of its own (no inline CSS): the theme the user picked, if they are
+ * signed in and it still exists, else the organisation's default from bootstrap. Tokens are validated
+ * again here (parseTheme) before they become CSS. Browsers revalidate on every full page load (ETag).
+ */
+export async function themeCssHandler(request: Request, deps: Deps): Promise<NextResponse> {
+  const { config } = deps;
+  const origin = resolvePublicOrigin(request.headers, config.publicHosts);
+  const jar = new CookieJar(request.headers.get("cookie"));
+  const { data } = await loadBootstrap(config, origin, deps.fetchImpl);
+  let theme = data.branding.theme;
+
+  const chosen = jar.get(THEME_COOKIE)?.value;
+  if (chosen && THEME_ID.test(chosen) && chosen !== data.branding.defaultThemeId) {
+    const picked = await chosenTheme(jar, chosen, origin, deps);
+    if (picked) theme = picked;
+  }
+
+  const css = themeToCss(theme);
+  const etag = `"${createHash("sha256").update(css).digest("base64url").slice(0, 22)}"`;
+  const headers = {
+    "content-type": "text/css; charset=utf-8",
+    "cache-control": "private, no-cache",
+    etag,
+    vary: "Cookie",
+    "x-content-type-options": "nosniff",
+  };
+  if (request.headers.get("if-none-match") === etag) return jar.applyTo(new NextResponse(null, { status: 304, headers }));
+  return jar.applyTo(new NextResponse(css, { status: 200, headers }));
+}
+
+async function chosenTheme(jar: CookieJar, id: string, origin: PublicOrigin, deps: Deps): Promise<Theme | null> {
+  const existing = await readSession(jar, deps.config, nowOf(deps));
+  if (!existing) return null;
+  try {
+    const { session } = await ensureFresh(jar, deps.config, origin, existing, nowOf(deps));
+    const response = await (deps.fetchImpl ?? fetch)(`${deps.config.serviceBaseUrl("platform")}/api/platform/v1/themes`, {
+      headers: { authorization: `Bearer ${session.accessToken}`, accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const list = (await response.json()) as { items?: { id?: unknown; theme?: unknown }[] };
+    const item = list.items?.find((t) => t.id === id);
+    return item ? parseTheme(item.theme) : null;
+  } catch {
+    return null; // the default theme is always a safe answer
+  }
+}
+
 // ---------------------------------------------------------------- proxy
 
 const SEGMENT = /^[A-Za-z0-9._~!$&'()*+,;=:@%-]+$/;
@@ -296,7 +350,8 @@ export async function proxyHandler(
     return jar.applyTo(problem(timedOut ? 504 : 502, timedOut ? "upstream_timeout" : "upstream_unavailable"));
   }
   // the admin sees the new branding on the next page load (other web replicas catch up within the cache TTL)
-  if (hasBody && upstream.ok && service === "platform" && path[1] === "branding") clearBootstrapCache();
+  const brandingWrite = service === "platform" && (path[1] === "branding" || path[1] === "themes");
+  if ((hasBody || request.method === "DELETE") && upstream.ok && brandingWrite) clearBootstrapCache();
 
   const out = new Headers();
   for (const name of FORWARD_RESPONSE_HEADERS) {

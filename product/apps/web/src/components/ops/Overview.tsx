@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { Paged } from "@/lib/api";
+import { useFacilityFilter } from "../FacilityScope";
 import { useDates, useLoad } from "./data";
 import type { Inspection, Issue, Transfer } from "./types";
 
@@ -20,7 +21,8 @@ function isoIn(days: number): string {
 
 /** Total of a list endpoint (one row fetched); null while loading or when the call failed. */
 function useCount(path: string | null, query: Record<string, string | number>) {
-  const { data, error } = useLoad<Paged<unknown>>(path, { ...query, limit: 1 });
+  const facilities = useFacilityFilter();
+  const { data, error } = useLoad<Paged<unknown>>(path, { ...query, facility_id: facilities, limit: 1 });
   return error ? null : (data?.total ?? null);
 }
 
@@ -115,7 +117,8 @@ function Queue<T extends { id: string; number: string; created_at: string }>({
 }) {
   const t = useTranslations("ops.overview");
   const dates = useDates();
-  const { data, error } = useLoad<Paged<T>>(path, { ...query, limit: 5 });
+  const facilities = useFacilityFilter();
+  const { data, error } = useLoad<Paged<T>>(path, { ...query, facility_id: facilities, limit: 5 });
   return (
     <div className="queue">
       <h3 className="queue-title">

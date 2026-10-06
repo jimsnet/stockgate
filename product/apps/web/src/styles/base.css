@@ -1,0 +1,88 @@
+/*
+ * Structure and spacing only, in every file in this folder. Every colour, radius and font comes from the
+ * active theme's tokens, served as a separate stylesheet by /bff/theme.css (see src/lib/theme.ts). Do not put
+ * colour literals in these files: a new look is a new theme (Settings > Themes), not a CSS edit.
+ * Layout uses logical properties (inline/block, start/end) so the same rules serve LTR and RTL.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --tap: 2.75rem; /* 44px minimum touch target */
+  --topbar-h: 3.5rem;
+  --sidebar-w: 15.5rem;
+  --rail-w: 4.5rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --focus: 0 0 0 2px var(--color-background), 0 0 0 4px var(--color-primary);
+}
+
+html {
+  font-size: var(--base-size, 16px);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  min-block-size: 100dvh;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  line-height: 1.25;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  inset-block-start: -4rem;
+  z-index: 100;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.skip-link:focus {
+  inset-block-start: var(--space-3);
+}
+
+.icon {
+  flex: none;
+}

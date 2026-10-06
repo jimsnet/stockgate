@@ -34,7 +34,10 @@
 |--------|------|------|---------|
 | GET | `/api/platform/v1/bootstrap` | Public* | Product name, logo URL, theme tokens, locales |
 | GET | `/api/platform/v1/tenants/me` | User | Current tenant profile |
-| GET/PATCH | `/api/platform/v1/branding` | Admin | Read/change names, support URL, theme, default language and time zone |
+| GET/PATCH | `/api/platform/v1/branding` | Admin | Read/change names, support URL, default language and time zone |
+| GET | `/api/platform/v1/themes` | User | Built-in and saved themes, and the organisation's default |
+| POST / PUT / DELETE | `/api/platform/v1/themes`, `/themes/{id}` | Admin | Save, change (If-Match) or delete a saved theme |
+| PUT | `/api/platform/v1/themes/default` | Admin | Make a theme the organisation's default |
 | PUT/DELETE | `/api/platform/v1/branding/assets/{logo\|favicon}` | Admin | Upload (raw image body) or remove the logo/favicon |
 | GET | `/api/platform/v1/assets/{logo\|favicon}-<hash>.png` | Public* | The current logo/favicon of the host's tenant |
 | GET/PUT | `/api/platform/v1/feature-flags` | Admin | Flags |
@@ -52,7 +55,8 @@
   "branding": {
     "product_name": "…", "company_name": "…",
     "logo_url": null, "favicon_url": null, "support_url": null,
-    "theme": { "color": { "…": "…" }, "radius": {}, "typography": {}, "mode": "light" }
+    "theme": { "color": { "…": "…" }, "radius": {}, "typography": {}, "mode": "light" },
+    "default_theme_id": "light"
   },
   "version": "2026-10-06T00:00:00+00:00"
 }
@@ -62,7 +66,7 @@ Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are 
 
 **Branding administration** (roles `tenant_admin` or `platform_admin`, always the caller's tenant). Every response is the full record (`BrandingResponse`, includes `qr_uri_scheme` and `version`) with `ETag: "<version>"`; writes accept an optional `If-Match` (`412 VERSION_MISMATCH` when stale), bump `version`, record `updated_by` and emit `platform.branding_updated` (`{tenant_code, version, changed[]}`) in the same transaction.
 
-- `PATCH /branding` (unknown fields `422`): `product_name`, `company_name` (1–200 chars), `support_url` (`http`/`https`, `null` clears), `theme` (**replaces** the whole theme; validated as below), `default_locale` (`en`/`hi`/`ar`), `default_timezone` (IANA name). `qr_uri_scheme` is fixed at provisioning (printed labels carry it). An empty body changes nothing.
+- `PATCH /branding` (unknown fields `422`, including `theme`: themes are managed below): `product_name`, `company_name` (1–200 chars), `support_url` (`http`/`https`, `null` clears), `default_locale` (`en`/`hi`/`ar`), `default_timezone` (IANA name). `qr_uri_scheme` is fixed at provisioning (printed labels carry it). An empty body changes nothing.
 - `PUT /branding/assets/{kind}`: the request body is the image file itself with an `image/*` content type (no multipart). Logo: PNG, JPEG or WebP; favicon: PNG, ICO or WebP. Max 2 MiB, source sides 16–4096 px. The image is decoded and **re-encoded as PNG** (drops metadata and anything appended to the file), fitted to 1024×256 (logo) or 256×256 and padded square (favicon), never upscaled. SVG is refused (it can carry script; labels need raster). Uploading the same pixels again is a no-op. The replaced object is deleted after the commit.
 - `DELETE /branding/assets/{kind}`: removes the image (no-op when there is none).
 
@@ -75,6 +79,18 @@ Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are 
 | `OBJECT_STORE_UNAVAILABLE` | 503 | Object storage not configured or not reachable (the rest of branding still works) |
 
 **Assets** are content-addressed: stored at `tenants/<tenant>/<kind>-<hash>.png` in the `wms-branding` bucket and served at `/api/platform/v1/assets/<kind>-<hash>.png` with `Cache-Control: public, max-age=31536000, immutable`, `Content-Security-Policy: default-src 'none'; sandbox` and `Vary: Host, X-Forwarded-Host`. The tenant is resolved like bootstrap; any name other than that tenant's current file is `404 ASSET_NOT_FOUND`, so a new upload means a new URL and old URLs stop working.
+
+**Themes.** A theme is design tokens only (colours, radii, fonts, base size, light/dark): no free-form CSS. The library is the built-in presets `light`, `dark` and `contrast` (read-only) plus up to 50 saved themes per tenant (`platform.themes`, names unique ignoring case and surrounding spaces). `GET /themes` → `{default_theme_id, items: [{id, name, preset, theme, version}]}`, presets first. `POST /themes` and `PUT /themes/{id}` take `{name (1–60), theme}`; `PUT` needs the theme's `version` in `If-Match`. The default theme's tokens are copied into the branding record (so bootstrap and the sign-in page read one row): `PUT /themes/default {theme_id}`, and editing the default theme, update it and emit `platform.branding_updated` with `changed: ["theme"]`. Every write locks the branding row first.
+
+| Code | Status | When |
+|------|--------|------|
+| `PRESET_READ_ONLY` | 409 | Changing or deleting a built-in theme |
+| `THEME_IS_DEFAULT` | 409 | Deleting the default theme |
+| `DUPLICATE_NAME` | 409 | Another saved theme has the name |
+| `THEME_LIMIT` | 409 | 50 saved themes already (`extras.max`) |
+| `THEME_NOT_FOUND` | 404 | Unknown id |
+
+The web app serves the active theme as its own stylesheet, `GET /bff/theme.css` (`text/css`, `private, no-cache`, `ETag`, `Vary: Cookie`): the theme in the user's `wms_theme` cookie if they are signed in and it still exists, else the organisation default. Pages link it; no theme CSS is written inline. Structural CSS lives in `apps/web/src/styles/*.css` and uses only the token variables.
 
 **Theme values are validated** (colors as hex/rgb[a]/hsl[a], lengths as px/rem/em, font lists without `;{}()` and with balanced quotes, no unknown keys). Clients must apply tokens with `style.setProperty`, never by concatenating CSS text. A stored theme that fails validation is replaced by the default theme and logged as an error.
 
@@ -126,7 +142,7 @@ Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are 
 
 | Method | Path | Purpose |
 |--------|------|---------|
-All reads are open to every tenant role and filtered to the caller's facility scope. `facility_id` filters mean "this facility and everything below it". Quantities are decimal strings; responses always carry 6 decimals (`"12.500000"`). Lists use the `{items, total, limit, offset}` page shape.
+All reads are open to every tenant role and filtered to the caller's facility scope. `facility_id` filters mean "this facility and everything below it"; list endpoints accept it repeated (up to 50) for several facilities, which is how the web app's top-bar facility picker narrows every list. Quantities are decimal strings; responses always carry 6 decimals (`"12.500000"`). Lists use the `{items, total, limit, offset}` page shape.
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -282,7 +298,8 @@ problem code. The document then moves on, or returns to where it was with the pr
 service account. QC decisions: admins, supervisor, quality_inspector and the service account. Approvals:
 admins and supervisor (a route may require tenant_admin). Routes: tenant and platform admins. Documents are
 limited to the caller's facility scope (a transfer: either end; shipping needs the source, receiving the
-destination). `If-Match` is optional on every change; responses carry `ETag`.
+destination). `If-Match` is optional on every change; responses carry `ETag`. List filters `facility_id`
+may be repeated (up to 50); each means that facility and everything below it.
 
 | Method | Path | Purpose |
 |--------|------|---------|

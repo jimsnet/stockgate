@@ -8,7 +8,7 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "./locales"
 import { resolvePublicOrigin, type PublicOrigin } from "./origin";
 import { toUser, type SessionUser } from "./session";
 import { safeReturnTo } from "./oidc";
-import { LOGIN_PATH, NAV_COOKIE, NONCE_HEADER, PATH_HEADER } from "./constants";
+import { FACILITY_COOKIE, LOGIN_PATH, MAX_FACILITY_SELECTION, NAV_COOKIE, NONCE_HEADER, PATH_HEADER, THEME_COOKIE, THEME_ID } from "./constants";
 
 export { NAV_COOKIE, NONCE_HEADER, PATH_HEADER };
 
@@ -58,4 +58,19 @@ export async function requireUser(): Promise<SessionUser> {
 
 export async function getNavCollapsed(): Promise<boolean> {
   return (await cookies()).get(NAV_COOKIE)?.value === "collapsed";
+}
+
+/** The theme the user picked ("default" when none); the stylesheet route checks it still exists. */
+export async function getThemeChoice(): Promise<string> {
+  const chosen = (await cookies()).get(THEME_COOKIE)?.value;
+  return chosen && THEME_ID.test(chosen) ? chosen : "default";
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Facilities chosen in the top bar; anything that is not a facility id is ignored. */
+export async function getFacilitySelection(): Promise<string[]> {
+  const raw = (await cookies()).get(FACILITY_COOKIE)?.value ?? "";
+  const ids = raw.replace(/%2C/gi, ",").split(",").filter((id) => UUID.test(id));
+  return [...new Set(ids)].slice(0, MAX_FACILITY_SELECTION);
 }

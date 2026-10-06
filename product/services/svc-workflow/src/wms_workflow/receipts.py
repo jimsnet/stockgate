@@ -24,6 +24,7 @@ from . import inspections
 from .common import (
     Body,
     Catalog,
+    FacilityQuery,
     LimitQuery,
     LongText,
     LotCode,
@@ -36,6 +37,7 @@ from .common import (
     Row,
     ShortText,
     check_precision,
+    facilities_sql,
     like_pattern,
     require_active,
     scope_sql,
@@ -329,7 +331,7 @@ async def list_receipts(
     principal: Reader,
     session: Session,
     status: Status | None = None,
-    facility_id: UUID | None = None,
+    facility_id: FacilityQuery = None,
     q: Annotated[str | None, Query(max_length=100, description="Number or source reference")] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
@@ -339,9 +341,8 @@ async def list_receipts(
     if status is not None:
         where.append("r.status = :status")
         params["status"] = status
-    if facility_id is not None:
-        where.append("r.facility_id = :facility")
-        params["facility"] = facility_id
+    if facility_id:
+        where.append(facilities_sql("f.path", params, facility_id))
     if q:
         where.append("(r.number ILIKE :q ESCAPE '\\' OR r.source_ref ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)

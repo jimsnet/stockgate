@@ -61,9 +61,10 @@ describe("LocaleSwitcher", () => {
   it("saves the choice with the CSRF header, then refreshes the page", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<LocaleSwitcher current="en" label="Language" options={options} />);
+    render(<LocaleSwitcher current="en" label="Language" failedLabel="Not saved" options={options} />);
+    expect(screen.getByRole("button", { name: "Language: English" })).toHaveTextContent("EN");
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language" }), "ar");
+    await userEvent.click(screen.getByRole("button", { name: /العربية/ }));
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/bff/locale");
@@ -75,17 +76,18 @@ describe("LocaleSwitcher", () => {
 
   it("does not refresh when saving fails, and says so to assistive technology", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 500 })));
-    render(<LocaleSwitcher current="en" label="Language" options={options} />);
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language" }), "ar");
-    await waitFor(() => expect(screen.getByRole("combobox")).toHaveAttribute("aria-invalid", "true"));
+    render(<LocaleSwitcher current="en" label="Language" failedLabel="Not saved" options={options} />);
+    await userEvent.click(screen.getByRole("button", { name: /العربية/ }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Not saved"));
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("labels each option in its own language and direction", () => {
-    render(<LocaleSwitcher current="en" label="Language" options={options} />);
-    const arabic = screen.getByRole("option", { name: "العربية" });
+  it("labels each option in its own language and direction and marks the current one", () => {
+    render(<LocaleSwitcher current="en" label="Language" failedLabel="Not saved" options={options} />);
+    const arabic = screen.getByRole("button", { name: /العربية/ });
     expect(arabic).toHaveAttribute("lang", "ar");
     expect(arabic).toHaveAttribute("dir", "rtl");
+    expect(screen.getByRole("button", { name: /English/, pressed: true })).toBeInTheDocument();
   });
 });
 

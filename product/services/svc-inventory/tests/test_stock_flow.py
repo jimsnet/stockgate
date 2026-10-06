@@ -120,6 +120,15 @@ async def test_fifo_follows_receipt_order(env: Env) -> None:
     assert fefo["picks"][0]["stock_item_id"] != first[0]["id"]
 
 
+async def test_units_of_a_pack_are_picked_in_unit_order(env: Env) -> None:
+    await released(env, SENSOR, "22", block_size=11)
+    preview = (
+        await env.post("/allocations/preview", {"sku_id": SENSOR, "quantity": "12"}, env.viewer)
+    ).json()
+    codes = [p["code"] for p in preview["picks"]]
+    assert codes == [f"P-000001-{n}" for n in range(1, 12)] + ["P-000002-1"]
+
+
 async def test_preview_can_be_limited_to_a_facility_subtree_and_store(env: Env) -> None:
     await released(env, NUT, "3", facility=WH1_A)
     await released(env, NUT, "4", facility=WH2)

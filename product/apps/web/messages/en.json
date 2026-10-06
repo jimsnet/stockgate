@@ -7,6 +7,7 @@
     "skipToContent": "Skip to main content",
     "signOut": "Sign out",
     "language": "Language",
+    "languageFailed": "The language could not be changed. Try again.",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
     "collapseNav": "Collapse navigation",
@@ -53,10 +54,16 @@
     "scopeLabel": "Facility scope",
     "scopeAll": "All facilities",
     "scopeCount": "{count, plural, one {# facility} other {# facilities}}",
-    "scopeHint": "Switching between facilities arrives with the Facilities module.",
+    "scopeHint": "Lists and figures show only the facilities you pick here (and everything inside them).",
+    "scopeUnavailable": "Facilities could not be loaded.",
+    "scopeSearch": "Find a facility",
+    "scopeApply": "Show selected",
     "tenant": "Organisation",
     "roles": "Roles",
-    "noRoles": "No roles assigned"
+    "noRoles": "No roles assigned",
+    "themeLabel": "Theme",
+    "themeDefault": "Organisation default",
+    "themeFailed": "Themes could not be loaded."
   },
   "roles": {
     "platform_admin": "Platform administrator",
@@ -235,7 +242,12 @@
       "UNSUPPORTED_IMAGE_TYPE": "This file type is not accepted. Use PNG, JPEG or WebP (for the browser icon also ICO).",
       "INVALID_IMAGE": "The image could not be read. It may be damaged; try another file.",
       "IMAGE_DIMENSIONS": "The image must be between 16 and 4096 pixels wide and high.",
-      "OBJECT_STORE_UNAVAILABLE": "Images cannot be stored right now. Try again later or contact your administrator."
+      "OBJECT_STORE_UNAVAILABLE": "Images cannot be stored right now. Try again later or contact your administrator.",
+      "THEME_NOT_FOUND": "This theme no longer exists. Reload the page.",
+      "PRESET_READ_ONLY": "Built-in themes cannot be changed. Save a copy instead.",
+      "THEME_IS_DEFAULT": "This is the default theme. Make another theme the default first.",
+      "THEME_LIMIT": "There are already 50 saved themes. Delete one first.",
+      "DUPLICATE_NAME": "Another theme already has this name."
     },
     "tabs": {
       "facilitiesLabel": "Facilities sections",
@@ -247,7 +259,8 @@
       "storeKinds": "Store kinds",
       "branding": "Branding",
       "regional": "Language and time zone",
-      "workflow": "Approvals and controls"
+      "workflow": "Approvals and controls",
+      "themes": "Themes"
     },
     "facilities": {
       "listLabel": "Locations",
@@ -400,8 +413,6 @@
       "replace": "Replace",
       "uploading": "Uploading…",
       "remove": "Remove",
-      "themeTitle": "Colours and fonts",
-      "themeHint": "Changes are shown in the preview first and apply to everyone after saving.",
       "colors": "Colours",
       "color": {
         "background": "Page background",
@@ -431,7 +442,6 @@
       "fontDisplay": "Heading font",
       "fontsHint": "A list of font names separated by commas. Only fonts installed on the device are used.",
       "themeInvalid": "Some values are not valid (colours as #RRGGBB, rgb() or hsl(); sizes in px, rem or em). Fix them to save.",
-      "discard": "Discard changes",
       "pick": "Choose {name}",
       "preview": {
         "label": "Preview",
@@ -443,7 +453,8 @@
         "secondary": "Other action",
         "warning": "A warning message",
         "danger": "An error message"
-      }
+      },
+      "themesMoved": "Colours and fonts are set under <link>Themes</link>."
     },
     "regional": {
       "title": "Language and time zone",
@@ -452,6 +463,31 @@
       "timezone": "Time zone",
       "timezoneSample": "Now in this time zone: {sample}",
       "timezoneInvalid": "Unknown time zone. Use a name from the list, for example Asia/Kolkata."
+    },
+    "themes": {
+      "intro": "The default theme is used on the sign-in page and for everyone who has not picked their own theme in the account menu. Built-in themes cannot be changed; save a copy to adjust one.",
+      "listLabel": "Themes",
+      "preset": {
+        "light": "Light",
+        "dark": "Dark",
+        "contrast": "High contrast"
+      },
+      "builtIn": "Built-in",
+      "isDefault": "Default",
+      "name": "Name",
+      "copyName": "{name} (copy)",
+      "newTitle": "New theme",
+      "saveCopy": "Save a copy",
+      "create": "Create theme",
+      "makeDefault": "Make default",
+      "defaultNote": "Everyone sees this theme unless they picked another one.",
+      "readOnly": "Built-in themes cannot be changed.",
+      "delete": "Delete",
+      "deleteConfirm": "Delete “{name}”? People who picked it will see the default theme.",
+      "deleteYes": "Delete theme",
+      "keep": "Keep",
+      "cancel": "Cancel",
+      "discard": "Discard changes"
     }
   },
   "ops": {
@@ -634,7 +670,7 @@
       "reservations": "Reserved stock",
       "reserved": "Reserved",
       "open": "Still reserved",
-      "picked": "Picked",
+      "picked": "Picked, not yet issued",
       "expiry": "Expiry",
       "reservationStatus": {
         "active": "Reserved",

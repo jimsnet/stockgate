@@ -29,7 +29,8 @@ interface CallOptions {
   file?: Blob;
   /** record version the user edited; the service refuses the change if someone else saved first */
   version?: number;
-  query?: Record<string, string | number | boolean | null | undefined>;
+  /** an array value is sent as a repeated parameter */
+  query?: Record<string, string | number | boolean | readonly string[] | null | undefined>;
   /** extra request headers (e.g. idempotency-key); cannot replace the ones set here */
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -38,7 +39,8 @@ interface CallOptions {
 export function apiUrl(path: string, query?: CallOptions["query"]): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+    if (Array.isArray(value)) for (const item of value) params.append(key, item);
+    else if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
   }
   const search = params.toString();
   return `/bff/api/${path.replace(/^\/+/, "")}${search ? `?${search}` : ""}`;

@@ -37,6 +37,7 @@ def clean_db(pg_url: str) -> str:
         pg_url,
         [
             "platform.tenant_hosts",
+            "platform.themes",
             "platform.tenant_branding",
             "platform.tenants",
             "platform.feature_flags",

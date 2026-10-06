@@ -19,7 +19,7 @@ from .kinds import transit_row
 from .models import QcStatus, TransferInTransaction, TransferOutLine, TransferOutTransaction, TransitOut
 from .posting import Item, Posting, insufficient
 
-_FEFO = "i.expiry_date ASC NULLS LAST, i.received_at, i.code, h.id"
+_FEFO = "i.expiry_date ASC NULLS LAST, i.received_at, p.code, i.unit_index, i.code, h.id"
 
 
 async def post_transfer_out(posting: Posting, body: TransferOutTransaction) -> None:
@@ -44,6 +44,7 @@ async def _picks(posting: Posting, line: TransferOutLine) -> list[tuple[Item, De
             text(
                 "SELECT h.stock_item_id, h.quantity - h.reserved AS free FROM inventory.holdings h "  # noqa: S608
                 "JOIN inventory.stock_items i ON i.tenant_id = h.tenant_id AND i.id = h.stock_item_id "
+                "LEFT JOIN inventory.packs p ON p.tenant_id = i.tenant_id AND p.id = i.pack_id "
                 "WHERE h.tenant_id = :t AND h.sku_id = :sku AND h.facility_id = :f AND h.store_id = :s "
                 f"AND h.qc_status = :q AND h.quantity > h.reserved ORDER BY {_FEFO} FOR UPDATE OF h"
             ),

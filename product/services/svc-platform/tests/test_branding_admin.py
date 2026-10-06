@@ -78,22 +78,12 @@ async def test_patch_updates_fields_bumps_version_and_emits_event(env: Env) -> N
     assert row["updated_by"] == "user-1"
 
 
-async def test_patch_replaces_the_theme_and_validates_it(env: Env) -> None:
+async def test_the_theme_is_not_edited_through_branding(env: Env) -> None:
     await env.seed()
-    theme = (await env.client.get(BRANDING, headers=env.admin())).json()["theme"]
-    theme["color"]["primary"] = "#123456"
-    theme["mode"] = "dark"
-    response = await env.client.patch(BRANDING, headers=env.admin(), json={"theme": theme})
-    assert response.status_code == 200
-    assert response.json()["theme"]["color"]["primary"] == "#123456"
-    public = (await env.client.get(BOOTSTRAP, headers=LOCAL)).json()
-    assert public["branding"]["theme"]["mode"] == "dark"
-
-    theme["color"]["primary"] = "red; background: url(https://evil.example)"
-    bad = await env.client.patch(BRANDING, headers=env.admin(), json={"theme": theme})
-    assert bad.status_code == 422
-    partial = await env.client.patch(BRANDING, headers=env.admin(), json={"theme": {"mode": "dark"}})
-    assert partial.status_code == 422  # the theme is replaced whole, never merged
+    branding = (await env.client.get(BRANDING, headers=env.admin())).json()
+    assert branding["default_theme_id"] == "light"
+    response = await env.client.patch(BRANDING, headers=env.admin(), json={"theme": branding["theme"]})
+    assert response.status_code == 422  # the theme library (/themes) owns it
 
 
 async def test_patch_rejects_bad_values(env: Env) -> None:

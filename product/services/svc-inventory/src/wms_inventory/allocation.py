@@ -25,8 +25,8 @@ from .common import Body, Catalog, Qty, Quantity, check_precision, scope_sql, su
 from .models import ItemKind, Strategy
 
 _ORDER = {
-    "fefo": "i.expiry_date ASC NULLS LAST, i.received_at, i.code, h.id",
-    "fifo": "i.received_at, i.code, h.id",
+    "fefo": "i.expiry_date ASC NULLS LAST, i.received_at, p.code, i.unit_index, i.code, h.id",
+    "fifo": "i.received_at, p.code, i.unit_index, i.code, h.id",
 }
 
 

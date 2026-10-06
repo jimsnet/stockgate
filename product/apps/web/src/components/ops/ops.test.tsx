@@ -31,12 +31,13 @@ describe("quantities", () => {
 
 describe("LineEditor", () => {
   it("keeps a quantity typed while the item's details are still loading", async () => {
-    let answer: (r: Response) => void = () => undefined;
-    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+    const pending: ((r: Response) => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve))));
     render(<Harness initial={[{ key: "a", sku: { id: "sku-1", label: "PUMP-100" }, info: null, quantity: "" }]} />);
 
     await userEvent.type(screen.getByRole("textbox", { name: /Quantity/ }), "2");
-    answer(new Response(JSON.stringify({ id: "sku-1", base_uom_code: "EA" }), { headers: { "content-type": "application/json" } }));
+    const sku = JSON.stringify({ id: "sku-1", sku_code: "PUMP-100", name: "Pump", base_uom_code: "EA" });
+    for (const answer of pending) answer(new Response(sku, { headers: { "content-type": "application/json" } }));
 
     await waitFor(() => expect(screen.getByTestId("state").textContent).toBe('[["2","EA"]]'));
     vi.unstubAllGlobals();

@@ -1,0 +1,377 @@
+/* ---------- section tabs ---------- */
+
+.subnav {
+  border-block-end: 1px solid var(--color-border);
+  overflow-x: auto;
+}
+.subnav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--space-1);
+}
+.subnav-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap);
+  padding-inline: var(--space-4);
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+  border-block-end: 3px solid transparent;
+}
+.subnav-link:hover {
+  background: var(--color-muted);
+}
+.subnav-link[aria-current="page"] {
+  color: var(--color-primary);
+  font-weight: 700;
+  border-block-end-color: var(--color-primary);
+}
+
+/* ---------- forms ---------- */
+
+.input {
+  inline-size: 100%;
+  min-block-size: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-foreground);
+  font: inherit;
+}
+textarea.input {
+  resize: vertical;
+}
+.input[readonly] {
+  background: var(--color-muted);
+}
+.input-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+}
+.input:user-invalid {
+  border-color: var(--color-danger);
+}
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+.field .select {
+  inline-size: 100%;
+}
+.field-label {
+  font-weight: 600;
+}
+.field-hint {
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--color-foreground) 70%, var(--color-surface));
+}
+.field-check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+.field-check .field-hint {
+  grid-column: 2;
+}
+.field-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap);
+}
+.checkbox {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+/* ---------- dialog ---------- */
+
+.dialog {
+  inline-size: min(36rem, calc(100vw - 1rem));
+  max-block-size: calc(100dvh - 1rem);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-foreground);
+}
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--color-foreground) 55%, transparent);
+}
+.dialog-form {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-block-size: calc(100dvh - 1rem - 2px);
+}
+.dialog-head,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+.dialog-head {
+  justify-content: space-between;
+  border-block-end: 1px solid var(--color-border);
+}
+.dialog-title {
+  font-size: 1.25rem;
+}
+.dialog-body {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.dialog-actions {
+  justify-content: flex-end;
+  border-block-start: 1px solid var(--color-border);
+}
+
+/* ---------- lists ---------- */
+
+.resource {
+  display: grid;
+  gap: var(--space-4);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.toolbar-search {
+  flex: 1 1 16rem;
+  max-inline-size: 24rem;
+}
+.toolbar-spacer {
+  flex: 1 1 0;
+}
+.live:empty {
+  display: none;
+}
+.loading {
+  padding: var(--space-5);
+  text-align: center;
+  color: color-mix(in srgb, var(--color-foreground) 70%, var(--color-background));
+}
+.button-small {
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-3);
+  font-size: 0.875rem;
+}
+.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  justify-self: start;
+}
+.badge-ok {
+  background: color-mix(in srgb, var(--color-success) 15%, var(--color-surface));
+  color: var(--color-success);
+}
+.badge-muted {
+  background: var(--color-muted);
+}
+.badge-primary {
+  background: color-mix(in srgb, var(--color-primary) 15%, var(--color-surface));
+  color: var(--color-primary);
+}
+.cell-stack {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.cell-meta {
+  display: block;
+  font-size: 0.8125rem;
+  color: color-mix(in srgb, var(--color-foreground) 65%, var(--color-surface));
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* Phones: each row becomes a card, cells are labelled from data-label. */
+.data-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.data-table thead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.data-table tr {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  margin-block-end: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.data-table td {
+  display: grid;
+  grid-template-columns: minmax(7rem, 35%) 1fr;
+  gap: var(--space-2);
+  align-items: center;
+}
+.data-table td::before {
+  content: attr(data-label);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.data-table td.row-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+.data-table td.row-actions::before {
+  content: none;
+}
+.data-table tr[data-inactive],
+.tree-item[data-inactive] > .tree-row {
+  color: color-mix(in srgb, var(--color-foreground) 60%, var(--color-surface));
+}
+
+@media (min-width: 768px) {
+  .data-table {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+  }
+  .data-table thead {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .data-table tr {
+    display: table-row;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .data-table th,
+  .data-table td {
+    display: table-cell;
+    padding: var(--space-2) var(--space-3);
+    text-align: start;
+    vertical-align: middle;
+    border-block-end: 1px solid var(--color-border);
+  }
+  .data-table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+  .data-table th {
+    font-size: 0.875rem;
+    background: var(--color-muted);
+  }
+  .data-table td::before {
+    content: none;
+  }
+  .data-table td.row-actions {
+    display: table-cell;
+    text-align: end;
+    white-space: nowrap;
+  }
+  .data-table td.row-actions > * + * {
+    margin-inline-start: var(--space-2);
+  }
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* ---------- facility tree ---------- */
+
+.tree,
+.tree-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tree {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-2);
+}
+.tree-group {
+  padding-inline-start: var(--space-5);
+  border-inline-start: 1px dashed var(--color-border);
+  margin-inline-start: calc(var(--tap) / 2);
+}
+.tree-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-md);
+}
+.tree-row:hover {
+  background: color-mix(in srgb, var(--color-muted) 60%, transparent);
+}
+.tree-spacer {
+  inline-size: var(--tap);
+  flex: none;
+}
+.tree-label {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+.tree-name {
+  font-weight: 600;
+}
+.tree-chevron {
+  display: inline-flex;
+}
+.tree-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+[dir="rtl"] .tree-chevron[data-open="false"] {
+  transform: scaleX(-1);
+}
+
+/* chevron points the way the sidebar will move; mirrored automatically in RTL */
+.toggle-chevron {
+  display: inline-flex;
+}
+[dir="ltr"] .sidebar-toggle[aria-expanded="true"] .toggle-chevron,
+[dir="rtl"] .sidebar-toggle[aria-expanded="false"] .toggle-chevron {
+  transform: scaleX(-1);
+}

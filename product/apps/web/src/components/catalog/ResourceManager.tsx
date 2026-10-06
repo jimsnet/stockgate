@@ -57,7 +57,7 @@ type DialogState = { mode: Mode; row: Row | null; initial: FormValues } | null;
 
 /**
  * List + search + status filter + paging + create/edit dialogs for one catalog resource. Shows a table on wide
- * screens and stacked cards on phones (same markup, see .data-table in globals.css).
+ * screens and stacked cards on phones (same markup, see .data-table in src/styles/components.css).
  */
 export function ResourceManager<T extends Row>({
   resource,

@@ -31,6 +31,7 @@ class BrandingRecord:
     logo_object_key: str | None
     favicon_object_key: str | None
     theme: Theme
+    default_theme_id: str
     qr_uri_scheme: str
     support_url: str | None
     updated_at: datetime
@@ -51,7 +52,7 @@ def normalize_host(raw: str | None) -> str | None:
 _SELECT = """
     SELECT t.id AS tenant_id, t.code AS tenant_code, t.default_locale, t.default_timezone,
            b.product_name, b.company_name, b.logo_object_key, b.favicon_object_key,
-           b.theme_json, b.qr_uri_scheme, b.support_url, b.updated_at, b.version
+           b.theme_json, b.default_theme_id, b.qr_uri_scheme, b.support_url, b.updated_at, b.version
     FROM platform.tenants t
     JOIN platform.tenant_branding b ON b.tenant_id = t.id
 """
@@ -74,6 +75,7 @@ def _record(row: dict[str, Any]) -> BrandingRecord:
         logo_object_key=row["logo_object_key"],
         favicon_object_key=row["favicon_object_key"],
         theme=theme,
+        default_theme_id=row["default_theme_id"],
         qr_uri_scheme=row["qr_uri_scheme"],
         support_url=row["support_url"],
         updated_at=row["updated_at"],

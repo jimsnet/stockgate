@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import type { Paged } from "@/lib/api";
+import { useFacilityFilter } from "../FacilityScope";
 import { useDates, useLoad, usePlaces, useQty } from "./data";
 import type { Balance, StockRow } from "./types";
 import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect, type Option } from "./ui";
@@ -68,17 +69,19 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
   );
 }
 
-function common(f: Filters) {
-  return { facility_id: f.facility?.id, sku_id: f.sku?.id, store_id: f.store_id };
+/** A facility picked on this page narrows further than the top-bar choice. */
+function common(f: Filters, scope: string[] | undefined) {
+  return { facility_id: f.facility ? [f.facility.id] : scope, sku_id: f.sku?.id, store_id: f.store_id };
 }
 
 function Balances({ filters }: { filters: Filters }) {
   const t = useTranslations("ops.inventory");
   const qty = useQty();
+  const scope = useFacilityFilter();
   const [offset, setOffset] = useState(0);
-  const key = JSON.stringify(common(filters));
+  const key = JSON.stringify(common(filters, scope));
   useEffect(() => setOffset(0), [key]);
-  const { data, error, reload } = useLoad<Paged<Balance>>("inventory/v1/balances", { ...common(filters), limit: PAGE, offset });
+  const { data, error, reload } = useLoad<Paged<Balance>>("inventory/v1/balances", { ...common(filters, scope), limit: PAGE, offset });
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   if (data.items.length === 0) return <Empty title={t("emptyTitle")} body={t("emptyBody")} />;
@@ -137,6 +140,7 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
   const t = useTranslations("ops.inventory");
   const qty = useQty();
   const dates = useDates();
+  const scope = useFacilityFilter();
   const ids = { q: useId(), qc: useId(), kind: useId(), near: useId(), order: useId() };
   const [q, setQ] = useState("");
   const [code, setCode] = useState("");
@@ -151,11 +155,11 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
     const timer = setTimeout(() => setCode(q.trim()), 300);
     return () => clearTimeout(timer);
   }, [q]);
-  const key = JSON.stringify([common(filters), code, qc, kind, near, order]);
+  const key = JSON.stringify([common(filters, scope), code, qc, kind, near, order]);
   useEffect(() => setOffset(0), [key]);
 
   const { data, error, reload } = useLoad<Paged<StockRow>>("inventory/v1/stock", {
-    ...common(filters),
+    ...common(filters, scope),
     q: code,
     qc_status: qc,
     kind,

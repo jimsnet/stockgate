@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Annotated, Any, Generic, TypeVar
@@ -92,6 +93,16 @@ def subtree_sql(column: str, params: dict[str, Any], path: str) -> str:
     params["_tree"] = path
     params["_tree_prefix"] = path + "."
     return f"({column} = :_tree OR left({column}, length(:_tree_prefix)) = :_tree_prefix)"
+
+
+def subtrees_sql(column: str, params: dict[str, Any], ids: Sequence[UUID], facilities: str) -> str:
+    """Condition: ``column`` is the path of one of the facilities ``ids`` or below one. Needs ``:t`` bound."""
+    params["_fids"] = list(ids)
+    return (
+        f"EXISTS (SELECT 1 FROM {facilities} sel WHERE sel.tenant_id = :t "  # noqa: S608
+        "AND sel.id = ANY(CAST(:_fids AS uuid[])) "
+        f"AND ({column} = sel.path OR left({column}, length(sel.path) + 1) = sel.path || '.'))"
+    )
 
 
 # --- the local catalog copy --------------------------------------------------------------------------

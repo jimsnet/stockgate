@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { Paged } from "@/lib/api";
+import { useFacilityFilter } from "../FacilityScope";
 import { useLoad } from "./data";
 import { Empty, ErrorBanner, Loading, Pager } from "./ui";
 
@@ -57,7 +58,9 @@ export function DocList<T extends { id: string }>({
     return () => clearTimeout(timer);
   }, [q]);
 
-  const { data, error, reload } = useLoad<Paged<T>>(resource, { q: query, status, limit: pageSize, offset });
+  const facilities = useFacilityFilter();
+  useEffect(() => setOffset(0), [facilities]);
+  const { data, error, reload } = useLoad<Paged<T>>(resource, { q: query, status, facility_id: facilities, limit: pageSize, offset });
   const filtered = query !== "" || status !== initialStatus;
 
   return (

@@ -34,6 +34,7 @@ from . import tenant_settings
 from .common import (
     Body,
     Catalog,
+    FacilityQuery,
     Inspector,
     LimitQuery,
     LongText,
@@ -45,6 +46,7 @@ from .common import (
     Reader,
     Row,
     check_precision,
+    facilities_sql,
     like_pattern,
     scope_sql,
 )
@@ -364,7 +366,7 @@ async def list_inspections(
     principal: Reader,
     session: Session,
     status: Status | None = None,
-    facility_id: UUID | None = None,
+    facility_id: FacilityQuery = None,
     source_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=100, description="Inspection or source number")] = None,
     limit: LimitQuery = 50,
@@ -372,10 +374,12 @@ async def list_inspections(
 ) -> Page[InspectionSummary]:
     params: dict[str, Any] = {"t": principal.tenant_id}
     where = ["x.tenant_id = :t", scope_sql(principal, "f.path", params)]
-    for column, value in (("status", status), ("facility_id", facility_id), ("source_id", source_id)):
+    for column, value in (("status", status), ("source_id", source_id)):
         if value is not None:
             where.append(f"x.{column} = :{column}")
             params[column] = value
+    if facility_id:
+        where.append(facilities_sql("f.path", params, facility_id))
     if q:
         where.append("(x.number ILIKE :q ESCAPE '\\' OR x.source_number ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)

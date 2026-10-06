@@ -26,7 +26,6 @@ from wms_common.patching import IfMatch, check_version, provided, set_etag
 from .assets import Assets, AssetStore, asset_url, object_key
 from .branding import BrandingRecord, branding_for_tenant
 from .images import MAX_UPLOAD_BYTES, AssetKind, ImageTooLarge, UnsupportedImage, process_image
-from .theme import Theme
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +67,9 @@ class BrandingResponse(BaseModel):
     support_url: str | None
     # fixed at provisioning: printed labels carry it
     qr_uri_scheme: str
+    # the default theme's tokens (read-only here; see /themes)
     theme: dict[str, Any]
+    default_theme_id: str
     default_locale: str
     default_timezone: str
     updated_at: datetime
@@ -76,14 +77,13 @@ class BrandingResponse(BaseModel):
 
 
 class BrandingPatch(BaseModel):
-    """Send only what changes. ``theme`` replaces the whole theme; ``support_url`` may be ``null``."""
+    """Send only what changes; ``support_url`` may be ``null``. The theme is chosen in the theme library."""
 
     model_config = ConfigDict(extra="forbid")
 
     product_name: Name | None = None
     company_name: Name | None = None
     support_url: SupportUrl | None = None
-    theme: Theme | None = None
     default_locale: Literal["en", "hi", "ar"] | None = None
     default_timezone: TimeZone | None = None
 
@@ -99,6 +99,7 @@ def _response(record: BrandingRecord, response: Response) -> BrandingResponse:
         support_url=record.support_url,
         qr_uri_scheme=record.qr_uri_scheme,
         theme=record.theme.to_json(),
+        default_theme_id=record.default_theme_id,
         default_locale=record.default_locale,
         default_timezone=record.default_timezone,
         updated_at=record.updated_at,
@@ -106,7 +107,9 @@ def _response(record: BrandingRecord, response: Response) -> BrandingResponse:
     )
 
 
-async def _locked(session: AsyncSession, principal: Principal, if_match: str | None) -> BrandingRecord:
+async def locked_branding(
+    session: AsyncSession, principal: Principal, if_match: str | None
+) -> BrandingRecord:
     record = await branding_for_tenant(session, principal.tenant_id, for_update=True)
     if record is None:
         raise NotFound("This tenant has not been provisioned yet", code="TENANT_NOT_PROVISIONED")
@@ -114,7 +117,7 @@ async def _locked(session: AsyncSession, principal: Principal, if_match: str | N
     return record
 
 
-async def _save(
+async def save_branding(
     session: AsyncSession,
     principal: Principal,
     record: BrandingRecord,
@@ -169,20 +172,18 @@ async def patch_branding(
     if_match: IfMatch = None,
 ) -> BrandingResponse:
     values = provided(body, nullable={"support_url"})
-    record = await _locked(session, principal, if_match)
+    record = await locked_branding(session, principal, if_match)
     if not values:
         return _response(record, response)
 
     branding: dict[str, Any] = {}
     tenant: dict[str, Any] = {}
     for name, value in values.items():
-        if name == "theme" and body.theme is not None:
-            branding["theme_json"] = body.theme.model_dump_json(by_alias=True)
-        elif name in ("default_locale", "default_timezone"):
+        if name in ("default_locale", "default_timezone"):
             tenant[name] = value
         else:
             branding[name] = value
-    fresh = await _save(session, principal, record, branding, tenant, list(values))
+    fresh = await save_branding(session, principal, record, branding, tenant, list(values))
     return _response(fresh, response)
 
 
@@ -249,7 +250,7 @@ async def put_asset(
     if_match: IfMatch = None,
 ) -> BrandingResponse:
     image = process_image(kind, await _read_body(request))
-    record = await _locked(session, principal, if_match)
+    record = await locked_branding(session, principal, if_match)
     key = object_key(record.tenant_id, kind, image.digest)
     previous = record.logo_object_key if kind == "logo" else record.favicon_object_key
     if previous == key:
@@ -258,7 +259,7 @@ async def put_asset(
         await assets.store.put(assets.bucket, key, image.data, image.content_type)
     except ObjectStoreError:
         raise _storage_failed() from None
-    fresh = await _save(session, principal, record, {_KIND_COLUMN[kind]: key}, {}, [kind])
+    fresh = await save_branding(session, principal, record, {_KIND_COLUMN[kind]: key}, {}, [kind])
     if previous:
         background.add_task(_delete_later, assets, previous)
     return _response(fresh, response)
@@ -276,10 +277,10 @@ async def delete_asset(
     response: Response,
     if_match: IfMatch = None,
 ) -> BrandingResponse:
-    record = await _locked(session, principal, if_match)
+    record = await locked_branding(session, principal, if_match)
     previous = record.logo_object_key if kind == "logo" else record.favicon_object_key
     if previous is None:
         return _response(record, response)
-    fresh = await _save(session, principal, record, {_KIND_COLUMN[kind]: None}, {}, [kind])
+    fresh = await save_branding(session, principal, record, {_KIND_COLUMN[kind]: None}, {}, [kind])
     background.add_task(_delete_later, assets, previous)
     return _response(fresh, response)

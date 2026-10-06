@@ -408,7 +408,7 @@ function IssueDetail({
                 </td>
                 <td data-label={t("reserved")}>{qty(r.quantity)}</td>
                 <td data-label={t("open")}>{qty(r.open_quantity)}</td>
-                <td data-label={t("picked")}>{qty(r.picked_quantity)}</td>
+                <td data-label={t("picked")}>{r.status === "active" ? qty(r.picked_quantity) : "—"}</td>
                 <td data-label={t("expiry")}>{dates.date(r.expiry_date)}</td>
                 <td data-label={tc("status")}>{t(`reservationStatus.${r.status}` as never)}</td>
               </tr>

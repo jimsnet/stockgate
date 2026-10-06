@@ -1,0 +1,76 @@
+/* ---------- compact (sm, below 640px): drawer navigation, icon-only scope ---------- */
+
+@media (max-width: 639.98px) {
+  .chip-text {
+    display: none;
+  }
+  .chip {
+    padding-inline: var(--space-2);
+  }
+  .brand-logo {
+    max-inline-size: 6rem;
+  }
+  .topbar .select {
+    max-inline-size: 7.5rem;
+  }
+}
+
+/* ---------- md (640-1023px): icon rail ---------- */
+
+@media (min-width: 640px) {
+  .shell {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "side main";
+  }
+  .sidebar {
+    display: flex;
+    padding-inline: var(--space-2);
+  }
+  .nav-label {
+    display: none;
+  }
+  .nav-link {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .nav-link[aria-current="page"],
+  [dir="rtl"] .nav-link[aria-current="page"] {
+    box-shadow: none;
+  }
+  .mobile-only {
+    display: none;
+  }
+  .main {
+    padding: var(--space-5);
+  }
+}
+
+/* ---------- lg and up (1024px+): full sidebar, collapsible by preference ---------- */
+
+@media (min-width: 1024px) {
+  .shell:not([data-nav-collapsed="true"]) {
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-label {
+    display: inline;
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-link {
+    justify-content: flex-start;
+    padding-inline: var(--space-3);
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-link[aria-current="page"] {
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+  [dir="rtl"] .shell:not([data-nav-collapsed="true"]) .nav-link[aria-current="page"] {
+    box-shadow: inset -3px 0 0 var(--color-primary);
+  }
+  .sidebar-toggle {
+    display: inline-grid;
+    align-self: flex-end;
+  }
+  .main {
+    padding: var(--space-6);
+  }
+}

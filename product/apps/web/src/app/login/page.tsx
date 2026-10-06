@@ -67,6 +67,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           <LocaleSwitcher
             current={locale}
             label={t("common.language")}
+            failedLabel={t("common.languageFailed")}
             options={data.enabledLocales.map((code) => ({
               code,
               name: LOCALE_INFO[code].nativeName,

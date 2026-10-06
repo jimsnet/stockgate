@@ -53,6 +53,7 @@ async def test_bootstrap_returns_branding_theme_and_locales(env: Env) -> None:
     assert body["default_locale"] == "en"
     assert body["branding"]["product_name"] == "Widget Hub"
     assert body["branding"]["company_name"] == "Acme Corp"
+    assert body["branding"]["default_theme_id"] == "light"
     assert body["branding"]["logo_url"] is None
     assert body["branding"]["theme"]["color"]["primaryForeground"] == "#ffffff"
     assert {(loc["code"], loc["dir"]) for loc in body["locales"]} == {

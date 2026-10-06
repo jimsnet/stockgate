@@ -3,9 +3,15 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { clientMessages } from "@/i18n/client";
 import { directionOf } from "@/lib/locales";
-import { getBootstrap, getLocale } from "@/lib/server";
-import { themeToCss } from "@/lib/theme";
-import "./globals.css";
+import { getBootstrap, getLocale, getThemeChoice } from "@/lib/server";
+// Order matters: later files may refine earlier ones.
+import "@/styles/base.css";
+import "@/styles/controls.css";
+import "@/styles/shell.css";
+import "@/styles/components.css";
+import "@/styles/responsive.css";
+import "@/styles/settings.css";
+import "@/styles/operations.css";
 
 // Branding, language and the public host are per request, so nothing here can be prerendered at build time.
 export const dynamic = "force-dynamic";
@@ -27,12 +33,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [locale, { data }, messages] = await Promise.all([getLocale(), getBootstrap(), getMessages()]);
+  const [locale, { data }, messages, theme] = await Promise.all([getLocale(), getBootstrap(), getMessages(), getThemeChoice()]);
   return (
     <html lang={locale} dir={directionOf(locale)}>
       <head>
-        {/* Theme tokens were validated in parseBootstrap; nothing else is ever written into this element. */}
-        <style id="theme" dangerouslySetInnerHTML={{ __html: themeToCss(data.branding.theme) }} />
+        {/* The query only changes the URL when the theme choice or the organisation default changes. */}
+        <link id="theme" rel="stylesheet" href={`/bff/theme.css?v=${encodeURIComponent(`${theme}.${data.version ?? "0"}`)}`} />
       </head>
       <body>
         <NextIntlClientProvider messages={clientMessages(messages as Record<string, unknown>) as never}>{children}</NextIntlClientProvider>

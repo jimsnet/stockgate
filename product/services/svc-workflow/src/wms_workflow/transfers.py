@@ -34,6 +34,7 @@ from .common import (
     Approver,
     Body,
     Catalog,
+    FacilityQuery,
     LimitQuery,
     OffsetQuery,
     Operator,
@@ -45,6 +46,7 @@ from .common import (
     ShortText,
     StockCode,
     check_precision,
+    facilities_sql,
     like_pattern,
     require_active,
     scope_sql,
@@ -344,7 +346,7 @@ async def list_transfers(
     awaiting_approval: Annotated[
         bool, Query(description="Only drafts whose route needs an approval before shipping")
     ] = False,
-    facility_id: Annotated[UUID | None, Query(description="Source or destination facility")] = None,
+    facility_id: FacilityQuery = None,
     q: Annotated[str | None, Query(max_length=100, description="Transfer number")] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
@@ -358,9 +360,9 @@ async def list_transfers(
         params["status"] = status
     if awaiting_approval:
         where.append("x.status = 'draft' AND x.requires_approval_role IS NOT NULL")
-    if facility_id is not None:
-        where.append("(x.from_facility_id = :f OR x.to_facility_id = :f)")
-        params["f"] = facility_id
+    if facility_id:
+        source_in = facilities_sql("ff.path", params, facility_id)
+        where.append(f"({source_in} OR {facilities_sql('tf.path', params, facility_id)})")
     if q:
         where.append("x.number ILIKE :q ESCAPE '\\'")
         params["q"] = like_pattern(q)

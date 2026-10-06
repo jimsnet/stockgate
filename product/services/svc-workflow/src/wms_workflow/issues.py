@@ -37,6 +37,7 @@ from .common import (
     Approver,
     Body,
     Catalog,
+    FacilityQuery,
     LimitQuery,
     LongText,
     OffsetQuery,
@@ -48,6 +49,7 @@ from .common import (
     Row,
     ShortText,
     check_precision,
+    facilities_sql,
     like_pattern,
     scope_sql,
 )
@@ -353,17 +355,18 @@ async def list_issues(
     principal: Reader,
     session: Session,
     status: Status | None = None,
-    facility_id: UUID | None = None,
+    facility_id: FacilityQuery = None,
     q: Annotated[str | None, Query(max_length=100, description="Number or cost center")] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[IssueSummary]:
     params: dict[str, Any] = {"t": principal.tenant_id}
     where = ["x.tenant_id = :t", scope_sql(principal, "f.path", params)]
-    for column, value in (("status", status), ("facility_id", facility_id)):
-        if value is not None:
-            where.append(f"x.{column} = :{column}")
-            params[column] = value
+    if status is not None:
+        where.append("x.status = :status")
+        params["status"] = status
+    if facility_id:
+        where.append(facilities_sql("f.path", params, facility_id))
     if q:
         where.append("(x.number ILIKE :q ESCAPE '\\' OR x.cost_center ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)
