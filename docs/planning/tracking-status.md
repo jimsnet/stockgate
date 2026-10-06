@@ -91,6 +91,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 | Q21 | Devices | Desktop + tablet | 2026-10-05 | Owner |
 | Q22 | Camera R1 | Must-have | 2026-10-05 | Owner |
 | Q23 | Offline scan R1 | Yes | 2026-10-05 | Owner |
+| Q27 | OpenBao unseal custody (R1, single host) | Keep shares in the host key file with automatic unseal; operator backs them up offline; revisit before multi-site | 2026-10-06 | Owner |
 
 Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
