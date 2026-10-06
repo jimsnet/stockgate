@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [locale, { data }, messages] = await Promise.all([getLocale(), getBootstrap(), getMessages()]);
   // Only client components need messages in the browser; everything else is rendered on the server.
   const all = messages as Record<string, unknown>;
-  const clientMessages = { errorPage: all.errorPage, catalog: all.catalog };
+  const clientMessages = { errorPage: all.errorPage, catalog: all.catalog, settings: all.settings };
   return (
     <html lang={locale} dir={directionOf(locale)}>
       <head>

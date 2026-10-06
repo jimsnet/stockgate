@@ -118,7 +118,7 @@
       "emptyBody": "Labels you can print appear here once goods have been received."
     },
     "settings": {
-      "description": "Organisation settings: units of measure, departments and store kinds.",
+      "description": "Organisation settings: units of measure, departments, store kinds, branding, language and time zone.",
       "emptyTitle": "Settings are coming soon",
       "emptyBody": "Organisation, user and branding settings will be managed here."
     }
@@ -229,7 +229,13 @@
       "SKU_CODE_TAKEN": "Another item already uses this code.",
       "SKU_NOT_FOUND": "This item no longer exists. Reload the page.",
       "SERIALIZE_ON_NOT_APPLICABLE": "Serial labelling applies to serialised items only.",
-      "BLOCK_SIZE_NOT_APPLICABLE": "A pack size does not apply to items counted by lot."
+      "BLOCK_SIZE_NOT_APPLICABLE": "A pack size does not apply to items counted by lot.",
+      "TENANT_NOT_PROVISIONED": "Your organisation has not been set up yet. Contact your administrator.",
+      "IMAGE_TOO_LARGE": "The image is larger than 2 MB. Choose a smaller file.",
+      "UNSUPPORTED_IMAGE_TYPE": "This file type is not accepted. Use PNG, JPEG or WebP (for the browser icon also ICO).",
+      "INVALID_IMAGE": "The image could not be read. It may be damaged; try another file.",
+      "IMAGE_DIMENSIONS": "The image must be between 16 and 4096 pixels wide and high.",
+      "OBJECT_STORE_UNAVAILABLE": "Images cannot be stored right now. Try again later or contact your administrator."
     },
     "tabs": {
       "facilitiesLabel": "Facilities sections",
@@ -238,7 +244,9 @@
       "settingsLabel": "Settings sections",
       "units": "Units of measure",
       "departments": "Departments",
-      "storeKinds": "Store kinds"
+      "storeKinds": "Store kinds",
+      "branding": "Branding",
+      "regional": "Language and time zone"
     },
     "facilities": {
       "listLabel": "Locations",
@@ -360,6 +368,89 @@
       "status": "Status",
       "emptyTitle": "No items yet",
       "emptyBody": "Add the items you keep in stock before receiving them."
+    }
+  },
+  "settings": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "branding": {
+      "namesTitle": "Names",
+      "productName": "Product name",
+      "productNameHint": "Shown in the header, the browser tab and the sign-in page.",
+      "companyName": "Organisation name",
+      "companyNameHint": "Shown in footers and printed on labels.",
+      "supportUrl": "Help address",
+      "supportUrlHint": "Optional web address (https://…) where users get help.",
+      "qrScheme": "QR code prefix",
+      "qrSchemeHint": "Set when the system was installed. It cannot be changed here because labels already printed depend on it.",
+      "imagesTitle": "Logo and browser icon",
+      "imagesHint": "Images are converted to PNG; information stored inside the file (such as location data) is removed.",
+      "logo": "Logo",
+      "logoAlt": "Current logo",
+      "logoHint": "PNG, JPEG or WebP, up to 2 MB. Shown 32 pixels high; a wide logo with a transparent background works best.",
+      "favicon": "Browser icon",
+      "faviconAlt": "Current browser icon",
+      "faviconHint": "PNG, ICO or WebP, up to 2 MB. Made square automatically.",
+      "noImage": "No image. The product name is shown instead.",
+      "upload": "Upload",
+      "replace": "Replace",
+      "uploading": "Uploading…",
+      "remove": "Remove",
+      "themeTitle": "Colours and fonts",
+      "themeHint": "Changes are shown in the preview first and apply to everyone after saving.",
+      "colors": "Colours",
+      "color": {
+        "background": "Page background",
+        "foreground": "Text",
+        "surface": "Panels",
+        "primary": "Main colour",
+        "primaryForeground": "Text on main colour",
+        "accent": "Accent",
+        "muted": "Subtle background",
+        "border": "Borders",
+        "danger": "Error",
+        "success": "Success",
+        "warning": "Warning"
+      },
+      "shape": "Shape and size",
+      "radius": {
+        "sm": "Small corner radius",
+        "md": "Medium corner radius",
+        "lg": "Large corner radius"
+      },
+      "baseSize": "Base text size (px)",
+      "mode": "Appearance",
+      "modeLight": "Light",
+      "modeDark": "Dark",
+      "fonts": "Fonts",
+      "fontSans": "Text font",
+      "fontDisplay": "Heading font",
+      "fontsHint": "A list of font names separated by commas. Only fonts installed on the device are used.",
+      "themeInvalid": "Some values are not valid (colours as #RRGGBB, rgb() or hsl(); sizes in px, rem or em). Fix them to save.",
+      "discard": "Discard changes",
+      "pick": "Choose {name}",
+      "preview": {
+        "label": "Preview",
+        "title": "Stock overview",
+        "text": "This is how pages look with these colours and fonts.",
+        "badgeOk": "Available",
+        "badgeMuted": "Inactive",
+        "primary": "Main action",
+        "secondary": "Other action",
+        "warning": "A warning message",
+        "danger": "An error message"
+      }
+    },
+    "regional": {
+      "title": "Language and time zone",
+      "language": "Default language",
+      "languageHint": "Used for users who have not chosen a language. Everyone can still switch languages.",
+      "timezone": "Time zone",
+      "timezoneSample": "Now in this time zone: {sample}",
+      "timezoneInvalid": "Unknown time zone. Use a name from the list, for example Asia/Kolkata."
     }
   },
   "errorPage": {

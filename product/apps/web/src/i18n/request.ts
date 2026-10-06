@@ -1,12 +1,12 @@
 import { getRequestConfig } from "next-intl/server";
-import { getLocale } from "@/lib/server";
+import { getBootstrap, getLocale } from "@/lib/server";
 
 export default getRequestConfig(async () => {
-  const locale = await getLocale();
+  const [locale, { data }] = await Promise.all([getLocale(), getBootstrap()]);
   return {
     locale,
     messages: (await import(`../../messages/${locale}.json`)).default,
-    // Dates and times are shown in the tenant's zone once the platform service exposes it (bootstrap).
-    timeZone: "UTC",
+    // the organisation's zone (Settings → Language and time zone)
+    timeZone: data.timeZone,
   };
 });

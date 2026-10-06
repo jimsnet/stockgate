@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cookieOptions, clearSession, ensureFresh, readSession, writeSession } from "./auth";
+import { clearBootstrapCache } from "./bootstrap";
 import type { WebConfig } from "./config";
 import { SERVICES } from "./config";
 import { assertCsrfSafe } from "./csrf";
@@ -293,6 +294,8 @@ export async function proxyHandler(
     log("warn", "upstream call failed", { service, timed_out: timedOut });
     return jar.applyTo(problem(timedOut ? 504 : 502, timedOut ? "upstream_timeout" : "upstream_unavailable"));
   }
+  // the admin sees the new branding on the next page load (other web replicas catch up within the cache TTL)
+  if (hasBody && upstream.ok && service === "platform" && path[1] === "branding") clearBootstrapCache();
 
   const out = new Headers();
   for (const name of FORWARD_RESPONSE_HEADERS) {

@@ -4,8 +4,13 @@ vi.mock("./oidc", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./oidc")>();
   return { ...actual, exchangeCode: vi.fn(), refreshTokens: vi.fn(), sessionFromTokens: vi.fn(), endSession: vi.fn() };
 });
+vi.mock("./bootstrap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./bootstrap")>();
+  return { ...actual, clearBootstrapCache: vi.fn() };
+});
 
 import { writeSession, type CookieStore } from "./auth";
+import * as bootstrap from "./bootstrap";
 import type { WebConfig } from "./config";
 import {
   FLOW_COOKIE,
@@ -336,5 +341,24 @@ describe("api proxy", () => {
     const sent = new Headers((upstream.mock.calls[0] as unknown as [string, RequestInit])[1].headers);
     expect(sent.get("authorization")).toBe("Bearer access-2");
     expect(setCookies(response).has("wms_session_0")).toBe(true);
+  });
+
+  it("forgets cached branding after a successful branding change only", async () => {
+    const cookie = await sessionCookie();
+    const write = { method: "PATCH", body: "{}", headers: { cookie, origin: "http://localhost", "x-wms-csrf": "1" } };
+    const branding = (status: number, method = "PATCH") =>
+      proxyHandler(
+        req("/bff/api/platform/v1/branding", { ...write, method, body: method === "GET" ? undefined : "{}" }),
+        "platform",
+        ["v1", "branding"],
+        deps(vi.fn(async () => new Response("{}", { status })) as unknown as typeof fetch),
+      );
+    const clear = vi.mocked(bootstrap.clearBootstrapCache);
+    clear.mockClear();
+    await branding(412);
+    await branding(200, "GET");
+    expect(clear).not.toHaveBeenCalled();
+    await branding(200);
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 });

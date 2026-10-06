@@ -20,7 +20,7 @@ function body(overrides: Record<string, unknown> = {}) {
     branding: {
       product_name: "Widget Hub",
       company_name: "Acme Corp",
-      logo_url: "/api/platform/v1/assets/logo",
+      logo_url: `/api/platform/v1/assets/logo-${"0".repeat(32)}.png`,
       favicon_url: null,
       support_url: "https://help.example.com/",
       theme: FALLBACK_THEME,
@@ -37,7 +37,7 @@ describe("parseBootstrap", () => {
       tenantCode: "acme",
       defaultLocale: "hi",
       enabledLocales: ["en", "hi", "ar"], // 'fr' has no translations here, so it is dropped
-      branding: { productName: "Widget Hub", companyName: "Acme Corp", logoUrl: "/api/platform/v1/assets/logo", faviconUrl: null },
+      branding: { productName: "Widget Hub", companyName: "Acme Corp", logoUrl: `/api/platform/v1/assets/logo-${"0".repeat(32)}.png`, faviconUrl: null },
     });
   });
 
@@ -67,6 +67,12 @@ describe("parseBootstrap", () => {
       }),
     );
     expect(parsed?.branding).toMatchObject({ logoUrl: null, faviconUrl: null, supportUrl: null });
+  });
+
+  it("uses the organisation's time zone when this runtime knows it", () => {
+    expect(parseBootstrap(body({ default_timezone: "Asia/Kolkata" }))?.timeZone).toBe("Asia/Kolkata");
+    expect(parseBootstrap(body({ default_timezone: "Mars/Olympus" }))?.timeZone).toBe("UTC");
+    expect(parseBootstrap(body())?.timeZone).toBe("UTC");
   });
 
   it("falls back to English when the default locale is not enabled", () => {

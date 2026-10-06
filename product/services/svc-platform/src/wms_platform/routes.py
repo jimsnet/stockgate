@@ -89,6 +89,8 @@ class PublicBranding(BaseModel):
 class BootstrapResponse(BaseModel):
     tenant_code: str
     default_locale: str
+    # IANA zone used to show dates and times
+    default_timezone: str
     locales: list[LocaleInfo]
     branding: PublicBranding
     # Changes whenever branding changes; clients use it to decide whether to refetch
@@ -99,6 +101,7 @@ def _bootstrap_body(record: BrandingRecord) -> BootstrapResponse:
     return BootstrapResponse(
         tenant_code=record.tenant_code,
         default_locale=record.default_locale,
+        default_timezone=record.default_timezone,
         locales=list(SUPPORTED_LOCALES),
         branding=PublicBranding(
             product_name=record.product_name,

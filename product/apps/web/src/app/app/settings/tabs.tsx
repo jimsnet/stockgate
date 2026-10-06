@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { SubNav } from "@/components/SubNav";
 
-export type SettingsSection = "units" | "departments" | "storeKinds";
+export type SettingsSection = "units" | "departments" | "storeKinds" | "branding" | "regional";
 
 export async function SettingsTabs({ current }: { current: SettingsSection }) {
   const t = await getTranslations("catalog.tabs");
@@ -13,6 +13,8 @@ export async function SettingsTabs({ current }: { current: SettingsSection }) {
         { id: "units", href: "/app/settings", label: t("units") },
         { id: "departments", href: "/app/settings/departments", label: t("departments") },
         { id: "storeKinds", href: "/app/settings/store-kinds", label: t("storeKinds") },
+        { id: "branding", href: "/app/settings/branding", label: t("branding") },
+        { id: "regional", href: "/app/settings/regional", label: t("regional") },
       ]}
     />
   );

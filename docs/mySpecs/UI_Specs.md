@@ -72,7 +72,7 @@ This document replaces that draft with a **normative UI standard**.
 Order (Release 1): Overview · Inventory · Items · Inbound · QC · Consumption · Transfers · Facilities · Scan · Print · Settings  
 (Release 2+: Cycle counts · Procurement)
 
-Section tabs inside a module: Facilities → Locations · Stores; Settings → Units of measure · Departments · Store kinds (branding and locale tabs join with P2-C04). Items, Facilities and Settings are visible to every signed-in role; edit controls only show for roles allowed to write (see API design §3).
+Section tabs inside a module: Facilities → Locations · Stores; Settings → Units of measure · Departments · Store kinds · Branding · Language and time zone. Items, Facilities and Settings are visible to every signed-in role; edit controls only show for roles allowed to write (see API design §3).
 
 Active route: token `primary` indicator (bar or bg), never a one-off hex.
 

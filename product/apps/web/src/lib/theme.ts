@@ -13,7 +13,7 @@ export interface Theme {
   mode: "light" | "dark";
 }
 
-const COLOR_KEYS = [
+export const COLOR_KEYS = [
   "background",
   "foreground",
   "surface",
@@ -26,7 +26,7 @@ const COLOR_KEYS = [
   "success",
   "warning",
 ] as const;
-type ColorKey = (typeof COLOR_KEYS)[number];
+export type ColorKey = (typeof COLOR_KEYS)[number];
 
 const COLOR =
   /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\)|hsla?\(\s*\d{1,3}(deg)?\s*,\s*\d{1,3}%\s*,\s*\d{1,3}%\s*(,\s*(0|1|0?\.\d+)\s*)?\))$/;
@@ -37,6 +37,11 @@ function balancedQuotes(value: string): boolean {
   const count = (ch: string) => value.split(ch).length - 1;
   return count('"') % 2 === 0 && count("'") % 2 === 0;
 }
+
+export const isColor = (value: unknown): value is string => typeof value === "string" && COLOR.test(value);
+export const isLength = (value: unknown): value is string => typeof value === "string" && LENGTH.test(value);
+export const isFontStack = (value: unknown): value is string =>
+  typeof value === "string" && FONT_STACK.test(value) && balancedQuotes(value);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -50,18 +55,18 @@ export function parseTheme(input: unknown): Theme | null {
   const color = {} as Record<ColorKey, string>;
   for (const key of COLOR_KEYS) {
     const value = input.color[key];
-    if (typeof value !== "string" || !COLOR.test(value)) return null;
+    if (!isColor(value)) return null;
     color[key] = value;
   }
   const radius = {} as Theme["radius"];
   for (const key of ["sm", "md", "lg"] as const) {
     const value = input.radius[key];
-    if (typeof value !== "string" || !LENGTH.test(value)) return null;
+    if (!isLength(value)) return null;
     radius[key] = value;
   }
   const { fontSans, fontDisplay, baseSizePx } = input.typography;
   for (const font of [fontSans, fontDisplay]) {
-    if (typeof font !== "string" || !FONT_STACK.test(font) || !balancedQuotes(font)) return null;
+    if (!isFontStack(font)) return null;
   }
   if (typeof baseSizePx !== "number" || !Number.isInteger(baseSizePx) || baseSizePx < 12 || baseSizePx > 24) {
     return null;
@@ -106,14 +111,20 @@ function kebab(name: string): string {
   return name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
+/** Custom properties for a theme. Only call with a Theme returned by parseTheme or FALLBACK_THEME. */
+export function themeVars(theme: Theme): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const key of COLOR_KEYS) vars[`--color-${kebab(key)}`] = theme.color[key];
+  for (const key of ["sm", "md", "lg"] as const) vars[`--radius-${key}`] = theme.radius[key];
+  vars["--font-sans"] = theme.typography.fontSans;
+  vars["--font-display"] = theme.typography.fontDisplay;
+  vars["--base-size"] = `${theme.typography.baseSizePx}px`;
+  vars["color-scheme"] = theme.mode;
+  return vars;
+}
+
 /** CSS text for :root. Only call with a Theme returned by parseTheme or FALLBACK_THEME. */
 export function themeToCss(theme: Theme): string {
-  const lines: string[] = [];
-  for (const key of COLOR_KEYS) lines.push(`--color-${kebab(key)}:${theme.color[key]}`);
-  for (const key of ["sm", "md", "lg"] as const) lines.push(`--radius-${key}:${theme.radius[key]}`);
-  lines.push(`--font-sans:${theme.typography.fontSans}`);
-  lines.push(`--font-display:${theme.typography.fontDisplay}`);
-  lines.push(`--base-size:${theme.typography.baseSizePx}px`);
-  lines.push(`color-scheme:${theme.mode}`);
+  const lines = Object.entries(themeVars(theme)).map(([name, value]) => `${name}:${value}`);
   return `:root{${lines.join(";")}}`;
 }

@@ -22,8 +22,11 @@ export interface Paged<T> {
 }
 
 interface CallOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  /** sent as JSON */
   body?: unknown;
+  /** sent as-is with its own content type (file uploads) */
+  file?: Blob;
   /** record version the user edited; the service refuses the change if someone else saved first */
   version?: number;
   query?: Record<string, string | number | boolean | null | undefined>;
@@ -43,7 +46,8 @@ export async function api<T>(path: string, options: CallOptions = {}): Promise<T
   const method = options.method ?? "GET";
   const headers: Record<string, string> = { accept: "application/json" };
   if (method !== "GET") headers["x-wms-csrf"] = "1";
-  if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (options.file !== undefined) headers["content-type"] = options.file.type || "application/octet-stream";
+  else if (options.body !== undefined) headers["content-type"] = "application/json";
   if (options.version !== undefined) headers["if-match"] = `"${options.version}"`;
 
   let response: Response;
@@ -51,7 +55,7 @@ export async function api<T>(path: string, options: CallOptions = {}): Promise<T
     response = await fetch(apiUrl(path, options.query), {
       method,
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.file ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       cache: "no-store",
       signal: options.signal,
     });

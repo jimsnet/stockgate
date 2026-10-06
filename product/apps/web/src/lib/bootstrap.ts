@@ -16,6 +16,8 @@ export interface Branding {
 export interface Bootstrap {
   tenantCode: string | null;
   defaultLocale: Locale;
+  /** IANA zone for dates and times */
+  timeZone: string;
   enabledLocales: Locale[];
   branding: Branding;
   version: string | null;
@@ -30,6 +32,7 @@ export interface BootstrapResult {
 export const DEGRADED_BOOTSTRAP: Bootstrap = {
   tenantCode: null,
   defaultLocale: DEFAULT_LOCALE,
+  timeZone: "UTC",
   enabledLocales: ["en", "hi", "ar"],
   branding: {
     productName: "",
@@ -57,6 +60,17 @@ function assetPath(value: unknown): string | null {
     : null;
 }
 
+/** A zone this runtime knows, else UTC (formatting with an unknown zone would throw on every page). */
+export function knownTimeZone(value: unknown): string {
+  if (typeof value !== "string" || value.length > 64) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return value;
+  } catch {
+    return "UTC";
+  }
+}
+
 function link(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
@@ -82,6 +96,7 @@ export function parseBootstrap(body: unknown): Bootstrap | null {
   return {
     tenantCode: text(b.tenant_code, 64) || null,
     defaultLocale,
+    timeZone: knownTimeZone(b.default_timezone),
     enabledLocales: enabled,
     branding: {
       productName: text(branding.product_name),

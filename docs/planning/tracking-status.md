@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01, P2-C02, P2-C03 (API), P2-C05. Next: P2-C04 Settings UI. Scope includes camera + offline scan |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01, P2-C02, P2-C03, P2-C04, P2-C05. Next: inventory P2-D01–D07. Scope includes camera + offline scan |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -111,6 +111,14 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (Settings UI: branding, language and time zone)
+
+- **P2-C04 done (branding + locale):** Settings gets two tabs (admins only edit). **Branding:** product/company name and support URL; logo and favicon upload/replace/remove (2 MiB checked before sending); the whole theme (11 colours with native picker, corner radii, base size, light/dark, font stacks) with a live preview, invalid values blocked and Discard. **Language and time zone:** tenant default language and IANA time zone with a live "now in this zone" sample; unknown zones cannot be saved. Every save sends the record version; the page and the shell refresh at once.
+- Platform bootstrap now returns `default_timezone`; the web uses it as the date/time zone for formatting (removes the old "timeZone is UTC" limit). The BFF forgets its cached bootstrap after a successful branding change, so the change shows on the next page; other web replicas catch up within the 30 s cache time.
+- Tests: web 201 (incl. two theme saves in a row, upload errors translated, cache clear only after a successful branding write), platform 78. Browser-checked end to end (browser → BFF → platform → SeaweedFS): logo/favicon upload, immutable sandboxed image URL, theme applied to the whole shell, time zone change, Arabic (RTL). Dev data restored afterwards.
+- Facilities part of P2-C04 was delivered with P2-C01/P2-C05 (Facilities → Locations · Stores).
+- **For the owner:** the QR prefix is shown read-only; time zone is a tenant default only (facility time zones from P2-C01 are not yet used for display).
+
 ### 2026-10-06 (branding API and logo upload)
 
 - **P2-C03 done (API):** `PATCH /branding` (names, support URL, whole theme, default language and time zone; `version` + optional `If-Match`; `platform.branding_updated` event), `PUT|DELETE /branding/assets/{logo|favicon}` (raw image body; PNG/JPEG/WebP, favicon also ICO; max 2 MiB; re-encoded to PNG with Pillow, which drops metadata and appended payloads; SVG refused), and the public `GET /assets/<kind>-<hash>.png` (content-addressed, cached for a year, sandboxed). Storage: SeaweedFS bucket `wms-branding` through a small S3 client in `wms_common.objectstore` (SigV4 checked against the AWS test vector and live SeaweedFS), configuration from OpenBao `wms/<env>/s3`; without it uploads answer `503` and everything else keeps working. Migration `0003` adds `version` and `updated_by`. The PATCH/ETag helpers moved from the catalog into `wms_common.patching` for reuse.
@@ -149,7 +157,7 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - What exists: theme tokens validated again in the web app and emitted as CSS variables (W02); en/hi/ar catalogs with a parity test (same keys, same placeholders, no untranslated copy, no brand names, every module/role/error covered; W03); app shell with top bar, icon rail at tablet widths, collapsible sidebar on desktop, modal drawer on phones, facility-scope chip (W04); Keycloak sign-in/out through a BFF with server-held tokens, API proxy `/bff/api/<service>/…` ([ADR-015](../adr/015-web-bff-session.md); W05); all ten R1 modules as routes with role-aware visibility, direct-URL access checks and empty states that say what to do next (W06); RTL smoke for Arabic, both automated (smoke script, message tests) and by hand in a browser at phone and tablet widths (W07).
 - **Verified in a real browser against the running stack:** sign-in as admin and as QC inspector (return-to-page works; Keycloak page opens in the user's language), forced temporary-password change, role-specific navigation (inspector sees Overview/Inventory/QC/Scan only), no-access page on a direct URL, Arabic switch (RTL layout, popover and drawer mirrored, focus moves into the drawer), sign-out ends the Keycloak session (login form is shown again), and no token appears in gateway logs.
 - **Defect found and fixed during verification:** the first sign-out sent `id_token_hint` in the redirect URL, which put a JWT in the gateway access log. Replaced by a back-channel logout (no token in any URL). A middleware redirect with a relative `Location` crashed the Next.js runtime; sign-in redirects are now done by the page (authorisation never depended on middleware). Unmatched `/auth/*` and `/api/*` paths must not fall through to the web catch-all (Keycloak admin console got a 308 from Next); the web router now excludes them.
-- **Known limits (by design, recorded):** facility scope is shown but not switchable until the Facilities module has names to show; logo/favicon URLs are accepted only as same-site paths and render once the asset route exists (P2-C03); no server-side session store (see ADR-015 consequences); `timeZone` is UTC until the platform service exposes the tenant's zone; CI wiring (P1-Q*) not done yet, so the checks run locally via the scripts.
+- **Known limits (by design, recorded):** facility scope is shown but not switchable until the Facilities module has names to show; logo/favicon URLs are accepted only as same-site paths and render once the asset route exists (P2-C03); no server-side session store (see ADR-015 consequences); `timeZone` is UTC until the platform service exposes the tenant's zone (resolved with P2-C04); CI wiring (P1-Q*) not done yet, so the checks run locally via the scripts.
 
 ### 2026-10-06 (service scaffolds)
 

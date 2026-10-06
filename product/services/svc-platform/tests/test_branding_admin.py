@@ -63,6 +63,7 @@ async def test_patch_updates_fields_bumps_version_and_emits_event(env: Env) -> N
     public = (await env.client.get(BOOTSTRAP, headers=LOCAL)).json()
     assert public["branding"]["product_name"] == "Depot One"
     assert public["default_locale"] == "ar"
+    assert public["default_timezone"] == "Asia/Dubai"
 
     [event] = await events(env)
     assert event["topic"] == "wms.platform.events"

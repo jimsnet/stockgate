@@ -47,6 +47,7 @@
 {
   "tenant_code": "default",
   "default_locale": "en",
+  "default_timezone": "Asia/Kolkata",
   "locales": [{ "code": "ar", "native_name": "العربية", "dir": "rtl" }],
   "branding": {
     "product_name": "…", "company_name": "…",
