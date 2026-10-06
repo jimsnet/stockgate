@@ -119,6 +119,21 @@ foreach ($svc in $Services) {
         }
         else { Write-Host '  (skipped the Kafka round trip: needs a SKU, two facilities and a default store)' }
     }
+    if ($svc -eq 'qr') {
+        Check 'invalid code -> 422' ((StatusOf { Invoke-RestMethod "$url/resolve?value=not%20a%20code" -Headers $auth }) -eq 422)
+        Check 'unknown code -> 404' ((StatusOf { Invoke-RestMethod "$url/resolve?value=item/NO-SUCH-CODE-1" -Headers $auth }) -eq 404)
+        Check 'print audit answers' ((StatusOf { Invoke-RestMethod "$url/labels/prints?limit=1" -Headers $auth }) -eq 200)
+        $sku = @((Invoke-RestMethod "$Base/api/catalog/v1/skus?limit=1" -Headers $auth).items) | Select-Object -First 1
+        if ($sku) {
+            # the registry is filled from wms.catalog.events; allow the consumer a moment after a fresh start
+            $found = $null
+            for ($i = 0; $i -lt 15 -and -not $found; $i++) {
+                try { $found = Invoke-RestMethod "$url/resolve?value=wms://sku/$($sku.sku_code)" -Headers $auth }
+                catch { Start-Sleep 2 }
+            }
+            Check 'catalog SKU resolves by its QR value' ($found.target -eq 'sku' -and $found.id -eq $sku.id)
+        }
+    }
     $probe = if ($svc -eq 'platform') { "$url/me" } else { "$url/info" }
     Check 'no token -> 401' ((StatusOf { Invoke-RestMethod $probe }) -eq 401)
     Check 'garbage token -> 401' ((StatusOf { Invoke-RestMethod $probe -Headers @{ Authorization = 'Bearer a.b.c' } }) -eq 401)

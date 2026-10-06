@@ -7,7 +7,7 @@ packages = [{ include = "wms_qr", from = "src" }]
 
 [tool.poetry.dependencies]
 python = "^3.12"
-wms-common = { path = "../../packages/wms-common" }
+wms-common = { path = "../../packages/wms-common", extras = ["kafka"] }
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
