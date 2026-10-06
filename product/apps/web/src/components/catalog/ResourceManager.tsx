@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { Icon } from "../Icon";
+import { IconButton } from "../IconButton";
 import { FormDialog, useErrorMessage, type FieldDef, type FormValues, type Mode } from "./FormDialog";
 
 export interface Row {
@@ -265,22 +266,14 @@ export function ResourceManager<T extends Row>({
                   ))}
                   {canWrite ? (
                     <td className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary button-small"
-                        onClick={() => setDialog({ mode: "edit", row, initial: toForm(row) })}
-                      >
-                        {t("edit")}
-                      </button>
+                      <IconButton icon="edit" label={t("edit")} onClick={() => setDialog({ mode: "edit", row, initial: toForm(row) })} />
                       {extraActions?.(row, (body) => run(row, body))}
                       {!canToggle || canToggle(row) ? (
-                        <button
-                          type="button"
-                          className="button button-secondary button-small"
+                        <IconButton
+                          icon={row.status === "active" ? "deactivate" : "activate"}
+                          label={row.status === "active" ? t("deactivate") : t("activate")}
                           onClick={() => void run(row, { status: row.status === "active" ? "inactive" : "active" })}
-                        >
-                          {row.status === "active" ? t("deactivate") : t("activate")}
-                        </button>
+                        />
                       ) : null}
                     </td>
                   ) : null}

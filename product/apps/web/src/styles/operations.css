@@ -178,6 +178,7 @@ button.subnav-link {
 }
 .line-remove {
   justify-self: start;
+  align-self: end;
 }
 .line-wide {
   display: grid;

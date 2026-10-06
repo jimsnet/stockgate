@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
-import { Icon } from "../Icon";
+import { IconButton } from "../IconButton";
 import { useLoad } from "../ops/data";
 import { QrSvg } from "../print/QrSvg";
 import { payload } from "../scan/parse";
@@ -41,11 +41,7 @@ export function SkuQrPreview({ scheme, code, name }: { scheme: string | null; co
 
 export function SkuQrButton({ code, onClick }: { code: string; onClick: () => void }) {
   const t = useTranslations("catalog.items");
-  return (
-    <button type="button" className="button button-secondary button-small button-icon" aria-label={t("showQr", { code })} title={t("showQr", { code })} onClick={onClick}>
-      <Icon name="qr" size={18} />
-    </button>
-  );
+  return <IconButton icon="qr" label={t("showQr", { code })} onClick={onClick} />;
 }
 
 export function SkuQrDialog({ sku, scheme, onClose }: { sku: { sku_code: string; name: string } | null; scheme: string | null; onClose: () => void }) {

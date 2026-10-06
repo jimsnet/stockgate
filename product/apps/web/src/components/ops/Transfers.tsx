@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { IconButton } from "../IconButton";
 import { editableQty, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
@@ -543,9 +544,7 @@ export function RoutesView({ canEdit }: { canEdit: boolean }) {
               </td>
               {canEdit ? (
                 <td className="row-actions">
-                  <button type="button" className="button button-secondary button-small" onClick={() => void toggle(r)}>
-                    {r.enabled ? t("disable") : t("enable")}
-                  </button>
+                  <IconButton icon={r.enabled ? "deactivate" : "activate"} label={r.enabled ? t("disable") : t("enable")} onClick={() => void toggle(r)} />
                 </td>
               ) : null}
             </tr>

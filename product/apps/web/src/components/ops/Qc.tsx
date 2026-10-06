@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
+import { IconButton } from "../IconButton";
 import { parseValue } from "../scan/parse";
 import { ScanInput } from "../scan/ScanInput";
 import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
@@ -387,22 +388,8 @@ function Lines({
                   </td>
                   {may ? (
                     <td className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary button-small"
-                        aria-label={t("passLine", { code: line.code })}
-                        onClick={() => void decide(line, line.quantity, "0", null, null)}
-                      >
-                        {t("pass")}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-secondary button-small"
-                        aria-label={t("failLine", { code: line.code })}
-                        onClick={() => setFailing(line)}
-                      >
-                        {t("fail")}
-                      </button>
+                      <IconButton icon="check" label={t("passLine", { code: line.code })} onClick={() => void decide(line, line.quantity, "0", null, null)} />
+                      <IconButton icon="close" label={t("failLine", { code: line.code })} onClick={() => setFailing(line)} />
                     </td>
                   ) : null}
                 </tr>

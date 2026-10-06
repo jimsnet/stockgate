@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
+import { IconButton } from "../IconButton";
 import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues, Mode } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
@@ -98,9 +99,7 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
       canToggle={(r) => !r.is_default}
       extraActions={(r, run) =>
         !r.is_default && r.status === "active" && r.allocatable ? (
-          <button type="button" className="button button-secondary button-small" onClick={() => void run({ is_default: true })}>
-            {t("makeDefault")}
-          </button>
+          <IconButton icon="star" label={t("makeDefault")} onClick={() => void run({ is_default: true })} />
         ) : null
       }
       text={{

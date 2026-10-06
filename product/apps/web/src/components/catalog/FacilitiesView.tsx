@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "../Icon";
+import { IconButton } from "../IconButton";
 import { FormDialog, useErrorMessage, type FieldDef, type FormValues, type Mode } from "./FormDialog";
 import { StatusBadge } from "./ResourceManager";
 import { CODE_PATTERN, FACILITY_TYPES, type FacilityNode } from "./types";
@@ -182,16 +183,14 @@ export function FacilitiesView({ canWrite, canCreateRoot }: Props) {
                 {canWrite ? (
                   <div className="row-actions">
                     {node.status === "active" && node.type !== "bin" ? (
-                      <button type="button" className="button button-secondary button-small" onClick={() => openCreate(node)}>
-                        {t("addChild")}
-                      </button>
+                      <IconButton icon="plus" label={t("addChild")} onClick={() => openCreate(node)} />
                     ) : null}
-                    <button type="button" className="button button-secondary button-small" onClick={() => openEdit(node)}>
-                      {common("edit")}
-                    </button>
-                    <button type="button" className="button button-secondary button-small" onClick={() => void toggle(node)}>
-                      {node.status === "active" ? common("deactivate") : common("activate")}
-                    </button>
+                    <IconButton icon="edit" label={common("edit")} onClick={() => openEdit(node)} />
+                    <IconButton
+                      icon={node.status === "active" ? "deactivate" : "activate"}
+                      label={node.status === "active" ? common("deactivate") : common("activate")}
+                      onClick={() => void toggle(node)}
+                    />
                   </div>
                 ) : null}
               </div>

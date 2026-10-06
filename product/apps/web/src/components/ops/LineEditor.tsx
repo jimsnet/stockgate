@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { Sku } from "../catalog/types";
+import { IconButton } from "../IconButton";
 import { Picker, skuOption, type Option } from "./ui";
 
 export interface LineBase {
@@ -70,14 +71,9 @@ export function LineEditor<L extends LineBase>({ lines, onChange, blank, extra, 
               />
             </div>
             {extra?.(line, (patch) => set(line.key, patch))}
-            <button
-              type="button"
-              className="button button-secondary button-small line-remove"
-              aria-label={t("removeLine", { n: n + 1 })}
-              onClick={() => onChange((current) => current.filter((l) => l.key !== line.key))}
-            >
-              {t("remove")}
-            </button>
+            <span className="line-remove">
+              <IconButton icon="trash" label={t("removeLine", { n: n + 1 })} onClick={() => onChange((current) => current.filter((l) => l.key !== line.key))} />
+            </span>
           </li>
         ))}
       </ol>
