@@ -1,6 +1,6 @@
 #!/bin/sh
-# NON-PROD ONLY. Seeds one demo user per role into realm "wms" with a temporary password
-# (Keycloak forces a change at first login). Idempotent. Wired only in docker-compose.dev.yml.
+# NON-PROD ONLY. Seeds one demo user per role into realm "wms" with the password DEV_USER_PASSWORD (not
+# temporary: demo users sign in without a forced change). Idempotent. Wired only in docker-compose.dev.yml.
 set -eu
 
 KC=/opt/keycloak/bin/kcadm.sh
@@ -19,7 +19,10 @@ done
 
 seed_user() { # username first last role
   username="$1"; first="$2"; last="$3"; role="$4"
-  if [ -n "$($KC get users -r "$REALM" -q "username=$username" -q exact=true --fields id --format csv --noquotes)" ]; then
+  id="$($KC get users -r "$REALM" -q "username=$username" -q exact=true --fields id --format csv --noquotes)"
+  if [ -n "$id" ]; then
+    # users seeded before the password became permanent still have the forced change pending
+    $KC update "users/$id" -r "$REALM" -s 'requiredActions=[]'
     log "user $username exists"
     return
   fi
@@ -27,7 +30,7 @@ seed_user() { # username first last role
     -s "username=$username" -s "email=$username" -s "firstName=$first" -s "lastName=$last" \
     -s enabled=true -s emailVerified=true \
     -s "attributes.tenant_id=$TENANT" -s 'attributes.facility_scopes=["*"]' >/dev/null
-  $KC set-password -r "$REALM" --username "$username" --new-password "$PASSWORD" --temporary
+  $KC set-password -r "$REALM" --username "$username" --new-password "$PASSWORD"
   $KC add-roles -r "$REALM" --uusername "$username" --rolename "$role"
   log "created $username ($role)"
 }
@@ -72,4 +75,4 @@ else
   log "client wms-dev-cli exists"
 fi
 
-log "done (users must change the temporary password at first login)"
+log "done"

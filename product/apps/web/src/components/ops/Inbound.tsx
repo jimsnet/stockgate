@@ -283,6 +283,7 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
                   sameAs={firstWithCode(draft.lines, line)}
                   canOverride={canOverride}
                   set={set}
+                  onSupplier={(supplier) => setDraft((d) => ({ ...d, supplier }))}
                 />
               </>
             );

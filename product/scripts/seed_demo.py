@@ -94,8 +94,8 @@ class Client:
             detail = error.read().decode(errors="replace")
             sys.exit(
                 f"[seed] cannot sign in as {self.username}: {error.code} {detail}\n"
-                "       Is the dev client wms-dev-cli there (keycloak-seed) and has this user changed the "
-                "temporary password at least once?"
+                "       Is the dev client wms-dev-cli there (keycloak-seed) and is SEED_PASSWORD the demo users' "
+                "password (DEV_USER_PASSWORD)?"
             )
 
     def call(self, method: str, path: str, body: Json | None = None, **query: Any) -> Json:

@@ -95,6 +95,32 @@ async def test_patch_profile_with_optimistic_locking(env: Env) -> None:
     assert bad.status_code == 422
 
 
+async def test_identify_the_supplier_from_a_scan(env: Env) -> None:
+    acme = await supplier(env, "ACME", qr_profile={"parser": "gs1"})
+    await supplier(env, "POLY", qr_profile={"parser": "gs1", "identity": "sscc"})
+    blue_profile = {"parser": "url_template", "template": "https://blue.example/t/{code}?lot={lot}"}
+    blue = await supplier(env, "BLUE", qr_profile=blue_profile)
+    await supplier(env, "PLAIN")
+    old = await supplier(env, "OLD", qr_profile={"parser": "gs1"})
+    await env.patch(f"/suppliers/{old['id']}", {"status": "inactive"})
+    operator = env.auth(["operator"], ["WH-01.*"])
+
+    url = await env.post("/suppliers/identify", {"value": "https://blue.example/t/B-1?lot=L2"}, operator)
+    assert url.status_code == 200, url.text
+    assert [(m["id"], m["parsed"]["code"], m["parsed"]["lot"]) for m in url.json()["items"]] == [
+        (blue["id"], "B-1", "L2")
+    ]
+
+    gs1 = (await env.post("/suppliers/identify", {"value": GS1_SCAN}, operator)).json()["items"]
+    assert [m["code"] for m in gs1] == ["ACME"], "POLY needs an SSCC; OLD is inactive; PLAIN never matches"
+    assert gs1[0]["id"] == acme["id"] and gs1[0]["parsed"]["quantity"] == "24"
+
+    nothing = await env.post("/suppliers/identify", {"value": "just text"}, operator)
+    assert nothing.json() == {"items": []}
+    other = env.auth(["operator"], tenant_id=OTHER_TENANT)
+    assert (await env.post("/suppliers/identify", {"value": GS1_SCAN}, other)).json() == {"items": []}
+
+
 async def test_try_an_unsaved_profile(env: Env) -> None:
     trial = {
         "qr_profile": {"parser": "regex", "pattern": r"^(?P<code>\d+)-(?P<quantity>\d+)$"},

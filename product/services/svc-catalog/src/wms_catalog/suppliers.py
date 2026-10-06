@@ -11,9 +11,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 from psycopg.types.json import Jsonb
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.context import Session
-from wms_common.errors import NotFound
+from wms_common.errors import NotFound, ProblemError
 
 from .common import (
     IfMatch,
@@ -32,7 +33,15 @@ from .common import (
 )
 from .events import emit
 from .fields import LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
-from .models import ParseIn, ProfileTestIn, SupplierCreate, SupplierOut, SupplierPatch
+from .models import (
+    ParseIn,
+    ProfileTestIn,
+    SupplierCreate,
+    SupplierMatch,
+    SupplierMatches,
+    SupplierOut,
+    SupplierPatch,
+)
 from .qr_profile import Parsed, parse
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
@@ -40,6 +49,7 @@ router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 _SELECT = "SELECT * FROM catalog.suppliers"
 _TAKEN = "SUPPLIER_CODE_TAKEN"
 _OPTIONAL_TEXT = ("contact_name", "email", "phone", "notes")
+_IDENTIFY_LIMIT = 500
 
 
 def _not_found() -> NotFound:
@@ -107,6 +117,38 @@ async def create_supplier(
 @router.post("/qr-profile/test", summary="Try a QR profile that is not saved yet on a sample scan")
 async def test_profile(body: ProfileTestIn, principal: SkuWriter) -> Parsed:
     return parse(body.qr_profile, body.value)
+
+
+@router.post("/identify", summary="Find the active suppliers whose QR profile reads a scan")
+async def identify(body: ParseIn, principal: Reader, session: Session) -> SupplierMatches:
+    """Receiving can start from a label instead of a supplier. Suppliers with a ``url_template`` or ``regex``
+    profile come first (those describe that supplier's own labels); GS1 reads any supplier's GS1 label, so
+    several GS1 suppliers may all match. ``opaque`` accepts any text and is never suggested."""
+    result = await session.execute(
+        text(
+            f"{_SELECT} WHERE tenant_id = :tenant AND status = 'active'"
+            " AND qr_profile->>'parser' <> 'opaque' ORDER BY code LIMIT :limit"
+        ),
+        {"tenant": principal.tenant_id, "limit": _IDENTIFY_LIMIT},
+    )
+    matches: list[SupplierMatch] = []
+    for row in result.mappings():
+        supplier = SupplierOut.model_validate(dict(row))
+        try:
+            parsed = parse(supplier.qr_profile, body.value)
+        except ProblemError:
+            continue
+        matches.append(
+            SupplierMatch(
+                id=supplier.id,
+                code=supplier.code,
+                name=supplier.name,
+                parser=supplier.qr_profile.parser,
+                parsed=parsed,
+            )
+        )
+    matches.sort(key=lambda m: m.parser == "gs1")
+    return SupplierMatches(items=matches)
 
 
 @router.get("/{supplier_id}", summary="Get a supplier")

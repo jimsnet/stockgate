@@ -265,6 +265,7 @@ Every goods receipt names its supplier. A supplier's `qr_profile` says how to re
 | GET / POST | `/api/catalog/v1/suppliers` | List (`q`, `status`) / create (`code`, `name`, `contact_name`?, `email`?, `phone`?, `notes`?, `qr_profile`, default `opaque`). Writers as for SKUs; event `catalog.supplier_created` |
 | GET / PATCH | `/api/catalog/v1/suppliers/{id}` | Read / change (`code` is immutable; `If-Match`); event `catalog.supplier_updated` |
 | POST | `/api/catalog/v1/suppliers/{id}/parse` | Read a scan with the supplier's format: `{value}` → `code`, `lot`, `expiry_date`, `production_date`, `quantity`, `gtin`, `serial`, `sscc` (absent values are `null`). Any reader |
+| POST | `/api/catalog/v1/suppliers/identify` | Which active suppliers' formats read a scan: `{value}` → `items: [{id, code, name, parser, parsed}]`, `url_template`/`regex` suppliers first, then `gs1` (several GS1 suppliers can all match); `opaque` suppliers are never suggested. Receiving uses it when the label is scanned before the supplier is chosen: one match sets the supplier, several are offered to choose from. Any reader |
 | POST | `/api/catalog/v1/suppliers/qr-profile/test` | Same with a profile that is not saved yet: `{qr_profile, value}` (the supplier form's "Try a scan") |
 
 | `parser` | Settings | `code` is |

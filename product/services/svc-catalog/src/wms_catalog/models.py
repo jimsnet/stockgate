@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .fields import Body, Code, KindCode, Name, ShortName, SkuCode, Status, UomCode
-from .qr_profile import MAX_SCAN, OpaqueProfile, QrProfile
+from .qr_profile import MAX_SCAN, OpaqueProfile, Parsed, QrProfile
 
 FacilityType = Literal["site", "warehouse", "zone", "rack", "bin"]
 TrackingMode = Literal["lot_quantity", "serialized_item", "expiry_group"]
@@ -271,3 +271,17 @@ class ParseIn(Body):
 class ProfileTestIn(Body):
     qr_profile: QrProfile
     value: ScanText
+
+
+class SupplierMatch(BaseModel):
+    """An active supplier whose QR profile reads the scan, and what it reads."""
+
+    id: UUID
+    code: str
+    name: str
+    parser: str
+    parsed: Parsed
+
+
+class SupplierMatches(BaseModel):
+    items: list[SupplierMatch]

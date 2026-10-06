@@ -36,12 +36,22 @@ describe("quantities", () => {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": status < 400 ? "application/json" : "application/problem+json" } });
 
-function LabelHarness({ canOverride }: { canOverride: boolean }) {
+function LabelHarness({ canOverride, supplier = "sup-1" }: { canOverride: boolean; supplier?: string | null }) {
   const [line, setLine] = useState<ScanFill & SupplierFields>({ supplier_code: "", supplier_raw: "", override_reason: "", override_by: null });
+  const [supplierId, setSupplierId] = useState(supplier);
   return (
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
-      <SupplierLabel lineKey="a" fields={line} supplierId="sup-1" sameAs={null} canOverride={canOverride} set={(p) => setLine((l) => ({ ...l, ...p }))} />
+      <SupplierLabel
+        lineKey="a"
+        fields={line}
+        supplierId={supplierId}
+        sameAs={null}
+        canOverride={canOverride}
+        set={(p) => setLine((l) => ({ ...l, ...p }))}
+        onSupplier={(s) => setSupplierId(s.id)}
+      />
       <output data-testid="line">{JSON.stringify(line)}</output>
+      <output data-testid="supplier">{supplierId ?? ""}</output>
     </NextIntlClientProvider>
   );
 }
@@ -84,6 +94,54 @@ describe("SupplierLabel", () => {
 
     await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierCode), "8");
     expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "P-778", override_reason: "" });
+    vi.unstubAllGlobals();
+  });
+
+  const match = (id: string, code: string) => ({ id, code, name: `${code} Ltd`, parser: "gs1", parsed: { code: "(00)1", lot: "L5", expiry_date: null, production_date: null, quantity: null } });
+
+  function identifyReturns(items: unknown[]) {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes("/identify")) return json({ items });
+        return json({ items: [], total: 0, limit: 1, offset: 0 });
+      }),
+    );
+    return urls;
+  }
+
+  it("finds the supplier from a scan made before choosing one", async () => {
+    const urls = identifyReturns([match("sup-9", "ACME")]);
+    render(<LabelHarness canOverride={false} supplier={null} />);
+    expect(screen.getByText(en.ops.inbound.supplierFirst)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierScan), "(00)1{Enter}");
+
+    await waitFor(() => expect(screen.getByTestId("supplier").textContent).toBe("sup-9"));
+    expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "(00)1", supplier_raw: "(00)1", lot_code: "L5" });
+    expect(urls[0]).toBe("/bff/api/catalog/v1/suppliers/identify");
+    vi.unstubAllGlobals();
+  });
+
+  it("asks which supplier when the label fits several, and says so when it fits none", async () => {
+    identifyReturns([match("sup-1", "ACME"), match("sup-2", "POLY")]);
+    const several = render(<LabelHarness canOverride={false} supplier={null} />);
+    await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierScan), "(00)1{Enter}");
+    expect(await screen.findByText(en.ops.inbound.pickSupplier)).toBeInTheDocument();
+    expect(screen.getByTestId("supplier").textContent).toBe("");
+
+    await userEvent.click(screen.getByRole("button", { name: /POLY/ }));
+    expect(screen.getByTestId("supplier").textContent).toBe("sup-2");
+    expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "(00)1" });
+    expect(screen.queryByText(en.ops.inbound.pickSupplier)).toBeNull();
+    vi.unstubAllGlobals();
+    several.unmount();
+
+    identifyReturns([]);
+    render(<LabelHarness canOverride={false} supplier={null} />);
+    await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierScan), "nothing{Enter}");
+    expect(await screen.findByText(en.ops.inbound.noSupplierMatch)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 });

@@ -38,7 +38,7 @@
 
 Realm roles are mapped into a flat top-level `roles` claim (also present in `realm_access.roles`).
 
-**Implemented realm (`infra/keycloak/realm/wms-realm.json`):** realm `wms`; locales en/hi/ar; clients `wms-web` (confidential BFF, PKCE S256), `wms-api` (bearer-only audience), `wms-worker` (client credentials); mappers emit `tenant_id`, `facility_scopes`, `roles` and audience `wms-api`. `tenant_id` and `facility_scopes` are managed user-profile attributes editable only by admins. Non-prod demo users (one per role, temporary passwords) are seeded by the dev overlay only.
+**Implemented realm (`infra/keycloak/realm/wms-realm.json`):** realm `wms`; locales en/hi/ar; clients `wms-web` (confidential BFF, PKCE S256), `wms-api` (bearer-only audience), `wms-worker` (client credentials); mappers emit `tenant_id`, `facility_scopes`, `roles` and audience `wms-api`. `tenant_id` and `facility_scopes` are managed user-profile attributes editable only by admins. Non-prod demo users (one per role, password `DEV_USER_PASSWORD`, no forced change) are seeded by the dev overlay only.
 
 ## 4. Facility scopes
 
