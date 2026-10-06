@@ -204,6 +204,12 @@ class Env:
     ) -> httpx.Response:
         return await self.client.post(API + path, json=body or {}, headers=headers or self.operator)
 
+    async def scan(
+        self, action: str, body: dict[str, Any], key: str | None = None, headers: dict[str, str] | None = None
+    ) -> httpx.Response:
+        sent = {**(headers or self.operator), "Idempotency-Key": key or f"scan-{uuid.uuid4()}"}
+        return await self.client.post(f"{API}/scan/{action}", json=body, headers=sent)
+
     async def put(
         self, path: str, body: dict[str, Any], headers: dict[str, str] | None = None
     ) -> httpx.Response:

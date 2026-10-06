@@ -14,3 +14,6 @@ class Settings(ServiceSettings):
     # API-only test runs.
     consumer_enabled: bool = True
     consumer_max_attempts: int = 5
+    # Gives back reservations whose hold ran out (tenant setting reservation_hold_days).
+    sweeper_enabled: bool = True
+    sweeper_interval_s: float = 60.0

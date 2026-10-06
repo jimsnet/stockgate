@@ -269,7 +269,7 @@ def _summary_fields(row: Row, facility_code: str | None, line_count: int) -> dic
     }
 
 
-async def _visible(
+async def visible(
     session: AsyncSession, principal: Principal, receipt_id: UUID, *, lock: bool = False
 ) -> Row:
     row = await docs.load(session, DOC, principal.tenant_id, receipt_id, lock=lock)
@@ -369,7 +369,7 @@ async def list_receipts(
 async def get_receipt(
     receipt_id: UUID, principal: Reader, session: Session, response: Response
 ) -> ReceiptOut:
-    return _respond(response, await _out(session, await _visible(session, principal, receipt_id)))
+    return _respond(response, await _out(session, await visible(session, principal, receipt_id)))
 
 
 @router.put("/receipts/{receipt_id}", summary="Replace a draft receipt (header and lines)")
@@ -381,7 +381,7 @@ async def replace_receipt(
     response: Response,
     if_match: IfMatch = None,
 ) -> ReceiptOut:
-    row = await _visible(session, principal, receipt_id, lock=True)
+    row = await visible(session, principal, receipt_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     catalog = Catalog(session, principal.tenant_id)
@@ -408,7 +408,7 @@ async def replace_receipt(
 async def post_receipt(
     receipt_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
 ) -> ReceiptOut:
-    row = await _visible(session, principal, receipt_id, lock=True)
+    row = await visible(session, principal, receipt_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     lines = await _lines(session, row)
@@ -434,7 +434,7 @@ async def post_receipt(
 async def cancel_receipt(
     receipt_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
 ) -> ReceiptOut:
-    row = await _visible(session, principal, receipt_id, lock=True)
+    row = await visible(session, principal, receipt_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     row = await docs.update(session, DOC, row, principal.user_id, {"status": "cancelled"})

@@ -140,7 +140,7 @@ async def status_changed(
 
 async def request_posting(
     session: AsyncSession,
-    principal: Principal,
+    actor: Principal | str,
     document_type: str,
     row: Row,
     *,
@@ -149,7 +149,11 @@ async def request_posting(
     status: str,
     values: Mapping[str, Any] | None = None,
 ) -> Row:
-    """Ask inventory to post ``transaction`` for this document and wait in ``status``."""
+    """Ask inventory to post ``transaction`` for this document and wait in ``status``.
+
+    ``actor`` is the acting user, or a ``system:…`` name for automatic actions (reservation expiry).
+    """
+    user = actor.user_id if isinstance(actor, Principal) else actor
     attempts = int(row["attempts"]) + 1
     key = f"wf:{row['id']}:{action}:{attempts}"
     body = {
@@ -161,20 +165,27 @@ async def request_posting(
     await enqueue_event(
         session,
         domain="workflow",
-        tenant_id=principal.tenant_id,
+        tenant_id=row["tenant_id"],
         event_type=POSTING_REQUESTED,
         aggregate_type=document_type,
         aggregate_id=str(row["id"]),
         payload={"transaction": body},
-        actor=principal.user_id,
+        actor=user,
     )
     return await update(
         session,
         document_type,
         row,
-        principal.user_id,
+        user,
         {**(values or {}), "status": status, "pending_key": key, "attempts": attempts, "last_error": None},
     )
+
+
+def pending_action(row: Row) -> str | None:
+    """The action of the request the document waits for (``wf:<id>:<action>:<n>``)."""
+    key = row["pending_key"]
+    parts = key.split(":") if key else []
+    return parts[2] if len(parts) == 4 else None
 
 
 def rejection(payload: Mapping[str, Any], occurred_at: str) -> dict[str, Any]:

@@ -19,6 +19,9 @@ from .helpers import Env
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 
 TABLES = [
+    "workflow.scan_log",
+    "workflow.settings",
+    "workflow.inspection_decisions",
     "workflow.transfer_transit",
     "workflow.transfer_lines",
     "workflow.transfers",
@@ -56,7 +59,7 @@ def clean_db(pg_url: str) -> str:
 async def env(clean_db: str) -> AsyncIterator[Env]:
     keys = Keys()
     db = Database(clean_db)
-    settings = make_settings(Settings, consumer_enabled=False)
+    settings = make_settings(Settings, consumer_enabled=False, sweeper_enabled=False)
     assert isinstance(settings, Settings)
     app = create(settings)
     http = install_test_context(app, settings, keys, db=db)

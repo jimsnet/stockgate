@@ -1,15 +1,22 @@
-"""Stock issues (P2-F03): a department asks for stock; a supervisor approves; the stock is reserved and then
-consumed.
+"""Stock issues (P2-F03): a department asks for stock; it is reserved, picked and consumed.
 
-draft → submitted → (approve) reserving → approved → (fulfill) fulfilling → fulfilled. Cancelling a draft
-or submitted issue is immediate; cancelling an approved one releases its reservations first (releasing).
-Approval reserves the stock (FEFO/FIFO) inside the issue's facility (and below) and, if given, its store,
-so what was approved is what will be issued. Each SKU appears once per issue.
+draft → submitted → (approve) reserving → approved → (fulfill) fulfilling → fulfilled or
+partially_fulfilled. With the tenant setting ``require_issue_approval`` off, submitting reserves at once.
+
+* Approval reserves the stock (FEFO/FIFO) inside the issue's facility (and below) and, if given, its store,
+  so what was approved is what will be issued. Nobody approves their own issue unless the tenant allows it.
+* Fulfilment consumes everything still reserved, or only what was picked (scanned) so far; what is left
+  stays reserved (``partially_fulfilled``) until it is fulfilled too or the issue is closed short
+  (``close`` releases the rest → ``closed``).
+* Reservations are held for the tenant's ``reservation_hold_days`` (a supervisor may extend); then a
+  background sweep gives them back (→ ``expired``, or ``closed`` when part was already issued).
+* Cancelling a draft or submitted issue is immediate; an approved one (supervisor) releases its reservations
+  first (releasing → cancelled). Each SKU appears once per issue.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
@@ -20,10 +27,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
-from wms_common.errors import ProblemError
+from wms_common.errors import Conflict, Forbidden, ProblemError
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
+from . import tenant_settings
 from .common import (
     APPROVE_ROLES,
     Approver,
@@ -47,10 +55,22 @@ from .documents import ProblemOut
 
 router = APIRouter(tags=["issues"])
 DOC = "stock_issue"
+EXPIRY_ACTOR = "system:reservation-expiry"
 Status = Literal[
-    "draft", "submitted", "reserving", "approved", "fulfilling", "fulfilled", "releasing", "cancelled"
+    "draft",
+    "submitted",
+    "reserving",
+    "approved",
+    "fulfilling",
+    "partially_fulfilled",
+    "fulfilled",
+    "releasing",
+    "closed",
+    "expired",
+    "cancelled",
 ]
 Strategy = Literal["fefo", "fifo"]
+_HOLDING = ("approved", "partially_fulfilled")
 
 # --- models ----------------------------------------------------------------------------------------
 
@@ -70,6 +90,14 @@ class IssueIn(Body):
     lines: list[IssueLineIn] = Field(default_factory=list, max_length=500)
 
 
+class FulfilIn(Body):
+    only_picked: bool = False  # consume only what was picked (scanned) so far; the rest stays reserved
+
+
+class ExtendIn(Body):
+    days: int = Field(ge=1, le=90)
+
+
 class IssueLineOut(BaseModel):
     line_no: int
     sku_id: UUID
@@ -87,6 +115,7 @@ class IssueReservationOut(BaseModel):
     store_id: UUID
     quantity: Qty
     open_quantity: Qty
+    picked_quantity: Qty
     status: str
     expiry_date: date | None
 
@@ -109,7 +138,9 @@ class IssueSummary(BaseModel):
     updated_at: datetime
     approved_by: str | None
     approved_at: datetime | None
+    reserved_until: datetime | None
     fulfilled_at: datetime | None
+    closed_at: datetime | None
 
 
 class IssueOut(IssueSummary):
@@ -165,20 +196,35 @@ async def _lines(session: AsyncSession, row: Row) -> list[Row]:
     return list(result.mappings().all())
 
 
-async def _reservations(session: AsyncSession, row: Row) -> list[Row]:
+async def reservations(session: AsyncSession, row: Row, *, active_only: bool = False) -> list[Row]:
     result = await session.execute(
         text(
-            "SELECT * FROM workflow.issue_reservations WHERE tenant_id = :t AND issue_id = :i "
-            "ORDER BY sku_id, expiry_date NULLS LAST, code"
+            "SELECT * FROM workflow.issue_reservations WHERE tenant_id = :t AND issue_id = :i "  # noqa: S608
+            + ("AND status = 'active' " if active_only else "")
+            + "ORDER BY sku_id, expiry_date NULLS LAST, code"
         ),
         {"t": row["tenant_id"], "i": row["id"]},
     )
     return list(result.mappings().all())
 
 
+async def _anything_issued(session: AsyncSession, row: Row) -> bool:
+    issued = (
+        await session.execute(
+            text(
+                "SELECT coalesce(sum(fulfilled_quantity), 0) FROM workflow.issue_lines "
+                "WHERE tenant_id = :t AND issue_id = :i"
+            ),
+            {"t": row["tenant_id"], "i": row["id"]},
+        )
+    ).scalar_one()
+    return Decimal(issued) > 0
+
+
 _SUMMARY = (
     "id", "number", "status", "facility_id", "store_id", "strategy", "cost_center", "needed_by", "version",
-    "created_by", "created_at", "updated_at", "approved_by", "approved_at", "fulfilled_at",
+    "created_by", "created_at", "updated_at", "approved_by", "approved_at", "reserved_until", "fulfilled_at",
+    "closed_at",
 )  # fmt: skip
 
 
@@ -198,11 +244,11 @@ async def _out(session: AsyncSession, row: Row) -> IssueOut:
         **_summary_fields(row, facility.code, len(lines)),
         notes=row["notes"],
         lines=[IssueLineOut.model_validate(dict(line)) for line in lines],
-        reservations=[IssueReservationOut.model_validate(dict(r)) for r in await _reservations(session, row)],
+        reservations=[IssueReservationOut.model_validate(dict(r)) for r in await reservations(session, row)],
     )
 
 
-async def _visible(session: AsyncSession, principal: Principal, issue_id: UUID, *, lock: bool = False) -> Row:
+async def visible(session: AsyncSession, principal: Principal, issue_id: UUID, *, lock: bool = False) -> Row:
     row = await docs.load(session, DOC, principal.tenant_id, issue_id, lock=lock)
     facility = await Catalog(session, principal.tenant_id).facility(row["facility_id"])
     principal.require_facility(facility.path)
@@ -212,6 +258,54 @@ async def _visible(session: AsyncSession, principal: Principal, issue_id: UUID, 
 def _respond(response: Response, out: IssueOut) -> IssueOut:
     set_etag(response, out.version)
     return out
+
+
+async def _reserve(session: AsyncSession, principal: Principal, row: Row, approved_by: str | None) -> Row:
+    lines = []
+    for line in await _lines(session, row):
+        reserve: dict[str, Any] = {
+            "sku_id": str(line["sku_id"]),
+            "strategy": row["strategy"],
+            "quantity": str(line["quantity"]),
+            "facility_id": str(row["facility_id"]),
+        }
+        if row["store_id"] is not None:
+            reserve["store_id"] = str(row["store_id"])
+        lines.append(reserve)
+    return await docs.request_posting(
+        session,
+        principal,
+        DOC,
+        row,
+        action="reserve",
+        transaction={"kind": "reserve", "lines": lines},
+        status="reserving",
+        values={"approved_by": approved_by},
+    )
+
+
+async def _release(session: AsyncSession, actor: Principal | str, row: Row, action: str, done: str) -> Row:
+    """Give back every open reservation (``action`` names why), or finish at once when none is open."""
+    lines = [{"reservation_id": str(r["id"])} for r in await reservations(session, row, active_only=True)]
+    if not lines:
+        user = actor.user_id if isinstance(actor, Principal) else actor
+        return await docs.update(session, DOC, row, user, _finished(done))
+    return await docs.request_posting(
+        session,
+        actor,
+        DOC,
+        row,
+        action=action,
+        transaction={"kind": "release", "lines": lines},
+        status="releasing",
+    )
+
+
+def _finished(status: str) -> dict[str, Any]:
+    values: dict[str, Any] = {"status": status, "pending_key": None, "reserved_until": None}
+    if status in ("closed", "expired"):
+        values["closed_at"] = datetime.now(UTC)
+    return values
 
 
 # --- endpoints ---------------------------------------------------------------------------------------
@@ -295,7 +389,7 @@ async def list_issues(
 
 @router.get("/issues/{issue_id}", summary="An issue with its lines and reservations")
 async def get_issue(issue_id: UUID, principal: Reader, session: Session, response: Response) -> IssueOut:
-    return _respond(response, await _out(session, await _visible(session, principal, issue_id)))
+    return _respond(response, await _out(session, await visible(session, principal, issue_id)))
 
 
 @router.put("/issues/{issue_id}", summary="Replace a draft issue (header and lines)")
@@ -307,7 +401,7 @@ async def replace_issue(
     response: Response,
     if_match: IfMatch = None,
 ) -> IssueOut:
-    row = await _visible(session, principal, issue_id, lock=True)
+    row = await visible(session, principal, issue_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     await _check(principal, Catalog(session, principal.tenant_id), body)
@@ -330,16 +424,22 @@ async def replace_issue(
     return _respond(response, await _out(session, row))
 
 
-@router.post("/issues/{issue_id}/submit", summary="Submit a draft for approval")
+@router.post(
+    "/issues/{issue_id}/submit", summary="Submit: for approval, or reserved at once if none is needed"
+)
 async def submit_issue(
     issue_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
 ) -> IssueOut:
-    row = await _visible(session, principal, issue_id, lock=True)
+    row = await visible(session, principal, issue_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     if not await _lines(session, row):
         raise ProblemError("An issue needs at least one line", status=422, code="NO_LINES")
-    row = await docs.update(session, DOC, row, principal.user_id, {"status": "submitted"})
+    if (await tenant_settings.load(session, principal.tenant_id)).require_issue_approval:
+        row = await docs.update(session, DOC, row, principal.user_id, {"status": "submitted"})
+    else:
+        row = await _reserve(session, principal, row, approved_by=None)
+        response.status_code = 202
     return _respond(response, await _out(session, row))
 
 
@@ -347,55 +447,46 @@ async def submit_issue(
 async def approve_issue(
     issue_id: UUID, principal: Approver, session: Session, response: Response, if_match: IfMatch = None
 ) -> IssueOut:
-    row = await _visible(session, principal, issue_id, lock=True)
+    row = await visible(session, principal, issue_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "submitted")
-    lines = []
-    for line in await _lines(session, row):
-        reserve: dict[str, Any] = {
-            "sku_id": str(line["sku_id"]),
-            "strategy": row["strategy"],
-            "quantity": str(line["quantity"]),
-            "facility_id": str(row["facility_id"]),
-        }
-        if row["store_id"] is not None:
-            reserve["store_id"] = str(row["store_id"])
-        lines.append(reserve)
-    row = await docs.request_posting(
-        session,
-        principal,
-        DOC,
-        row,
-        action="reserve",
-        transaction={"kind": "reserve", "lines": lines},
-        status="reserving",
-        values={"approved_by": principal.user_id},
-    )
+    await tenant_settings.require_not_own(session, principal, row, "issue")
+    row = await _reserve(session, principal, row, approved_by=principal.user_id)
     return _respond(response, await _out(session, row))
 
 
 @router.post(
-    "/issues/{issue_id}/fulfill", status_code=202, summary="Fulfill: inventory consumes the reserved stock"
+    "/issues/{issue_id}/fulfill", status_code=202, summary="Fulfil: consume reserved (or picked) stock"
 )
 async def fulfill_issue(
-    issue_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
+    issue_id: UUID,
+    principal: Operator,
+    session: Session,
+    response: Response,
+    body: FulfilIn | None = None,
+    if_match: IfMatch = None,
 ) -> IssueOut:
-    row = await _visible(session, principal, issue_id, lock=True)
+    row = await visible(session, principal, issue_id, lock=True)
     check_version(if_match, row["version"])
-    docs.require_status(row, "approved")
-    open_reservations = [r for r in await _reservations(session, row) if r["status"] == "active"]
-    lines = [
-        {
-            "stock_item_id": str(r["stock_item_id"]),
-            "facility_id": str(r["facility_id"]),
-            "store_id": str(r["store_id"]),
-            "quantity": str(r["open_quantity"]),
-            "reservation_id": str(r["id"]),
-        }
-        for r in open_reservations
-    ]
+    docs.require_status(row, *_HOLDING)
+    only_picked = body is not None and body.only_picked
+    lines = []
+    for r in await reservations(session, row, active_only=True):
+        quantity = Decimal(r["picked_quantity"]) if only_picked else Decimal(r["open_quantity"])
+        if quantity > 0:
+            lines.append(
+                {
+                    "stock_item_id": str(r["stock_item_id"]),
+                    "facility_id": str(r["facility_id"]),
+                    "store_id": str(r["store_id"]),
+                    "quantity": str(quantity),
+                    "reservation_id": str(r["id"]),
+                }
+            )
     if not lines:
-        raise ProblemError("Nothing is reserved for this issue", status=409, code="NOTHING_RESERVED")
+        if only_picked:
+            raise Conflict("Nothing has been picked for this issue yet", code="NOTHING_PICKED")
+        raise Conflict("Nothing is reserved for this issue", code="NOTHING_RESERVED")
     row = await docs.request_posting(
         session,
         principal,
@@ -408,63 +499,145 @@ async def fulfill_issue(
     return _respond(response, await _out(session, row))
 
 
+@router.post("/issues/{issue_id}/close", summary="Close a partially fulfilled issue; the rest is given back")
+async def close_issue(
+    issue_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
+) -> IssueOut:
+    row = await visible(session, principal, issue_id, lock=True)
+    check_version(if_match, row["version"])
+    docs.require_status(row, "partially_fulfilled")
+    row = await _release(session, principal, row, "close", "closed")
+    if row["status"] == "releasing":
+        response.status_code = 202
+    return _respond(response, await _out(session, row))
+
+
+@router.post("/issues/{issue_id}/extend", summary="Hold the reservations longer")
+async def extend_issue(
+    issue_id: UUID,
+    body: ExtendIn,
+    principal: Approver,
+    session: Session,
+    response: Response,
+    if_match: IfMatch = None,
+) -> IssueOut:
+    row = await visible(session, principal, issue_id, lock=True)
+    check_version(if_match, row["version"])
+    docs.require_status(row, *_HOLDING)
+    if row["reserved_until"] is None:
+        raise Conflict("These reservations are held until used", code="NO_HOLD_LIMIT")
+    start = max(row["reserved_until"], datetime.now(UTC))
+    row = await docs.update(
+        session, DOC, row, principal.user_id, {"reserved_until": start + timedelta(days=body.days)}
+    )
+    return _respond(response, await _out(session, row))
+
+
 @router.post("/issues/{issue_id}/cancel", summary="Cancel; an approved issue releases its reservations first")
 async def cancel_issue(
     issue_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
 ) -> IssueOut:
-    row = await _visible(session, principal, issue_id, lock=True)
+    row = await visible(session, principal, issue_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft", "submitted", "approved")
     if row["status"] != "approved":
         row = await docs.update(session, DOC, row, principal.user_id, {"status": "cancelled"})
         return _respond(response, await _out(session, row))
     if not principal.has_any_role(*APPROVE_ROLES):
-        raise ProblemError(
-            "Only a supervisor can cancel an approved issue", status=403, code="ROLE_NOT_ALLOWED"
-        )
-    lines = [
-        {"reservation_id": str(r["id"])} for r in await _reservations(session, row) if r["status"] == "active"
-    ]
-    if not lines:
-        row = await docs.update(session, DOC, row, principal.user_id, {"status": "cancelled"})
-        return _respond(response, await _out(session, row))
-    row = await docs.request_posting(
-        session,
-        principal,
-        DOC,
-        row,
-        action="release",
-        transaction={"kind": "release", "lines": lines},
-        status="releasing",
-    )
-    response.status_code = 202
+        raise Forbidden("Only a supervisor can cancel an approved issue", code="ROLE_NOT_ALLOWED")
+    row = await _release(session, principal, row, "release", "cancelled")
+    if row["status"] == "releasing":
+        response.status_code = 202
     return _respond(response, await _out(session, row))
+
+
+# --- picking by scan -----------------------------------------------------------------------------------
+
+
+async def scan_pick(
+    session: AsyncSession, principal: Principal, issue_id: UUID, code: str, quantity: Decimal | None
+) -> tuple[Row, list[dict[str, str]]]:
+    """Record that scanned stock was picked for an issue. Only reserved stock can be picked, so the
+    operator cannot take a later-expiring lot than the one FEFO/FIFO reserved."""
+    row = await visible(session, principal, issue_id, lock=True)
+    docs.require_status(row, *_HOLDING)
+    active = await reservations(session, row, active_only=True)
+    matched = [r for r in active if r["code"] == code or r["code"].startswith(code + "-")]
+    if not matched:
+        suggestions = [
+            r["code"] for r in active if Decimal(r["open_quantity"]) > Decimal(r["picked_quantity"])
+        ]
+        raise Conflict(
+            "This stock is not reserved for this issue; pick one of the suggested codes",
+            code="NOT_RESERVED_FOR_ISSUE",
+            extras={"code": code, "suggested": suggestions[:10]},
+        )
+    if quantity is not None and len(matched) != 1:
+        raise ProblemError("A quantity needs the code of one stock item", status=422, code="SCAN_TOO_BROAD")
+    picked: list[dict[str, str]] = []
+    for r in matched:
+        left = Decimal(r["open_quantity"]) - Decimal(r["picked_quantity"])
+        take = left if quantity is None else quantity
+        if take > left:
+            raise Conflict(
+                "More than is left to pick from this stock",
+                code="PICK_TOO_LARGE",
+                extras={"left": str(left), "code": r["code"]},
+            )
+        if take <= 0:
+            continue
+        check_precision(await Catalog(session, principal.tenant_id).sku(r["sku_id"]), take)
+        await session.execute(
+            text(
+                "UPDATE workflow.issue_reservations SET picked_quantity = picked_quantity + :q "
+                "WHERE tenant_id = :t AND id = :i"
+            ),
+            {"q": take, "t": row["tenant_id"], "i": r["id"]},
+        )
+        picked.append({"code": r["code"], "quantity": str(take)})
+    if not picked:
+        raise Conflict("This stock has already been picked", code="ALREADY_PICKED", extras={"code": code})
+    row = await docs.update(session, DOC, row, principal.user_id, {})
+    return row, picked
+
+
+# --- reservation expiry --------------------------------------------------------------------------------
+
+
+async def expire_due(session: AsyncSession, limit: int = 50) -> int:
+    """Give back the reservations of issues whose hold ran out. Safe to run on several instances at once."""
+    rows = (
+        await session.execute(
+            text(
+                "SELECT * FROM workflow.issues WHERE status IN ('approved', 'partially_fulfilled') "
+                "AND reserved_until IS NOT NULL AND reserved_until < now() "
+                "ORDER BY reserved_until LIMIT :l FOR UPDATE SKIP LOCKED"
+            ),
+            {"l": limit},
+        )
+    ).mappings()
+    count = 0
+    for row in list(rows):
+        done = "closed" if await _anything_issued(session, row) else "expired"
+        await _release(session, EXPIRY_ACTOR, row, "expire", done)
+        count += 1
+    return count
 
 
 # --- inventory's answers -----------------------------------------------------------------------------
 
-_ANSWERS = {
-    "reserving": ("inventory.stock_reserved", "approved"),
-    "fulfilling": ("inventory.stock_consumed", "fulfilled"),
-    "releasing": ("inventory.reservation_released", "cancelled"),
-}
-_BACK = {"reserving": "submitted", "fulfilling": "approved", "releasing": "approved"}
 
-
-async def on_posted(
-    session: AsyncSession, row: Row, event_type: str, payload: dict[str, Any], actor: str
+async def _store_reservations(
+    session: AsyncSession, row: Row, payload: dict[str, Any], *, picked_reset: bool
 ) -> None:
-    expected = _ANSWERS.get(row["status"])
-    if expected is None or expected[0] != event_type:
-        return
     for r in payload.get("reservations", []):
         await session.execute(
             text(
                 "INSERT INTO workflow.issue_reservations (tenant_id, id, issue_id, stock_item_id, code, "
                 "sku_id, facility_id, store_id, quantity, open_quantity, status, expiry_date) "
                 "VALUES (:t, :id, :i, :item, :code, :sku, :f, :s, :q, :o, :st, :exp) "
-                "ON CONFLICT (tenant_id, id) DO UPDATE SET "
-                "open_quantity = EXCLUDED.open_quantity, status = EXCLUDED.status"
+                "ON CONFLICT (tenant_id, id) DO UPDATE SET open_quantity = EXCLUDED.open_quantity, "
+                "status = EXCLUDED.status" + (", picked_quantity = 0" if picked_reset else "")
             ),
             {
                 "t": row["tenant_id"],
@@ -481,12 +654,25 @@ async def on_posted(
                 "exp": date.fromisoformat(r["expiry_date"]) if r.get("expiry_date") else None,
             },
         )
-    values: dict[str, Any] = {"status": expected[1], "pending_key": None}
+
+
+async def on_posted(
+    session: AsyncSession, row: Row, event_type: str, payload: dict[str, Any], actor: str
+) -> None:
+    status, action = row["status"], docs.pending_action(row)
     at = datetime.fromisoformat(payload["occurred_at"])
-    if expected[1] == "approved":
-        values["approved_at"] = at
-    if expected[1] == "fulfilled":
-        values["fulfilled_at"] = at
+    if status == "reserving" and event_type == "inventory.stock_reserved":
+        await _store_reservations(session, row, payload, picked_reset=False)
+        hold = (await tenant_settings.load(session, row["tenant_id"])).reservation_hold_days
+        values = {
+            "status": "approved",
+            "pending_key": None,
+            "approved_at": at,
+            "reserved_until": at + timedelta(days=hold) if hold else None,
+        }
+        await docs.update(session, DOC, row, actor, values)
+    elif status == "fulfilling" and event_type == "inventory.stock_consumed":
+        await _store_reservations(session, row, payload, picked_reset=True)
         consumed: dict[str, Decimal] = {}
         for m in payload.get("movements", []):
             consumed[m["sku_id"]] = consumed.get(m["sku_id"], Decimal(0)) + Decimal(m["quantity"])
@@ -498,14 +684,31 @@ async def on_posted(
                 ),
                 {"q": quantity, "t": row["tenant_id"], "i": row["id"], "sku": sku_id},
             )
-    await docs.update(session, DOC, row, actor, values)
+        if await reservations(session, row, active_only=True):
+            await docs.update(
+                session, DOC, row, actor, {"status": "partially_fulfilled", "pending_key": None}
+            )
+        else:
+            values = {"status": "fulfilled", "pending_key": None, "fulfilled_at": at, "reserved_until": None}
+            await docs.update(session, DOC, row, actor, values)
+    elif status == "releasing" and event_type == "inventory.reservation_released":
+        await _store_reservations(session, row, payload, picked_reset=True)
+        if action == "release":
+            done = "cancelled"
+        elif action == "close":
+            done = "closed"
+        else:
+            done = "closed" if await _anything_issued(session, row) else "expired"
+        await docs.update(session, DOC, row, actor, _finished(done))
 
 
 async def on_rejected(session: AsyncSession, row: Row, problem: dict[str, Any], actor: str) -> None:
-    back = _BACK.get(row["status"])
-    if back is None:
+    status = row["status"]
+    if status == "reserving":
+        back = "submitted" if row["approved_by"] is not None else "draft"
+        values: dict[str, Any] = {"status": back, "approved_by": None}
+    elif status in ("fulfilling", "releasing"):
+        values = {"status": "partially_fulfilled" if await _anything_issued(session, row) else "approved"}
+    else:
         return
-    values: dict[str, Any] = {"status": back, "pending_key": None, "last_error": problem}
-    if back == "submitted":
-        values["approved_by"] = None
-    await docs.update(session, DOC, row, actor, values)
+    await docs.update(session, DOC, row, actor, {**values, "pending_key": None, "last_error": problem})

@@ -17,7 +17,10 @@ from .issues import router as issues_router
 from .receipts import router as receipts_router
 from .replica import CATALOG_TOPIC, catalog_handlers
 from .routes import router
+from .scans import router as scans_router
 from .settings import CATALOG_GROUP, INVENTORY_GROUP, Settings
+from .sweeper import Sweeper
+from .tenant_settings import router as tenant_settings_router
 from .transfer_routes import router as transfer_routes_router
 from .transfers import router as transfers_router
 
@@ -41,12 +44,16 @@ def create(
         sources=sources or {},
         dead_letter=dead_letter,
     )
+    sweeper = Sweeper(settings.sweeper_interval_s)
 
     async def on_startup(ctx: AppContext) -> None:
         if settings.consumer_enabled:
             await consumers.start(ctx)
+        if settings.sweeper_enabled:
+            sweeper.start(ctx)
 
     async def on_shutdown(_ctx: AppContext) -> None:
+        await sweeper.stop()
         await consumers.stop()
 
     return create_app(
@@ -55,11 +62,13 @@ def create(
         version=__version__,
         routers=[
             router,
+            tenant_settings_router,
             receipts_router,
             inspections_router,
             issues_router,
             transfer_routes_router,
             transfers_router,
+            scans_router,
         ],
         on_startup=on_startup,
         on_shutdown=on_shutdown,

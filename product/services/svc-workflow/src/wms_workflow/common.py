@@ -44,6 +44,10 @@ NonNegative = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 ReasonCode = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+# A stock, pack or lot code as printed on a label (also what a scanner sends).
+StockCode = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+]
 _SIX = Decimal("0.000001")
 # Every quantity leaves the API as a string with the storage precision (6 decimals), whatever produced it.
 Qty = Annotated[Decimal, PlainSerializer(lambda d: str(Decimal(d).quantize(_SIX)), return_type=str)]

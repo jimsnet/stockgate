@@ -11,11 +11,13 @@ ITEM = str(uuid.uuid4())
 TRANSIT = "60000000-0000-4000-8000-000000000001"
 
 
-def transit(sku_id: str = NUT, qc_status: str = "passed") -> dict[str, Any]:
+def transit(
+    sku_id: str = NUT, qc_status: str = "passed", transit_id: str = TRANSIT, code: str = "L-20261006-001"
+) -> dict[str, Any]:
     return {
-        "id": TRANSIT,
+        "id": transit_id,
         "stock_item_id": ITEM,
-        "code": "L-20261006-001",
+        "code": code,
         "sku_id": sku_id,
         "qc_status": qc_status,
         "quantity": "5.000000",
@@ -26,6 +28,10 @@ def transit(sku_id: str = NUT, qc_status: str = "passed") -> dict[str, Any]:
         "status": "in_transit",
         "expiry_date": None,
     }
+
+
+def arrived(sku_id: str = NUT, transit_id: str = TRANSIT) -> dict[str, Any]:
+    return {**transit(sku_id, transit_id=transit_id), "status": "received"}
 
 
 def body(src_store: str = MAIN, dst_store: str = PROD, sku_id: str = NUT, **extra: Any) -> dict[str, Any]:
@@ -76,7 +82,7 @@ async def test_custody_transfer_ships_and_is_received(env: Env) -> None:
     await env.reject(tx, "TRANSIT_CLOSED")
     assert ok(await env.get(f"/transfers/{transfer['id']}"))["status"] == "in_transit"
     ok(await env.post(f"/transfers/{transfer['id']}/receive"), 202)
-    await env.answer("inventory.transfer_received", await env.last_request())
+    await env.answer("inventory.transfer_received", await env.last_request(), transit=[arrived()])
     received = ok(await env.get(f"/transfers/{transfer['id']}"))
     assert (received["status"], received["transit"][0]["status"]) == ("received", "received")
     assert received["inspection_id"] is None
@@ -102,7 +108,10 @@ async def test_re_qc_route_opens_an_inspection_on_receipt(env: Env) -> None:
     tx = await env.last_request()
     assert tx["lines"] == [{"transit_id": TRANSIT, "re_qc": True}]
     await env.answer(
-        "inventory.transfer_received", tx, movements=[movement(ITEM, BOLT, "5", "pending", store=PROD)]
+        "inventory.transfer_received",
+        tx,
+        movements=[movement(ITEM, BOLT, "5", "pending", store=PROD)],
+        transit=[arrived(BOLT)],
     )
     received = ok(await env.get(f"/transfers/{transfer['id']}"))
     inspection = ok(await env.get(f"/inspections/{received['inspection_id']}"))
@@ -118,8 +127,11 @@ async def test_moving_out_of_the_archive_needs_a_reason_a_supervisor_and_approva
     assert (transfer["route_code"], transfer["requires_approval_role"]) == ("FROM-ARCHIVE", "supervisor")
     assert (await env.post(f"/transfers/{transfer['id']}/ship")).json()["code"] == "APPROVAL_REQUIRED"
     assert (await env.post(f"/transfers/{transfer['id']}/approve")).status_code == 403
-    approved = ok(await env.post(f"/transfers/{transfer['id']}/approve", headers=env.supervisor))
-    assert (approved["status"], approved["approved_by"]) == ("approved", "supervisor-1")
+    own = await env.post(f"/transfers/{transfer['id']}/approve", headers=env.supervisor)
+    assert (own.status_code, own.json()["code"]) == (403, "SELF_APPROVAL")
+    other = env.auth(["supervisor"], sub="supervisor-2")
+    approved = ok(await env.post(f"/transfers/{transfer['id']}/approve", headers=other))
+    assert (approved["status"], approved["approved_by"]) == ("approved", "supervisor-2")
     ok(await env.post(f"/transfers/{transfer['id']}/ship"), 202)
     tx = await env.last_request()
     assert tx["reason"] == "Back into use"

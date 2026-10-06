@@ -4,7 +4,11 @@ draft → (approve, when the route asks for it) approved → (ship) shipping →
 receiving → received. Shipping takes the stock out of the source position (inventory keeps it in transit);
 receiving puts it into the destination, back into QC when the route says so (an inspection opens). The kind
 follows from what changes: relocation (facility), custody (store) or both. Taking stock out of a store
-that is not allocatable (archive, quarantine…) needs a reason and a supervisor.
+that is not allocatable (archive, quarantine…) needs a reason and a supervisor. Nobody approves their own
+transfer unless the tenant allows it.
+
+Scanning: at the source, scanned stock items are added to a draft; at the destination, scanning confirms
+what physically arrived, and receiving may take only the confirmed stock (the rest stays in transit).
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from wms_common.errors import Conflict, Forbidden, ProblemError
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
-from . import inspections
+from . import inspections, tenant_settings
 from .common import (
     ADMIN_ROLES,
     APPROVE_ROLES,
@@ -39,6 +43,7 @@ from .common import (
     Reader,
     Row,
     ShortText,
+    StockCode,
     check_precision,
     like_pattern,
     require_active,
@@ -61,6 +66,7 @@ class TransferLineIn(Body):
 
     sku_id: UUID
     stock_item_id: UUID | None = None
+    code: StockCode | None = None  # the chosen stock item's code, for display
     qc_status: QcStatus = "passed"
     quantity: Quantity
 
@@ -80,11 +86,16 @@ class TransferIn(Body):
         return self
 
 
+class ReceiveIn(Body):
+    only_confirmed: bool = False  # receive only what was confirmed by scanning; the rest stays in transit
+
+
 class TransferLineOut(BaseModel):
     line_no: int
     sku_id: UUID
     sku_code: str
     stock_item_id: UUID | None
+    code: str | None
     qc_status: QcStatus
     quantity: Qty
 
@@ -98,6 +109,8 @@ class TransitOut(BaseModel):
     quantity: Qty
     status: Literal["in_transit", "received"]
     expiry_date: date | None
+    confirmed_by: str | None
+    confirmed_at: datetime | None
 
 
 class TransferSummary(BaseModel):
@@ -181,10 +194,11 @@ async def _write_lines(
         await session.execute(
             text(
                 "INSERT INTO workflow.transfer_lines (tenant_id, transfer_id, line_no, sku_id, "
-                "stock_item_id, qc_status, quantity) VALUES (:t, :i, :n, :sku, :item, :qc, :q)"
+                "stock_item_id, code, qc_status, quantity) VALUES (:t, :i, :n, :sku, :item, :code, :qc, :q)"
             ),
             {
                 "t": tenant_id,
+                "code": line.code if line.stock_item_id is not None else None,
                 "i": transfer_id,
                 "n": n,
                 "sku": line.sku_id,
@@ -257,7 +271,7 @@ async def _out(session: AsyncSession, row: Row) -> TransferOut:
     )
 
 
-async def _visible(
+async def visible(
     session: AsyncSession, principal: Principal, transfer_id: UUID, *, lock: bool = False
 ) -> Row:
     """Either end in the caller's scope makes a transfer visible."""
@@ -370,7 +384,7 @@ async def list_transfers(
 async def get_transfer(
     transfer_id: UUID, principal: Reader, session: Session, response: Response
 ) -> TransferOut:
-    return _respond(response, await _out(session, await _visible(session, principal, transfer_id)))
+    return _respond(response, await _out(session, await visible(session, principal, transfer_id)))
 
 
 @router.put("/transfers/{transfer_id}", summary="Replace a draft transfer (the route is chosen again)")
@@ -382,7 +396,7 @@ async def replace_transfer(
     response: Response,
     if_match: IfMatch = None,
 ) -> TransferOut:
-    row = await _visible(session, principal, transfer_id, lock=True)
+    row = await visible(session, principal, transfer_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     derived = await _check(session, principal, body)
@@ -409,7 +423,7 @@ async def replace_transfer(
 async def approve_transfer(
     transfer_id: UUID, principal: Approver, session: Session, response: Response, if_match: IfMatch = None
 ) -> TransferOut:
-    row = await _visible(session, principal, transfer_id, lock=True)
+    row = await visible(session, principal, transfer_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
     role = row["requires_approval_role"]
@@ -417,6 +431,7 @@ async def approve_transfer(
         raise Conflict("This transfer's route needs no approval", code="APPROVAL_NOT_REQUIRED")
     if role == "tenant_admin" and not principal.has_any_role(*ADMIN_ROLES):
         raise Forbidden("This route needs a tenant admin's approval", code="ROLE_NOT_ALLOWED")
+    await tenant_settings.require_not_own(session, principal, row, "transfer")
     values = {"status": "approved", "approved_by": principal.user_id, "approved_at": datetime.now(UTC)}
     row = await docs.update(session, DOC, row, principal.user_id, values)
     return _respond(response, await _out(session, row))
@@ -426,7 +441,7 @@ async def approve_transfer(
 async def ship_transfer(
     transfer_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
 ) -> TransferOut:
-    row = await _visible(session, principal, transfer_id, lock=True)
+    row = await visible(session, principal, transfer_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft", "approved")
     if row["status"] == "draft" and row["requires_approval_role"] is not None:
@@ -471,17 +486,25 @@ async def ship_transfer(
     "/transfers/{transfer_id}/receive", status_code=202, summary="Receive: stock enters the destination"
 )
 async def receive_transfer(
-    transfer_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
+    transfer_id: UUID,
+    principal: Operator,
+    session: Session,
+    response: Response,
+    body: ReceiveIn | None = None,
+    if_match: IfMatch = None,
 ) -> TransferOut:
-    row = await _visible(session, principal, transfer_id, lock=True)
+    row = await visible(session, principal, transfer_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "in_transit")
     await _require_end(session, principal, row["to_facility_id"])
+    only_confirmed = body is not None and body.only_confirmed
     lines = [
         {"transit_id": str(t["id"]), "re_qc": row["re_qc"]}
         for t in await _transit(session, row)
-        if t["status"] == "in_transit"
+        if t["status"] == "in_transit" and (t["confirmed_at"] is not None or not only_confirmed)
     ]
+    if not lines:
+        raise Conflict("No arrived stock has been confirmed by scanning yet", code="NOTHING_CONFIRMED")
     row = await docs.request_posting(
         session,
         principal,
@@ -498,11 +521,104 @@ async def receive_transfer(
 async def cancel_transfer(
     transfer_id: UUID, principal: Operator, session: Session, response: Response, if_match: IfMatch = None
 ) -> TransferOut:
-    row = await _visible(session, principal, transfer_id, lock=True)
+    row = await visible(session, principal, transfer_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft", "approved")
     row = await docs.update(session, DOC, row, principal.user_id, {"status": "cancelled"})
     return _respond(response, await _out(session, row))
+
+
+# --- scanning --------------------------------------------------------------------------------------------
+
+
+def code_match(column: str, code: str, params: dict[str, Any]) -> str:
+    """SQL matching a scanned code: the stock item itself, or every item of a pack (``<pack>-…``)."""
+    params["_code"] = code
+    params["_code_prefix"] = code.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "-%"
+    return f"({column} = :_code OR {column} LIKE :_code_prefix ESCAPE '\\')"
+
+
+async def scan_add(
+    session: AsyncSession,
+    principal: Principal,
+    transfer_id: UUID,
+    *,
+    code: str,
+    stock_item_id: UUID,
+    sku_id: UUID,
+    quantity: Quantity,
+    qc_status: QcStatus,
+) -> Row:
+    """Add a scanned stock item to a draft (the same item again adds to its line)."""
+    row = await visible(session, principal, transfer_id, lock=True)
+    docs.require_status(row, "draft")
+    await _require_end(session, principal, row["from_facility_id"])
+    check_precision(await Catalog(session, principal.tenant_id).sku(sku_id), quantity)
+    lines = await _lines(session, row)
+    same = next((line for line in lines if line["stock_item_id"] == stock_item_id), None)
+    if same is not None:
+        await session.execute(
+            text(
+                "UPDATE workflow.transfer_lines SET quantity = quantity + :q "
+                "WHERE tenant_id = :t AND transfer_id = :i AND line_no = :n"
+            ),
+            {"q": quantity, "t": row["tenant_id"], "i": row["id"], "n": same["line_no"]},
+        )
+    else:
+        if len(lines) >= 500:
+            raise ProblemError("A transfer holds at most 500 lines", status=422, code="TOO_MANY_LINES")
+        await session.execute(
+            text(
+                "INSERT INTO workflow.transfer_lines (tenant_id, transfer_id, line_no, sku_id, "
+                "stock_item_id, code, qc_status, quantity) VALUES (:t, :i, :n, :sku, :item, :code, :qc, :q)"
+            ),
+            {
+                "t": row["tenant_id"],
+                "i": row["id"],
+                "n": max((line["line_no"] for line in lines), default=0) + 1,
+                "sku": sku_id,
+                "item": stock_item_id,
+                "code": code,
+                "qc": qc_status,
+                "q": quantity,
+            },
+        )
+    return await docs.update(session, DOC, row, principal.user_id, {"last_error": None})
+
+
+async def scan_confirm(
+    session: AsyncSession, principal: Principal, transfer_id: UUID, code: str
+) -> tuple[Row, int]:
+    """Confirm that scanned in-transit stock physically arrived; returns how many items the code covers."""
+    row = await visible(session, principal, transfer_id, lock=True)
+    docs.require_status(row, "in_transit")
+    await _require_end(session, principal, row["to_facility_id"])
+    params: dict[str, Any] = {"t": row["tenant_id"], "i": row["id"], "a": principal.user_id}
+    where = code_match("code", code, params)
+    matched = (
+        await session.execute(
+            text(
+                "SELECT count(*) FROM workflow.transfer_transit "  # noqa: S608
+                f"WHERE tenant_id = :t AND transfer_id = :i AND status = 'in_transit' AND {where}"
+            ),
+            params,
+        )
+    ).scalar_one()
+    if not matched:
+        raise ProblemError(
+            "This code is not in transit on this transfer", status=404, code="NOT_IN_TRANSIT",
+            extras={"code": code},
+        )  # fmt: skip
+    await session.execute(
+        text(
+            "UPDATE workflow.transfer_transit SET confirmed_by = :a, confirmed_at = now() "  # noqa: S608
+            f"WHERE tenant_id = :t AND transfer_id = :i AND status = 'in_transit' AND confirmed_at IS NULL "
+            f"AND {where}"
+        ),
+        params,
+    )
+    row = await docs.update(session, DOC, row, principal.user_id, {})
+    return row, int(matched)
 
 
 # --- inventory's answers -----------------------------------------------------------------------------
@@ -537,16 +653,19 @@ async def on_posted(
             session, DOC, row, actor, {"status": "in_transit", "pending_key": None, "shipped_at": at}
         )
     elif row["status"] == "receiving" and event_type == "inventory.transfer_received":
+        received = [t["id"] for t in payload.get("transit", [])]
         await session.execute(
             text(
                 "UPDATE workflow.transfer_transit SET status = 'received' "
-                "WHERE tenant_id = :t AND transfer_id = :i"
+                "WHERE tenant_id = :t AND transfer_id = :i AND CAST(id AS text) = ANY(:ids)"
             ),
-            {"t": row["tenant_id"], "i": row["id"]},
+            {"t": row["tenant_id"], "i": row["id"], "ids": received},
         )
-        row = await docs.update(
-            session, DOC, row, actor, {"status": "received", "pending_key": None, "received_at": at}
-        )
+        still = [t for t in await _transit(session, row) if t["status"] == "in_transit"]
+        values: dict[str, Any] = {"status": "in_transit" if still else "received", "pending_key": None}
+        if not still:
+            values["received_at"] = at
+        row = await docs.update(session, DOC, row, actor, values)
         await inspections.open_for(session, row, DOC, payload.get("movements", []), actor)
 
 
