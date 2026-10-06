@@ -126,49 +126,110 @@ Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are 
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/inventory/v1/balances` | Filter by facility/sku |
-| GET | `/api/inventory/v1/lots` | Lot list / search |
-| GET | `/api/inventory/v1/serials` | Serial list / search |
-| GET | `/api/inventory/v1/ledger` | Movement history |
+All reads are open to every tenant role and filtered to the caller's facility scope. `facility_id` filters mean "this facility and everything below it". Quantities are decimal strings; responses always carry 6 decimals (`"12.500000"`). Lists use the `{items, total, limit, offset}` page shape.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/inventory/v1/balances` | Per SKU and position: `on_hand`, `pending_qc`, `qc_failed`, `reserved`, `expired`, `available`. Filters `sku_id`, `facility_id`, `store_id` |
+| GET | `/api/inventory/v1/stock` | Stock on hand by lot, expiry group or serial unit (with QC state, reserved, expiry, `expired`). Filters `sku_id`, `facility_id`, `store_id`, `pack_id`, `kind`, `qc_status`, `q` (code), `expires_before`; `order` = `expiry` \| `code` \| `received` |
+| GET | `/api/inventory/v1/packs` | Packs with stock left: `quantity_remaining`, `expiry_summary` (`uniform` \| `mixed` \| `none`), `earliest_expiry`, `distinct_expiries`. Filters `sku_id`, `facility_id`, `q` |
+| GET | `/api/inventory/v1/packs/{id}` | A pack with its contents (expiry groups or units) |
+| GET | `/api/inventory/v1/ledger` | Movements, newest first. Filters `sku_id`, `facility_id`, `store_id`, `stock_item_id`, `transaction_id`, `document_id` |
+| GET | `/api/inventory/v1/reservations` | Filters `document_type`, `document_id`, `sku_id`, `status` |
 | POST | `/api/inventory/v1/allocations/preview` | FEFO/FIFO preview (no write) |
-| POST | `/api/inventory/v1/transactions` | Internal command API for posting ledger batches |
-| GET | `/api/inventory/v1/dashboard` | Aggregates for overview |
+| POST | `/api/inventory/v1/transactions` | The one command API that changes stock |
+| GET | `/api/inventory/v1/transactions/{id}` | The stored result of a transaction |
+
+Not built yet: `/dashboard` (aggregates for the overview page).
+
+### Transactions
+
+`POST /transactions` takes one transaction of a given `kind` with 1–500 `lines` and posts it atomically: every line succeeds or nothing is stored. Common fields: `idempotency_key` (8–128 of `A-Za-z0-9._:-`, unique per tenant), optional `document_type` + `document_id` (together), optional `reason`.
+
+| `kind` | Who may post | Line fields | Effect |
+|---|---|---|---|
+| `receipt` | `service_worker` | `sku_id`, `facility_id`, `store_id`? (default store), `quantity`, `lot_code`?, `expiry_date`?, `block_size`?, `groups`? `[{quantity, expiry_date}]`, `unit_expiry`? `[date]` | Creates lots, packs, groups or units (see the data model). Stock lands in `pending` when the SKU requires QC, otherwise `passed` |
+| `qc` | `service_worker` | `stock_item_id` or `pack_id`, `facility_id`, `store_id`, `quantity`? (item only; default all pending), `decision` `pass` \| `fail`, `reason_code`? | Moves pending stock to `passed` or `failed` |
+| `consumption` | `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `quantity`, `reservation_id`? | Takes passed, unexpired stock from an allocatable store; with a reservation it uses the reserved part first |
+| `adjustment` | admins, `supervisor`, `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `qc_status`, `delta` (signed, not zero) | Corrects a quantity; `reason` is required |
+| `serialize` | `service_worker` | `stock_item_id` (a serialize-on-demand group), `facility_id`, `store_id`, `qc_status` (default `passed`), `quantity` (units) | Splits units off the group as `{pack}-{n}`, numbering on from the highest index |
+| `reserve` | `service_worker` | either a pick (`stock_item_id`, `facility_id`, `store_id`) or `sku_id` + `strategy`; `quantity` | Reserves available stock for the transaction's document (required) |
+| `release` | `service_worker` | `reservation_id`, `quantity`? (default all open) | Gives reserved stock back |
+
+Other roles get `403 ROLE_NOT_ALLOWED`: stock changes through documents, which the workflow service (P2-F) posts with its service account.
+
+The response (`201`) lists `movements` (per stock item and position: `from_status` → `to_status`, quantity, ledger kind), created `packs` and `stock_items`, and touched `reservations`. Sending the same key with the same body again returns the stored response with `200` and header `Idempotent-Replayed: true`; the same key with a different body gives `409 IDEMPOTENCY_KEY_REUSED`.
+
+```json
+{
+  "kind": "receipt",
+  "idempotency_key": "rcpt-2026-10-06-0001",
+  "document_type": "inbound_receipt",
+  "document_id": "...",
+  "lines": [
+    { "sku_id": "...", "facility_id": "...", "quantity": "50",
+      "groups": [ { "quantity": "30", "expiry_date": "2027-03-01" },
+                  { "quantity": "15", "expiry_date": "2027-06-01" },
+                  { "quantity": "5",  "expiry_date": "2027-09-01" } ] }
+  ]
+}
+```
+
+| Code | Status | Meaning |
+|---|---|---|
+| `SKU_NOT_FOUND`, `FACILITY_NOT_FOUND`, `STORE_NOT_FOUND` | 422 | Not (yet) in inventory's copy of the catalog |
+| `STOCK_ITEM_NOT_FOUND`, `PACK_NOT_FOUND`, `RESERVATION_NOT_FOUND`, `TRANSACTION_NOT_FOUND` | 404 | Unknown id (or outside the caller's facility scope) |
+| `QUANTITY_PRECISION` | 422 | More decimals than the SKU's unit allows, or a fraction of a serialized unit |
+| `FIELD_NOT_APPLICABLE` | 422 | The field does not fit the SKU's tracking mode (for example `groups` on a lot SKU) |
+| `GROUPS_TOTAL_MISMATCH`, `UNIT_EXPIRY_COUNT`, `TOO_MANY_UNITS` | 422 | Groups must add up to the quantity; one `unit_expiry` per unit; at most 10 000 units per line |
+| `SKU_INACTIVE`, `FACILITY_INACTIVE`, `STORE_INACTIVE` | 409 | Cannot receive into inactive master data |
+| `DEFAULT_STORE_UNKNOWN` | 409 | No `store_id` given and no default store is known yet |
+| `LOT_EXPIRY_MISMATCH` | 409 | Topping up a lot with a different expiry |
+| `NOTHING_PENDING_QC` | 409 | No pending stock to decide on |
+| `INSUFFICIENT_STOCK` | 409 | Extras `available`, `requested`, `code` |
+| `QC_PENDING`, `QC_FAILED` | 409 | The stock exists but is not released |
+| `STOCK_EXPIRED`, `STORE_NOT_ALLOCATABLE` | 409 | Expired stock and stock in a non-allocatable store cannot be used |
+| `RESERVATION_MISMATCH`, `RESERVATION_CLOSED` | 409 | The reservation does not cover this stock, or is no longer open |
+| `SERIAL_QUANTITY` | 409 | A serial unit can only ever hold 1 |
+| `NOT_SERIALIZABLE` | 409 | Only groups of serialize-on-demand SKUs can be serialized |
+| `ROLE_NOT_ALLOWED` | 403 | The caller's role may not post this kind |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | See above |
 
 ### Allocation preview request
 
 ```json
 {
   "sku_id": "...",
-  "facility_scope_id": "...",
   "quantity": "120",
-  "strategy": "fefo"
+  "strategy": "fefo",
+  "facility_id": "...",
+  "store_id": "..."
 }
 ```
+
+`facility_id` (a subtree) and `store_id` are optional. FEFO orders by expiry date (no expiry last), then receipt time and code; FIFO by receipt time and code. Only passed, unreserved, unexpired stock in active allocatable stores within the caller's scope counts.
 
 ### Allocation preview response
 
 ```json
 {
+  "sku_id": "...",
   "strategy": "fefo",
-  "requested": "120",
-  "allocatable": "120",
+  "requested": "120.000000",
+  "allocatable": "110.000000",
+  "shortage": "10.000000",
   "picks": [
-    { "kind": "lot", "lot_id": "...", "lot_code": "L-01", "expiry_at": "2026-11-01T00:00:00Z", "quantity": "80" },
-    { "kind": "expiry_group", "expiry_group_id": "...", "group_code": "PK-0091-G1", "pack_id": "...", "expiry_at": "2026-12-15T00:00:00Z", "quantity": "30" },
-    { "kind": "serial_item", "serial_item_id": "...", "serial_number": "ITEM-10042-7", "expiry_at": "2027-01-10T00:00:00Z", "quantity": "1" }
+    { "kind": "lot", "stock_item_id": "...", "code": "L-20261001-001", "pack_id": null, "pack_code": null,
+      "facility_id": "...", "facility_code": "WH-01", "store_id": "...", "store_code": "MAIN",
+      "expiry_date": "2026-11-01", "quantity": "80.000000" },
+    { "kind": "expiry_group", "stock_item_id": "...", "code": "P-000091-G1", "pack_id": "...", "pack_code": "P-000091",
+      "facility_id": "...", "facility_code": "WH-01", "store_id": "...", "store_code": "MAIN",
+      "expiry_date": "2026-12-15", "quantity": "30.000000" }
   ]
 }
 ```
 
-Each pick is a lot, an expiry group, or a serial unit (by SKU `tracking_mode`); the pack itself is never a pick. Response also lists `pack_id` for operator guidance.
-
-### Packs and supplier QR (inventory)
-
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/api/inventory/v1/packs` | List/search packs (`expiry_summary`: `uniform|mixed|none`) |
-| GET | `/api/inventory/v1/packs/{id}` | Pack with its units / expiry groups |
-| GET | `/api/inventory/v1/expiry-groups` | Groups by SKU/facility/expiry (near-expiry views) |
+Each pick is a lot, an expiry group or a serial unit; the pack itself is never a pick, but `pack_code` tells the operator which container to open. A pick can be passed unchanged to a `reserve` line.
 
 Stores (custody units) are catalog APIs, see §3.
 
@@ -279,12 +340,14 @@ App may expose:
 | `inventory.qc_passed` | QC cleared stock to available |
 | `inventory.qc_failed` | QC rejected stock |
 | `inventory.stock_consumed` | Issue fulfilled / scan consumed |
+| `inventory.units_serialized` | Units of a serialize-on-demand pack got their own codes |
+| `inventory.stock_reserved` / `inventory.reservation_released` | Stock reserved for a document / given back |
 | `workflow.transfer_ship_requested` | User/scan shipped a transfer (inventory posts transfer_out) |
 | `inventory.transfer_shipped` | Inventory posted the out leg; transfer is in transit |
 | `inventory.transfer_rejected` | Inventory refused (e.g. insufficient available stock) |
 | `workflow.transfer_receive_requested` | Destination confirmed receipt (inventory posts transfer_in) |
 | `inventory.transfer_received` | Inventory posted the in leg; transfer complete |
-| `inventory.adjusted` | Cycle count adjustment |
+| `inventory.adjusted` | Stock correction (cycle count or supervisor) |
 | `platform.branding_updated` | Branding change |
 | `catalog.<aggregate>_created` / `catalog.<aggregate>_updated` | Facility, store, store_kind, department, uom or sku changed (topic `wms.catalog.events`). Payload is the full record plus `changed` (field names) on updates, so consumers can keep a local copy without calling back |
 

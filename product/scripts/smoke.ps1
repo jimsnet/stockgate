@@ -64,6 +64,27 @@ foreach ($svc in $Services) {
         $write = StatusOf { Invoke-RestMethod -Method Post "$url/facilities" -Headers $auth -ContentType 'application/json' -Body '{"code":"SMOKE","name":"x","type":"warehouse"}' }
         Check 'service account cannot change master data' ($write -eq 403)
     }
+    if ($svc -eq 'inventory') {
+        Check 'balances answer' ((StatusOf { Invoke-RestMethod "$url/balances" -Headers $auth }) -eq 200)
+        Check 'packs answer' ((StatusOf { Invoke-RestMethod "$url/packs" -Headers $auth }) -eq 200)
+        $receipt = @{
+            kind = 'receipt'; idempotency_key = "smoke-$([guid]::NewGuid())"
+            lines = @(@{ sku_id = [guid]::NewGuid(); facility_id = [guid]::NewGuid(); quantity = '1' })
+        } | ConvertTo-Json -Depth 4
+        $bad = StatusOf { Invoke-RestMethod -Method Post "$url/transactions" -Headers $auth -ContentType 'application/json' -Body $receipt }
+        Check 'receipt of an unknown SKU -> 422 (nothing posted)' ($bad -eq 422)
+        $sku = @((Invoke-RestMethod "$Base/api/catalog/v1/skus?limit=1" -Headers $auth).items) | Select-Object -First 1
+        if ($sku) {
+            # the copy is filled from wms.catalog.events; allow the consumer a moment after a fresh start
+            $preview = @{ sku_id = $sku.id; quantity = '1'; strategy = 'fefo' } | ConvertTo-Json
+            $status = 0
+            for ($i = 0; $i -lt 15 -and $status -ne 200; $i++) {
+                $status = StatusOf { Invoke-RestMethod -Method Post "$url/allocations/preview" -Headers $auth -ContentType 'application/json' -Body $preview }
+                if ($status -ne 200) { Start-Sleep 2 }
+            }
+            Check 'catalog SKU is known to inventory (allocation preview)' ($status -eq 200) "status $status"
+        }
+    }
     $probe = if ($svc -eq 'platform') { "$url/me" } else { "$url/info" }
     Check 'no token -> 401' ((StatusOf { Invoke-RestMethod $probe }) -eq 401)
     Check 'garbage token -> 401' ((StatusOf { Invoke-RestMethod $probe -Headers @{ Authorization = 'Bearer a.b.c' } }) -eq 401)

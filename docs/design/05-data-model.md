@@ -134,115 +134,100 @@ catalog.skus (
 
 ### inventory
 
+As built in P2-D01–D07 (migration `0002_stock`). Every table has the primary key `(tenant_id, id)` and its foreign keys include `tenant_id`. Quantities are `NUMERIC(18,6)`.
+
+**Local copy of catalog master data.** Inventory cannot read the `catalog` schema. It keeps the fields it needs in its own tables, filled from `wms.catalog.events` (consumer group `wms.inventory.catalog-events`, inbox table `inventory.inbox`). An event is applied only when its `version` is newer than the stored one, so replays and out-of-order delivery are harmless. The topic is compacted, so a new or reset consumer can rebuild the whole copy.
+
 ```sql
-inventory.lots (
-  ...
-  qty_on_hand NUMERIC(18,6) NOT NULL,
-  qty_pending_qc NUMERIC(18,6) NOT NULL DEFAULT 0,
-  qty_qc_failed NUMERIC(18,6) NOT NULL DEFAULT 0,
-  qty_reserved NUMERIC(18,6) NOT NULL DEFAULT 0,
-  ...
+inventory.uoms       (tenant_id, id, code, decimal_places, status, version)        -- UNIQUE (tenant_id, code)
+inventory.skus       (tenant_id, id, sku_code, name, tracking_mode, serialize_on, base_uom_code,
+                      shelf_life_days, default_block_size, requires_qc, re_qc_on_transfer, status, version)
+inventory.facilities (tenant_id, id, code, name, type, path COLLATE "C", status, version)
+inventory.stores     (tenant_id, id, code, name, kind_code, allocatable, is_default, status, version)
+```
+
+**Stock identity.** A *stock item* is what allocation picks and what carries expiry. A *pack* is only a container: its quantity and expiry are derived from its items.
+
+```sql
+inventory.packs (
+  tenant_id, id, sku_id,
+  code TEXT NOT NULL,                  -- base code B (P-000123); units are B-1..B-N, groups B-G1..
+  received_quantity NUMERIC(18,6) NOT NULL CHECK (received_quantity > 0),
+  transaction_id UUID NOT NULL, received_at TIMESTAMPTZ NOT NULL,
+  UNIQUE (tenant_id, code)
 );
 
-inventory.packs (  -- block of N units
-  id UUID PK,
-  tenant_id UUID NOT NULL,
-  sku_id UUID NOT NULL,
-  facility_id UUID NOT NULL,
-  base_item_code CITEXT NOT NULL,
-  block_size INT NOT NULL,
-  qr_identity_id UUID NULL,
-  qc_status TEXT NOT NULL,          -- pending|passed|failed
-  status TEXT NOT NULL,
-  -- NO expiry_at and NO authoritative qty here: a pack is a container.
-  -- Expiry and remaining qty live on serial_items / expiry_groups.
-  ...
+inventory.stock_items (
+  tenant_id, id, sku_id,
+  kind TEXT NOT NULL,                  -- lot | expiry_group | serial_item
+  code TEXT NOT NULL,                  -- lot code, B-G<n> or B-<n>
+  pack_id UUID NULL,                   -- NULL exactly for lots
+  unit_index INT NULL,                 -- set exactly for serial units (1..N)
+  expiry_date DATE NULL,               -- a day, not an instant; NULL = does not expire
+  received_at TIMESTAMPTZ NOT NULL, transaction_id UUID NOT NULL
+);
+-- unique: lots (tenant_id, sku_id, code); other kinds (tenant_id, code); units (tenant_id, pack_id, unit_index)
+```
+
+| SKU `tracking_mode` | Stock items created by a receipt |
+|---|---|
+| `lot_quantity` | One lot per lot code; receiving the same code again tops it up (same expiry required) |
+| `expiry_group` | One pack with one expiry group per expiry (`groups`), or several packs of `block_size` |
+| `serialized_item`, `serialize_on = receive` | Packs of `block_size` units, one serial item per unit |
+| `serialized_item`, `serialize_on = demand` | Packs holding one group; a later `serialize` transaction turns units into serial items |
+
+**Quantities.** A *holding* is the quantity of one stock item at one position (facility, store) in one QC state. Balances are a view over holdings, so they cannot drift.
+
+```sql
+inventory.holdings (
+  tenant_id, id, stock_item_id, sku_id, facility_id, store_id,
+  qc_status TEXT NOT NULL,             -- pending | passed | failed
+  quantity NUMERIC(18,6) NOT NULL CHECK (quantity >= 0),
+  reserved NUMERIC(18,6) NOT NULL DEFAULT 0,
+  UNIQUE (tenant_id, stock_item_id, facility_id, store_id, qc_status),
+  CHECK (reserved >= 0 AND reserved <= quantity AND (qc_status = 'passed' OR reserved = 0))
 );
 
-inventory.expiry_groups (  -- sub-lot of a pack for bulk SKUs; mixed expiry in one pack
-  id UUID PK,
-  tenant_id UUID NOT NULL,
-  pack_id UUID NOT NULL,
-  sku_id UUID NOT NULL,
-  facility_id UUID NOT NULL,
-  group_code CITEXT NOT NULL,       -- e.g. base_item_code || '-G' || n
-  qty_total NUMERIC(18,6) NOT NULL,
-  qty_remaining NUMERIC(18,6) NOT NULL,
-  expiry_at TIMESTAMPTZ NULL,
-  qc_status TEXT NOT NULL,
-  qr_identity_id UUID NULL,
-  received_at TIMESTAMPTZ NOT NULL,
-  UNIQUE (tenant_id, group_code)
+VIEW inventory.balances  -- per (tenant, sku, facility, store) with stock on hand
+  on_hand, pending_qc, qc_failed, reserved,
+  expired,    -- passed stock whose expiry_date is before today
+  available   -- passed, not expired, in an active allocatable store, minus reserved
+```
+
+**Transactions, ledger and reservations.**
+
+```sql
+inventory.transactions (
+  tenant_id, id,
+  idempotency_key TEXT NOT NULL,       -- UNIQUE (tenant_id, idempotency_key)
+  kind TEXT NOT NULL,                  -- receipt | qc | consumption | adjustment | serialize | reserve | release
+  document_type TEXT NULL, document_id UUID NULL, reason TEXT NULL,
+  request_hash TEXT NOT NULL,          -- sha256 of the request; a reused key with another body is refused
+  result JSONB NULL,                   -- the response, returned again on a replay
+  actor TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL
 );
 
-inventory.serial_items (
-  ...
-  base_item_code CITEXT NOT NULL,
-  unit_index INT NULL,              -- 1..N when from set
-  serial_number CITEXT NOT NULL,    -- often base_item_code || '-' || unit_index
-  pack_id UUID NULL,
-  expiry_at TIMESTAMPTZ NULL,       -- per unit; may differ within the same pack
-  qr_identity_id UUID NULL,
-  qc_status TEXT NOT NULL,
-  status TEXT NOT NULL,
-  ...
-  UNIQUE (tenant_id, serial_number)
-);
-
-inventory.balances (
-  ...
-  qty_on_hand NUMERIC(18,6) NOT NULL,
-  qty_pending_qc NUMERIC(18,6) NOT NULL DEFAULT 0,
-  qty_qc_failed NUMERIC(18,6) NOT NULL DEFAULT 0,
-  qty_reserved NUMERIC(18,6) NOT NULL,
-  qty_in_transit NUMERIC(18,6) NOT NULL DEFAULT 0,
-  qty_quarantined NUMERIC(18,6) NOT NULL DEFAULT 0,
-  -- available is derived or stored as QC-cleared on-hand - reserved
-  ...
+inventory.ledger_entries (             -- append-only (trigger); corrections are new entries
+  tenant_id, id, transaction_id, occurred_at,
+  sku_id, stock_item_id, facility_id, store_id, qc_status,
+  direction TEXT NOT NULL,             -- in | out
+  quantity NUMERIC(18,6) NOT NULL CHECK (quantity > 0),
+  kind TEXT NOT NULL,                  -- receipt | qc_pass | qc_fail | consumption | adjustment | serialize
+  document_type TEXT NULL, document_id UUID NULL, actor TEXT NOT NULL
 );
 
 inventory.reservations (
-  id UUID PK,
-  tenant_id UUID NOT NULL,
-  sku_id UUID NOT NULL,
-  facility_id UUID NOT NULL,
-  lot_id UUID NULL,
-  serial_item_id UUID NULL,
-  pack_id UUID NULL,
-  expiry_group_id UUID NULL,
-  quantity NUMERIC(18,6) NOT NULL,
-  document_type TEXT NOT NULL,
-  document_id UUID NOT NULL,
-  status TEXT NOT NULL,
-  expires_at TIMESTAMPTZ NULL,
-  created_at TIMESTAMPTZ NOT NULL
+  tenant_id, id, holding_id, stock_item_id, sku_id, facility_id, store_id,
+  quantity NUMERIC(18,6) NOT NULL, open_quantity NUMERIC(18,6) NOT NULL,
+  status TEXT NOT NULL,                -- active | released | consumed; active exactly while open_quantity > 0
+  document_type TEXT NOT NULL, document_id UUID NOT NULL, transaction_id UUID NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL, closed_at TIMESTAMPTZ NULL
 );
 
-inventory.ledger_entries (
-  id UUID PK,
-  tenant_id UUID NOT NULL,
-  occurred_at TIMESTAMPTZ NOT NULL,
-  sku_id UUID NOT NULL,
-  facility_id UUID NOT NULL,
-  store_id UUID NOT NULL,          -- custody unit holding the stock (default store if the tenant has one owner)
-  lot_id UUID NULL,
-  serial_item_id UUID NULL,
-  pack_id UUID NULL,
-  expiry_group_id UUID NULL,
-  direction TEXT NOT NULL,         -- in|out
-  quantity NUMERIC(18,6) NOT NULL CHECK (quantity > 0),
-  kind TEXT NOT NULL,              -- includes qc_pass|qc_fail|receipt|consumption|...
-  document_type TEXT NOT NULL,
-  document_id UUID NOT NULL,
-  actor_user_id TEXT NOT NULL,     -- Keycloak sub
-  idempotency_key TEXT NOT NULL,
-  correlation_id UUID NULL,
-  metadata JSONB NOT NULL DEFAULT '{}',
-  UNIQUE (tenant_id, idempotency_key)
-);
+inventory.code_counters (tenant_id, name, value)   -- tenant-wide pack and lot code sequences
 ```
 
-Note: `available` is derived as QC-cleared on-hand minus reserved (pending_qc / qc_failed excluded).
+**Defaults chosen by the owner (changeable).** Pack codes are tenant-wide (`P-000123`). When a receipt gives no lot code, one is generated as `L-YYYYMMDD-NNN`. When it gives no expiry, the expiry is the receipt date plus the SKU's `shelf_life_days`. Expired stock stays on hand but is never allocatable, reservable or consumable.
 
 ### workflow
 
@@ -282,18 +267,18 @@ qr.identities (
 - `(tenant_id)` on all hot tables (leading column in composites).
 - `ledger_entries (tenant_id, sku_id, occurred_at DESC)`
 - `ledger_entries (tenant_id, document_type, document_id)`
-- `lots (tenant_id, facility_id, sku_id, expiry_at)` for FEFO
-- `lots (tenant_id, facility_id, sku_id, received_at)` for FIFO
-- `serial_items (tenant_id, facility_id, sku_id, expiry_at) WHERE status='available' AND qc_status='passed'` for FEFO on serialized units
-- `expiry_groups (tenant_id, facility_id, sku_id, expiry_at) WHERE qty_remaining > 0 AND qc_status='passed'` for FEFO on bulk groups
-- `serial_items (tenant_id, status, facility_id)`
+- `ledger_entries (tenant_id, stock_item_id)` and `(tenant_id, transaction_id)`
+- `holdings (tenant_id, sku_id, facility_id, store_id)` for balances and allocation (FEFO/FIFO order on `stock_items.expiry_date`, `received_at`)
+- `stock_items (tenant_id, pack_id)` for pack contents
+- `facilities (tenant_id, path text_pattern_ops)` for facility subtree and scope filters
+- `reservations (tenant_id, document_type, document_id)`
 - `identities (tenant_id, value)` unique
 
 ## 5. Concurrency
 
-- Balance updates use `SELECT … FOR UPDATE` on `inventory.balances` / lot rows inside the posting transaction.
-- Idempotency unique constraint makes retries safe.
-- Serializable or careful repeatable-read for allocation + post in one TX when co-located; if workflow and inventory are separate services, inventory exposes a single `post_transaction` command API.
+- A posting takes a transaction-scoped advisory lock per (tenant, SKU) it touches, in sorted order (no deadlocks between postings), then reads holdings `FOR UPDATE`.
+- The transaction row (with its unique idempotency key) is inserted first; a failed posting rolls everything back, a retry with the same key and body returns the stored result.
+- Workflow and inventory are separate services: inventory exposes a single command API (`POST /transactions`); allocation can be previewed and then reserved in one `reserve` transaction.
 
 ## 6. Migration tooling
 

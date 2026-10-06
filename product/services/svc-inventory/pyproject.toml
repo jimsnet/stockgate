@@ -7,7 +7,7 @@ packages = [{ include = "wms_inventory", from = "src" }]
 
 [tool.poetry.dependencies]
 python = "^3.12"
-wms-common = { path = "../../packages/wms-common" }
+wms-common = { path = "../../packages/wms-common", extras = ["kafka"] }
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
@@ -33,7 +33,7 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106", "S108"]
+"tests/**" = ["S105", "S106", "S108", "S608", "E501"]
 "migrations/**" = ["S608"]
 
 [tool.mypy]

@@ -1,10 +1,12 @@
-# Topic catalog: <name> <partitions> <retention_ms>   (replication factor 1: single-node Kafka, decision Q16)
+# Topic catalog: <name> <partitions> <retention_ms> <cleanup_policy>   (replication factor 1: single-node Kafka, decision Q16)
 # Read by the kafka-init Compose job. Keep docs in topics.md in sync.
 # Name pattern: wms.<domain>.events  (key = aggregate id, so one aggregate's events stay ordered)
-wms.platform.events        3  604800000
-wms.catalog.events         3  604800000
-wms.inventory.events       6  604800000
-wms.workflow.events        3  604800000
-wms.qr.events              3  604800000
-wms.notification.commands  3  259200000
-wms.dead-letter            1  2592000000
+# compact: Kafka keeps the latest event per key for good, so a consumer that starts later can rebuild a full
+# copy (catalog events carry the whole record). retention_ms then only bounds how long older versions linger.
+wms.platform.events        3  604800000   delete
+wms.catalog.events         3  604800000   compact
+wms.inventory.events       6  604800000   delete
+wms.workflow.events        3  604800000   delete
+wms.qr.events              3  604800000   delete
+wms.notification.commands  3  259200000   delete
+wms.dead-letter            1  2592000000  delete

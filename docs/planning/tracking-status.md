@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01, P2-C02, P2-C03, P2-C04, P2-C05. Next: inventory P2-D01–D07. Scope includes camera + offline scan |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API). Next: workflows P2-F*, then QR scan/print P2-Q*. Scope includes camera + offline scan |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -110,6 +110,21 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-06 (inventory: ledger, packs, QC, FEFO/FIFO, reservations)
+
+- **P2-D01–D07 done (API, svc-inventory):** local copy of catalog SKUs, units, facilities and stores filled from `wms.catalog.events` (inbox-backed consumer, newer `version` wins; the topic is now compacted so a new consumer rebuilds the whole copy). Stock model per ADR-004/ADR-012: lots, packs with expiry groups or serial units, holdings per position and QC state, the `balances` view (`on_hand`, `pending_qc`, `qc_failed`, `reserved`, `expired`, `available`), append-only ledger. One command API `POST /transactions` with kinds `receipt`, `qc`, `consumption`, `adjustment`, `serialize`, `reserve`, `release`: atomic, idempotent (replay returns the stored result), per-SKU advisory locks, unit precision checked. Reads: `/balances`, `/stock`, `/packs`, `/packs/{id}`, `/ledger`, `/reservations`, `/transactions/{id}`, `POST /allocations/preview` (FEFO/FIFO), all limited to the caller's facility scope. One outbox event per transaction on `wms.inventory.events`.
+- **P2-D07 scope note:** the inventory side is done (pack base codes, units `{base}-1…-N` at receipt, and a `serialize` transaction that explodes a pack later). Minting the matching QR identities belongs to svc-qr and is done with P2-Q01, which uses these codes as label values.
+- Tests: inventory 31 (real Postgres: every receipt shape, QC of item and pack, FEFO/FIFO order, subtree and scope filters, reservations, expiry, serialize-on-demand, adjustments, idempotency, role checks). Smoke now checks inventory reads, that a bad receipt posts nothing and that a catalog SKU is known to inventory. The image passes the protection check.
+- **Infra fix found on the way:** Kafka kept its data in `/tmp` inside the container instead of the `kafka-data` volume, so every re-create lost all topics and messages (the catalog events of earlier sessions were gone). `KAFKA_LOG_DIRS` now points at the volume. The dev stack's catalog events were published again to fill the inventory copy.
+- **Owner defaults applied (questionnaire was cancelled; change any of them):** pack codes are tenant-wide `P-000123` (units `P-000123-1`, groups `P-000123-G1`); expired stock stays on hand but is never allocatable, reservable or consumable; a missing expiry defaults to receipt date + SKU shelf life; a missing lot code is generated as `L-YYYYMMDD-NNN`.
+- **Open gaps (for the owner):**
+  1. Postings come only from the service account (and adjustments from admins/supervisors) until the workflow documents (P2-F) exist; there is no inventory UI yet.
+  2. Supplier QR / supplier lot code on a pack, and duplicate-scan protection, come with P2-Q03a. QR identities for packs and units (svc-qr registry, resolve) come with P2-Q01; inventory codes are already the values those labels will carry.
+  3. Reservations do not expire; nothing sweeps stale ones yet.
+  4. In-transit stock and transfers come with P2-F04.
+  5. Deactivating a facility or store in the catalog does not yet check whether stock is still there.
+  6. A catalog record published before an inventory copy existed is only recovered because the topic is compacted; there is no "resend catalog" admin action yet.
 
 ### 2026-10-06 (Settings UI: branding, language and time zone)
 

@@ -9,12 +9,28 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 | Topic | Producer | Consumers | Key | Partitions | Retention |
 |-------|----------|-----------|-----|-----------|-----------|
 | `wms.platform.events` | svc-platform (outbox) | notification, others | tenant/branding id | 3 | 7 d |
-| `wms.catalog.events` | svc-catalog (outbox) | inventory (read models) | sku id | 3 | 7 d |
-| `wms.inventory.events` | svc-inventory (outbox) | workflow, notification | sku id + facility id | 6 | 7 d |
+| `wms.catalog.events` | svc-catalog (outbox) | inventory (local copy, group `wms.inventory.catalog-events`) | record id | 3 | compacted: latest event per record kept for good |
+| `wms.inventory.events` | svc-inventory (outbox) | workflow, notification | transaction id | 6 | 7 d |
 | `wms.workflow.events` | svc-workflow (outbox) | inventory (posts transfer legs), notification | document id (transfer id keeps its events ordered) | 3 | 7 d |
 | `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
 | `wms.notification.commands` | any service (outbox) | svc-notification (group `wms.notification.commands`) | aggregate id | 3 | 3 d |
 | `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |
+
+## Inventory events
+
+One event per posted transaction (aggregate `transaction`, key = transaction id). The payload is the transaction result: `movements`, created `packs` and `stock_items`, touched `reservations`, plus `document_type` / `document_id`. A QC transaction with both decisions emits `inventory.qc_passed` and `inventory.qc_failed`, each with its own movements.
+
+| `kind` | Event |
+|---|---|
+| `receipt` | `inventory.stock_received` |
+| `qc` | `inventory.qc_passed` and/or `inventory.qc_failed` |
+| `consumption` | `inventory.stock_consumed` |
+| `adjustment` | `inventory.adjusted` |
+| `serialize` | `inventory.units_serialized` |
+| `reserve` | `inventory.stock_reserved` |
+| `release` | `inventory.reservation_released` |
+
+Events of different transactions on the same SKU are not ordered relative to each other. A consumer that needs current quantities reads them from the inventory API instead of summing events.
 
 ## Transfer events (planned, P2-F04)
 
@@ -48,6 +64,8 @@ Transfers are a conversation between workflow and inventory over Kafka; neither 
 
 ## Adding a topic
 
-1. Add a line to `topics.txt`.
+1. Add a line to `topics.txt` (name, partitions, retention in ms, optional cleanup policy `delete` | `compact`).
 2. Add a row above.
-3. `docker compose ... run --rm kafka-init` (idempotent).
+3. `docker compose ... run --rm kafka-init` (idempotent; it also applies changed retention and cleanup settings to existing topics).
+
+Broker data lives on the `kafka-data` volume (`KAFKA_LOG_DIRS`), so topics and messages survive a container re-create.

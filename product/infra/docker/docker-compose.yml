@@ -210,6 +210,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_RETENTION_HOURS: ${KAFKA_LOG_RETENTION_HOURS:-168}
+      # The image default is /tmp/kafka-logs, which does not survive a container re-create
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -230,10 +232,13 @@ services:
     command:
       - |
         set -e
-        grep -v '^[[:space:]]*#' /topics/topics.txt | grep -v '^[[:space:]]*$' | while read -r name partitions retention; do
+        grep -v '^[[:space:]]*#' /topics/topics.txt | grep -v '^[[:space:]]*$' | while read -r name partitions retention cleanup; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
             --topic "$$name" --partitions "$$partitions" --replication-factor 1 \
-            --config "retention.ms=$$retention"
+            --config "retention.ms=$$retention" --config "cleanup.policy=$${cleanup:-delete}"
+          # --if-not-exists leaves an existing topic alone; apply changed settings to it as well
+          /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter --entity-type topics \
+            --entity-name "$$name" --add-config "retention.ms=$$retention,cleanup.policy=$${cleanup:-delete}"
         done
         echo "kafka topics ready"
     volumes:
@@ -536,6 +541,8 @@ services:
     depends_on:
       <<: *svc-deps
       migrate-inventory:
+        condition: service_completed_successfully
+      kafka-init:
         condition: service_completed_successfully
     volumes: *approle-inventory
     healthcheck: *svc-healthcheck
