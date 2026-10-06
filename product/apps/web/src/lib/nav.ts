@@ -11,6 +11,7 @@ export type Role = (typeof ROLES)[number];
 export type ModuleId =
   | "overview"
   | "inventory"
+  | "items"
   | "inbound"
   | "qc"
   | "consumption"
@@ -40,6 +41,7 @@ const ADMINS: readonly Role[] = ["platform_admin", "tenant_admin"];
 export const MODULES: readonly ModuleDef[] = [
   { id: "overview", href: "/app/overview", icon: "overview", roles: null, next: "inbound" },
   { id: "inventory", href: "/app/inventory", icon: "inventory", roles: null, next: "inbound" },
+  { id: "items", href: "/app/items", icon: "items", roles: null },
   { id: "inbound", href: "/app/inbound", icon: "inbound", roles: [...ADMINS, "supervisor", "operator"] },
   { id: "qc", href: "/app/qc", icon: "qc", roles: [...ADMINS, "supervisor", "quality_inspector"], next: "inventory" },
   { id: "consumption", href: "/app/consumption", icon: "consumption", roles: [...ADMINS, "supervisor", "operator"] },
@@ -49,6 +51,16 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "print", href: "/app/print", icon: "print", roles: [...ADMINS, "supervisor", "operator"] },
   { id: "settings", href: "/app/settings", icon: "settings", roles: ADMINS },
 ];
+
+/** Tenant configuration (facilities, stores, units, departments) is an administrator task. */
+export function isAdmin(userRoles: readonly string[]): boolean {
+  return ADMINS.some((r) => userRoles.includes(r));
+}
+
+/** Supervisors also maintain the item (SKU) master. */
+export function canEditItems(userRoles: readonly string[]): boolean {
+  return isAdmin(userRoles) || userRoles.includes("supervisor");
+}
 
 export function hasUiRole(userRoles: readonly string[]): boolean {
   return userRoles.some((r) => (ROLES as readonly string[]).includes(r));

@@ -50,6 +50,14 @@ foreach ($svc in $Services) {
         $info = Invoke-RestMethod "$url/info" -Headers $auth
         Check 'GET /info with token' ($info.service -eq $svc)
     }
+    if ($svc -eq 'catalog') {
+        $stores = Invoke-RestMethod "$url/stores" -Headers $auth
+        Check 'tenant has its default store' (@($stores.items | Where-Object { $_.is_default }).Count -eq 1)
+        Check 'default units of measure exist' ((Invoke-RestMethod "$url/uoms" -Headers $auth).total -ge 1)
+        Check 'facility tree answers' ((StatusOf { Invoke-RestMethod "$url/facilities/tree" -Headers $auth }) -eq 200)
+        $write = StatusOf { Invoke-RestMethod -Method Post "$url/facilities" -Headers $auth -ContentType 'application/json' -Body '{"code":"SMOKE","name":"x","type":"warehouse"}' }
+        Check 'service account cannot change master data' ($write -eq 403)
+    }
     $probe = if ($svc -eq 'platform') { "$url/me" } else { "$url/info" }
     Check 'no token -> 401' ((StatusOf { Invoke-RestMethod $probe }) -eq 401)
     Check 'garbage token -> 401' ((StatusOf { Invoke-RestMethod $probe -Headers @{ Authorization = 'Bearer a.b.c' } }) -eq 401)

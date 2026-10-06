@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { MODULES, canAccess, hasUiRole, moduleById, visibleModules } from "./nav";
+import { MODULES, canAccess, canEditItems, hasUiRole, isAdmin, moduleById, visibleModules } from "./nav";
 
 const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 
 describe("navigation", () => {
   it("lists modules in the specified order", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
-      "overview", "inventory", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "settings",
+      "overview", "inventory", "items", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "settings",
     ]);
   });
 
@@ -30,7 +30,7 @@ describe("navigation", () => {
   });
 
   it("gives a viewer read-only pages only", () => {
-    expect(ids(["viewer"])).toEqual(["overview", "inventory", "facilities"]);
+    expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "facilities"]);
   });
 
   it("shows nothing to a service account or a user without any known role", () => {
@@ -49,5 +49,12 @@ describe("navigation", () => {
     expect(canAccess(moduleById("settings")!, ["operator"])).toBe(false);
     expect(canAccess(moduleById("settings")!, ["tenant_admin"])).toBe(true);
     expect(moduleById("nope")).toBeUndefined();
+  });
+
+  it("lets administrators configure and supervisors maintain items", () => {
+    expect(isAdmin(["tenant_admin"])).toBe(true);
+    expect(isAdmin(["supervisor"])).toBe(false);
+    expect(canEditItems(["supervisor"])).toBe(true);
+    expect(canEditItems(["operator", "viewer"])).toBe(false);
   });
 });

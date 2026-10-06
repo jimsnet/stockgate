@@ -69,8 +69,10 @@ This document replaces that draft with a **normative UI standard**.
 
 ### 2.2 Navigation items (i18n keys, not hardcoded English labels)
 
-Order (Release 1): Overview · Inventory · Inbound · QC · Consumption · Transfers · Facilities · Scan · Print · Settings  
+Order (Release 1): Overview · Inventory · Items · Inbound · QC · Consumption · Transfers · Facilities · Scan · Print · Settings  
 (Release 2+: Cycle counts · Procurement)
+
+Section tabs inside a module: Facilities → Locations · Stores; Settings → Units of measure · Departments · Store kinds (branding and locale tabs join with P2-C04). Items, Facilities and Settings are visible to every signed-in role; edit controls only show for roles allowed to write (see API design §3).
 
 Active route: token `primary` indicator (bar or bg), never a one-off hex.
 

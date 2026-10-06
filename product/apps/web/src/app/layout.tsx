@@ -28,7 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [locale, { data }, messages] = await Promise.all([getLocale(), getBootstrap(), getMessages()]);
   // Only client components need messages in the browser; everything else is rendered on the server.
-  const clientMessages = { errorPage: (messages as Record<string, unknown>).errorPage };
+  const all = messages as Record<string, unknown>;
+  const clientMessages = { errorPage: all.errorPage, catalog: all.catalog };
   return (
     <html lang={locale} dir={directionOf(locale)}>
       <head>

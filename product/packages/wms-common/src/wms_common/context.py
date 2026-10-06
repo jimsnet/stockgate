@@ -64,4 +64,7 @@ async def get_session(ctx: Ctx) -> AsyncIterator[AsyncSession]:
         yield session
 
 
-Session = Annotated[AsyncSession, Depends(get_session)]
+# scope="function": the transaction commits (or rolls back) as soon as the handler returns, BEFORE the
+# response is sent. With the default request scope a client could receive "201 Created" and read stale data
+# (or the commit could fail after success was already reported).
+Session = Annotated[AsyncSession, Depends(get_session, scope="function")]

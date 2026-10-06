@@ -1,0 +1,119 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useMemo } from "react";
+import type { FieldDef, FormValues } from "./FormDialog";
+import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
+import { SKU_PATTERN, TRACKING_MODES, type Sku, type Uom } from "./types";
+import { useActiveList } from "./useActiveList";
+
+const BLANK: FormValues = {
+  sku_code: "",
+  name: "",
+  description: "",
+  category: "",
+  tracking_mode: "lot_quantity",
+  serialize_on: "receive",
+  base_uom_code: "EA",
+  shelf_life_days: "",
+  default_block_size: "",
+  requires_qc: true,
+  re_qc_on_transfer: false,
+};
+
+const isSerialized = (v: FormValues) => v.tracking_mode === "serialized_item";
+const usesPacks = (v: FormValues) => v.tracking_mode !== "lot_quantity";
+
+export function ItemsView({ canWrite }: { canWrite: boolean }) {
+  const t = useTranslations("catalog.items");
+  const common = useTranslations("catalog.common");
+  const uoms = useActiveList<Uom>("catalog/v1/uoms");
+  const modes = useMemo(() => TRACKING_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) })), [t]);
+
+  const columns = useMemo<Column<Sku>[]>(
+    () => [
+      { key: "code", label: t("code"), render: (r) => <code className="code">{r.sku_code}</code> },
+      {
+        key: "name",
+        label: t("name"),
+        render: (r) => (
+          <span className="cell-stack">
+            <span>{r.name}</span>
+            {r.category ? <span className="cell-meta">{r.category}</span> : null}
+          </span>
+        ),
+      },
+      { key: "mode", label: t("trackingMode"), render: (r) => t(`modes.${r.tracking_mode}`) },
+      { key: "uom", label: t("baseUom"), render: (r) => r.base_uom_code },
+      { key: "qc", label: t("requiresQc"), render: (r) => (r.requires_qc ? common("yes") : common("no")) },
+      { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
+    ],
+    [t, common],
+  );
+
+  const fields = useMemo<FieldDef[]>(
+    () => [
+      { name: "sku_code", label: t("code"), kind: "text", required: true, createOnly: true, upper: true, maxLength: 64, pattern: SKU_PATTERN },
+      { name: "name", label: t("name"), kind: "text", required: true, maxLength: 200 },
+      { name: "description", label: t("description"), kind: "textarea", nullable: true, maxLength: 2000 },
+      { name: "category", label: t("category"), kind: "text", nullable: true, maxLength: 100 },
+      { name: "tracking_mode", label: t("trackingMode"), kind: "select", required: true, createOnly: true, options: modes, hint: t("trackingModeHint") },
+      {
+        name: "serialize_on",
+        label: t("serializeOn"),
+        kind: "select",
+        required: true,
+        options: [
+          { value: "receive", label: t("serialize.receive") },
+          { value: "demand", label: t("serialize.demand") },
+        ],
+        visible: isSerialized,
+      },
+      {
+        name: "base_uom_code",
+        label: t("baseUom"),
+        kind: "select",
+        required: true,
+        createOnly: true,
+        options: uoms.map((u) => ({ value: u.code, label: `${u.name} (${u.code})` })),
+      },
+      { name: "shelf_life_days", label: t("shelfLife"), kind: "number", nullable: true, min: 1, max: 36500 },
+      { name: "default_block_size", label: t("blockSize"), kind: "number", nullable: true, min: 2, max: 100000, hint: t("blockSizeHint"), visible: usesPacks },
+      { name: "requires_qc", label: t("requiresQc"), kind: "checkbox", hint: t("requiresQcHint") },
+      { name: "re_qc_on_transfer", label: t("reQc"), kind: "checkbox", hint: t("reQcHint") },
+    ],
+    [t, modes, uoms],
+  );
+
+  return (
+    <ResourceManager<Sku>
+      resource="catalog/v1/skus"
+      columns={columns}
+      fields={fields}
+      canWrite={canWrite}
+      blank={BLANK}
+      toForm={(r) => ({
+        sku_code: r.sku_code,
+        name: r.name,
+        description: r.description ?? "",
+        category: r.category ?? "",
+        tracking_mode: r.tracking_mode,
+        serialize_on: r.serialize_on ?? "receive",
+        base_uom_code: r.base_uom_code,
+        shelf_life_days: r.shelf_life_days === null ? "" : String(r.shelf_life_days),
+        default_block_size: r.default_block_size === null ? "" : String(r.default_block_size),
+        requires_qc: r.requires_qc,
+        re_qc_on_transfer: r.re_qc_on_transfer,
+      })}
+      filters={[{ name: "tracking_mode", label: t("allModes"), options: modes }]}
+      text={{
+        add: t("add"),
+        createTitle: t("createTitle"),
+        editTitle: t("editTitle"),
+        emptyTitle: t("emptyTitle"),
+        emptyBody: t("emptyBody"),
+        listLabel: t("listLabel"),
+      }}
+    />
+  );
+}

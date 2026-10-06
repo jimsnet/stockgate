@@ -1,0 +1,218 @@
+"""API models (requests and responses) of the catalog resources."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from .fields import Body, Code, KindCode, Name, ShortName, SkuCode, Status, UomCode
+
+FacilityType = Literal["site", "warehouse", "zone", "rack", "bin"]
+TrackingMode = Literal["lot_quantity", "serialized_item", "expiry_group"]
+SerializeOn = Literal["receive", "demand"]
+Timezone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
+class Audited(BaseModel):
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- facilities ------------------------------------------------------------------------------------
+
+
+class FacilityOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    type: FacilityType
+    parent_id: UUID | None
+    path: str
+    timezone: str | None
+    status: Status
+
+
+class FacilityNode(FacilityOut):
+    children: list[FacilityNode] = Field(default_factory=list)
+
+
+class FacilityCreate(Body):
+    code: Code
+    name: Name
+    type: FacilityType
+    parent_id: UUID | None = None
+    timezone: Timezone | None = None
+
+
+class FacilityPatch(Body):
+    """``code`` is immutable (it is part of every descendant's path and of access scopes)."""
+
+    name: Name | None = None
+    type: FacilityType | None = None
+    parent_id: UUID | None = None  # sending null makes the facility a root
+    timezone: Timezone | None = None
+    status: Status | None = None
+
+
+# --- departments -----------------------------------------------------------------------------------
+
+
+class DepartmentOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    status: Status
+
+
+class DepartmentCreate(Body):
+    code: Code
+    name: Name
+
+
+class DepartmentPatch(Body):
+    name: Name | None = None
+    status: Status | None = None
+
+
+# --- stores ----------------------------------------------------------------------------------------
+
+
+class StoreKindOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    default_allocatable: bool
+    status: Status
+
+
+class StoreKindCreate(Body):
+    code: KindCode
+    name: Name
+    default_allocatable: bool = True
+
+
+class StoreKindPatch(Body):
+    name: Name | None = None
+    default_allocatable: bool | None = None
+    status: Status | None = None
+
+
+class StoreOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    kind_code: str
+    department_id: UUID | None
+    allocatable: bool
+    is_default: bool
+    status: Status
+
+
+class StoreCreate(Body):
+    code: Code
+    name: Name
+    kind_code: KindCode
+    department_id: UUID | None = None
+    allocatable: bool | None = None  # None = the kind's default
+
+
+class StorePatch(Body):
+    name: Name | None = None
+    kind_code: KindCode | None = None
+    department_id: UUID | None = None  # sending null unlinks the department
+    allocatable: bool | None = None
+    is_default: Literal[True] | None = None  # a default is replaced by making another store the default
+    status: Status | None = None
+
+
+# --- units of measure ------------------------------------------------------------------------------
+
+
+class UomOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    decimal_places: int
+    status: Status
+
+
+class UomCreate(Body):
+    code: UomCode
+    name: ShortName
+    decimal_places: int = Field(default=0, ge=0, le=6)
+
+
+class UomPatch(Body):
+    """``code`` and ``decimal_places`` are immutable: stock quantities are interpreted with them."""
+
+    name: ShortName | None = None
+    status: Status | None = None
+
+
+# --- SKUs ------------------------------------------------------------------------------------------
+
+
+class SkuOut(Audited):
+    id: UUID
+    sku_code: str
+    name: str
+    description: str | None
+    category: str | None
+    tracking_mode: TrackingMode
+    serialize_on: SerializeOn | None
+    base_uom_id: UUID
+    base_uom_code: str
+    shelf_life_days: int | None
+    default_block_size: int | None
+    requires_qc: bool
+    re_qc_on_transfer: bool
+    status: Status
+
+
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+Category = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+ShelfLife = Annotated[int, Field(ge=1, le=36500)]
+BlockSize = Annotated[int, Field(ge=2, le=100000)]
+
+
+class SkuCreate(Body):
+    sku_code: SkuCode
+    name: Name
+    description: Description | None = None
+    category: Category | None = None
+    tracking_mode: TrackingMode
+    serialize_on: SerializeOn | None = None  # serialized_item only; defaults to "receive"
+    base_uom_code: UomCode
+    shelf_life_days: ShelfLife | None = None
+    default_block_size: BlockSize | None = None
+    requires_qc: bool = True
+    re_qc_on_transfer: bool = False
+
+    @model_validator(mode="after")
+    def _policy(self) -> Self:
+        if self.tracking_mode == "serialized_item":
+            if self.serialize_on is None:
+                self.serialize_on = "receive"
+        elif self.serialize_on is not None:
+            raise ValueError("serialize_on applies to serialized_item SKUs only")
+        if self.tracking_mode == "lot_quantity" and self.default_block_size is not None:
+            raise ValueError("default_block_size does not apply to lot_quantity SKUs")
+        return self
+
+
+class SkuPatch(Body):
+    """``sku_code``, ``tracking_mode`` and ``base_uom_code`` are immutable once the SKU exists."""
+
+    name: Name | None = None
+    description: Description | None = None
+    category: Category | None = None
+    serialize_on: SerializeOn | None = None
+    shelf_life_days: ShelfLife | None = None
+    default_block_size: BlockSize | None = None
+    requires_qc: bool | None = None
+    re_qc_on_transfer: bool | None = None
+    status: Status | None = None

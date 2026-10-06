@@ -1,7 +1,7 @@
 # Tracking status
 
-**Last updated:** 2026-10-05  
-**Current phase:** Phase 0 — Planning / design readiness  
+**Last updated:** 2026-10-06  
+**Current phase:** Phase 2 — Release 1 (catalog master data done; branding, inventory and workflows next)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -13,8 +13,8 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 | Phase | Status | % | Notes |
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
-| Phase 1 Foundation | Not started | 0% | Blocked on P0-06 (sign-off) |
-| Phase 2 Release 1 | Not started | 0% | Scope includes camera + offline scan |
+| Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01, P2-C02, P2-C05. Scope includes camera + offline scan |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -111,6 +111,15 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (catalog: facilities, stores, items)
+
+- **P2-C01 done (facilities + tree):** `svc-catalog` facilities with types site/warehouse/zone/rack/bin (child deeper than parent, levels may be skipped), dotted `path` used for token facility scopes, optional IANA time zone; move/retype re-paths the subtree under a per-tenant advisory lock; deactivate bottom-up; reads filtered by the caller's scopes. Web: Facilities → Locations tree (add inside, edit/move, activate/deactivate, search, show inactive).
+- **P2-C05 done (stores):** store kinds (tenant vocabulary with `default_allocatable`), departments, stores with optional department, `allocatable`, exactly one active+allocatable default store. Every tenant gets 5 kinds, 10 units and store `MAIN` on first use. Web: Facilities → Stores; Settings → Units of measure, Departments, Store kinds.
+- **P2-C02 done (SKU + UoM + QC/QR policy fields):** units (immutable code and decimals), items with tracking mode, `serialize_on`, default block size, shelf life, `requires_qc` (default on), `re_qc_on_transfer` (default off). Web: new **Items** module (after Inventory).
+- Common: ETag/`If-Match` optimistic concurrency, `catalog.*_created|updated` events with full state on `wms.catalog.events`, stable error codes translated in en/hi/ar. Tests: catalog 38 (real Postgres), web 188; smoke checks the default store, units, tree and that a service account cannot write. Browser-checked in English and Arabic (RTL) on tablet width.
+- **Fixed on the way:** (1) `wms_common` request sessions now commit before the response is sent (FastAPI dependency `scope="function"`); before, a client could read stale data right after a successful write. (2) The compiled catalog image crashed at start because of a PEP 695 generic class; rule added to ADR-017. (3) Web: form dialogs kept red "invalid" borders when reopened; saved/error banners kept the old language after a language switch.
+- **Known limits:** facility deactivation does not check stock yet (comes with inventory, P2-D*); seeded kind/unit names are English data, not translated per language; the facility scope switcher in the header is still not wired.
+
 ### 2026-10-06 (worker: outbox relay)
 
 - **P1-S07 worker done:** `services/worker` relays every service outbox to Kafka (idempotent `acks=all` producer; strictly ordered per schema with an advisory lock, so several instances are safe; at-least-once; broker outages retried with backoff without burning attempts; permanently rejected messages dead-lettered to `wms.dead-letter` after 8 attempts; published rows purged after 7 days; `/readyz` fails when the loop stalls, Kafka rejects, or the oldest pending event is older than 5 min). 10 tests against a real Postgres; smoke now publishes a row through Postgres to Kafka and checks the `event_id` header. Dockerfile tolerates services without Alembic files.  
@@ -120,7 +129,6 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - **P1-I04, P1-Q05 done (production overlay + env samples):** `docker-compose.prod.yml`: a `preflight` job blocks start on dev defaults, placeholder or short secrets, non-https URLs, missing TLS files and weak OpenBao key settings; the gateway is the only published service (443 TLS 1.2+ with HSTS, 80 redirects); Keycloak in production mode; app containers read-only, non-root, no capabilities, memory limits; capped logs; OpenBao audit to stdout; Mailpit behind a profile. `scripts/init-env.sh|ps1 prod --host <name>` writes `.env` from `infra/env/prod.env.example` with generated secrets; `scripts/tls-selfsigned.sh|ps1` makes test certificates; runbook `release/runbooks/deploy-prod.md`. Third-party images pinned (SeaweedFS 4.48, Mailpit v1.31.4, aws-cli 2.37.9). Verified by running the whole stack in production mode on https://localhost (self-signed): all services healthy, `smoke.ps1 -Prod` passes (TLS, redirect, HSTS, only 80/443 published, Keycloak admin not routed, outbox relay), and the dev stack still passes the normal smoke. **Gap found and fixed:** the realm import hardcoded the redirect URIs (localhost and stockgate), so any other host failed with `Invalid parameter: redirect_uri`; a new `keycloak-config` job sets them from `PUBLIC_ORIGINS` on every start. **Open decision:** OpenBao unseal shares are all stored in one file on the host and used for automatic unseal; real key custody (offline shares with manual unseal, or KMS auto-unseal) is not decided.
 - **P1-I05 done (observability profile):** `--profile obs` adds the OpenTelemetry Collector (drops authorization/cookie attributes), Tempo, Prometheus and Grafana with provisioned data sources; services export when `TELEMETRY_ENABLED=true`. Verified end to end: HTTP request metrics reach Prometheus, traces (including `db.system=postgresql` spans) are searchable in Tempo through Grafana; with telemetry off nothing is imported or sent. **Fixed on the way:** the OpenTelemetry SQLAlchemy instrumentation does not support SQLAlchemy 2.1, so database spans were silently missing and an ERROR was logged at startup; wms-common now pins `sqlalchemy <2.1`, and all eight lock files were regenerated (this also brings the services' locks in line with the wms-common `kafka` extra). All Python checks (wms-common 68, platform 53, notification 24, worker 10, others 6 each) and web (176) pass. Phase 1 infrastructure and quality tasks are now complete except the web telemetry (Node) and a log backend, which are not in R1 scope.
 - **Owner requirement: no readable or extractable code in released images ([ADR-017](../adr/017-no-readable-code-in-images.md)), done.** Python services, worker and `wms-common` are compiled to native extension modules (Nuitka) and their `.py` files deleted; Alembic migrations ship as bytecode only (`sourceless`); pip, Poetry, compilers and package managers are not in the runtime images; the web image has minified server bundles, no source maps, no TypeScript, no `npm`. The Dockerfiles fail the build when readable source remains, `scripts/verify-image-protection.*` inspects the finished images (all 8 pass), CI runs it per image, and `release-images.ps1` refuses to save a failing image. Verified on the running stack: migrations, seed job, all services, worker, e-mail path and the production smoke checks pass; telemetry (traces with database spans, HTTP metrics) works with compiled code. Changes needed: the seed job is now `python -c "from wms_platform.seed import run; run()"` because compiled modules cannot be started with `-m`. **Limits stated in the ADR:** compiled code is hard but not impossible to reverse; string constants stay visible; browser JavaScript cannot be hidden and the web server code is minified, not obfuscated; root on the host can still inspect memory. Production stack traces no longer show source lines.
-elease/images/<image>-<version>.tar.gz plus SHA256SUMS (-IncludeInfra bundles third-party images for air-gapped servers); scripts/load-images.sh verifies checksums then docker load. Verified locally: 8 images saved (80-105 MB each), checksums and gzip integrity OK. The workflow itself has not run yet (no remote); first run will show any runner-specific issue. Also removed stray empty infra/ and data/ folders from the repo root.
 
 ### 2026-10-06 (login page, transfer model)
 

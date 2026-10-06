@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from wms_common.context import CurrentPrincipal
 
-from . import __version__
+from . import __version__, departments, facilities, skus, stores, uoms
 
 router = APIRouter(tags=["catalog"])
 
@@ -22,3 +22,10 @@ class InfoResponse(BaseModel):
 @router.get("/info", summary="Service identity and the caller's tenant (proves token verification works)")
 async def get_info(principal: CurrentPrincipal) -> InfoResponse:
     return InfoResponse(service="catalog", version=__version__, tenant_id=principal.tenant_id)
+
+
+router.include_router(facilities.router)
+router.include_router(stores.router)
+router.include_router(departments.router)
+router.include_router(uoms.router)
+router.include_router(skus.router)

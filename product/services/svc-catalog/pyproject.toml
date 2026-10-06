@@ -8,6 +8,8 @@ packages = [{ include = "wms_catalog", from = "src" }]
 [tool.poetry.dependencies]
 python = "^3.12"
 wms-common = { path = "../../packages/wms-common" }
+# IANA time zone database for facility time zones (not guaranteed in slim base images)
+tzdata = ">=2025.2"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
@@ -22,7 +24,7 @@ build-backend = "poetry.core.masonry.api"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 
 [tool.ruff]
 line-length = 110

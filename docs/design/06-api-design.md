@@ -65,12 +65,45 @@ Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are 
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET/POST | `/api/catalog/v1/facilities` | List/create facilities |
-| GET/PATCH | `/api/catalog/v1/facilities/{id}` | Detail/update |
-| GET | `/api/catalog/v1/facilities/tree` | Hierarchy |
-| GET/POST | `/api/catalog/v1/skus` | SKU master |
-| GET/PATCH | `/api/catalog/v1/skus/{id}` | SKU detail |
-| GET/POST | `/api/catalog/v1/uoms` | Units |
+| GET/POST | `/api/catalog/v1/facilities` | List (`q`, `status`, `type`, `parent_id`) / create |
+| GET/PATCH | `/api/catalog/v1/facilities/{id}` | Detail / rename, move (`parent_id`), retype, `timezone`, `status` |
+| GET | `/api/catalog/v1/facilities/tree` | Nested tree (`status`); nodes whose parent is outside the caller's scope become roots |
+| GET/POST | `/api/catalog/v1/stores` | List (`q`, `status`, `kind_code`, `department_id`, `allocatable`; default store first) / create |
+| GET/PATCH | `/api/catalog/v1/stores/{id}` | Detail / update; `is_default: true` moves the default here |
+| GET/POST | `/api/catalog/v1/store-kinds` | Store kind vocabulary |
+| PATCH | `/api/catalog/v1/store-kinds/{id}` | Rename, `default_allocatable`, `status` |
+| GET/POST | `/api/catalog/v1/departments` | Departments |
+| GET/PATCH | `/api/catalog/v1/departments/{id}` | Detail / update |
+| GET/POST | `/api/catalog/v1/uoms` | Units of measure |
+| GET/PATCH | `/api/catalog/v1/uoms/{id}` | Detail / rename, `status` |
+| GET/POST | `/api/catalog/v1/skus` | List (`q`, `status`, `tracking_mode`, `category`) / create |
+| GET/PATCH | `/api/catalog/v1/skus/{id}` | Detail / update policies |
+| GET | `/api/catalog/v1/skus/categories` | Distinct categories in use (for pickers) |
+
+**Lists** return `{ items, total, limit, offset }` (`limit` 1..200, default 50). `q` matches code or name (case-insensitive, `%`/`_` taken literally).
+
+**Roles.** Reads: every tenant role incl. `service_worker`. Writes to facilities, stores, kinds, departments and UoMs: `tenant_admin`, `platform_admin`. SKU writes: those plus `supervisor`. Facility reads are limited to the caller's facility scopes (`*` sees everything); creating or moving a facility to the top level needs `*`.
+
+**Concurrency.** Every record has `version`; responses carry `ETag: "<version>"`. A PATCH may send `If-Match: "<version>"` → `412 VERSION_MISMATCH` when stale, `400 INVALID_IF_MATCH` when malformed. Without `If-Match` the last write wins. A PATCH that changes nothing does not bump the version or emit an event.
+
+**PATCH bodies** reject unknown and immutable fields with `422` (facility/UoM/kind `code`, SKU `sku_code`, `tracking_mode`, `base_uom_id`, UoM `decimal_places`). `null` is only accepted for nullable fields (`NULL_NOT_ALLOWED` otherwise).
+
+**Error codes** (`extras` in brackets):
+
+| Code | Status | When |
+|------|--------|------|
+| `FACILITY_CODE_TAKEN`, `STORE_CODE_TAKEN`, `STORE_KIND_CODE_TAKEN`, `DEPARTMENT_CODE_TAKEN`, `UOM_CODE_TAKEN`, `SKU_CODE_TAKEN` | 409 | Duplicate code in the tenant |
+| `PARENT_NOT_FOUND`, `PARENT_INACTIVE`, `INVALID_PARENT_TYPE`, `INVALID_FACILITY_TYPE`, `FACILITY_CYCLE` | 404/409/422 | Hierarchy rules |
+| `FACILITY_HAS_ACTIVE_CHILDREN` | 409 | Deactivate children first |
+| `FACILITY_OUT_OF_SCOPE` | 403 | Outside the caller's facility scopes |
+| `INVALID_TIMEZONE` | 422 | Not an IANA zone |
+| `STORE_KIND_NOT_FOUND`, `STORE_KIND_INACTIVE`, `STORE_KIND_IN_USE` | 404/409 | Store kind rules |
+| `DEPARTMENT_NOT_FOUND`, `DEPARTMENT_INACTIVE`, `DEPARTMENT_IN_USE` | 404/409 | Department rules |
+| `DEFAULT_STORE_REQUIRED` | 409 | The default store cannot be deactivated, made non-allocatable or un-defaulted directly |
+| `STORE_NOT_ELIGIBLE_AS_DEFAULT` | 409 | Only an active, allocatable store can become the default |
+| `UOM_NOT_FOUND`, `UOM_INACTIVE`, `UOM_IN_USE` | 404/409 | Unit rules |
+| `SERIALIZE_ON_NOT_APPLICABLE`, `BLOCK_SIZE_NOT_APPLICABLE` | 422 | SKU policy does not fit its tracking mode |
+| `REFERENCE_NOT_FOUND` | 409 | A referenced row disappeared concurrently |
 
 ## 4. Inventory APIs
 
@@ -120,12 +153,7 @@ Each pick is a lot, an expiry group, or a serial unit (by SKU `tracking_mode`); 
 | GET | `/api/inventory/v1/packs/{id}` | Pack with its units / expiry groups |
 | GET | `/api/inventory/v1/expiry-groups` | Groups by SKU/facility/expiry (near-expiry views) |
 
-### Stores (catalog)
-
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET/POST | `/api/catalog/v1/stores` | List / create stores (custody units) |
-| PATCH | `/api/catalog/v1/stores/{id}` | Rename, set `allocatable`, link a department, deactivate |
+Stores (custody units) are catalog APIs, see §3.
 
 ### Supplier QR profiles (platform/catalog)
 
@@ -241,6 +269,7 @@ App may expose:
 | `inventory.transfer_received` | Inventory posted the in leg; transfer complete |
 | `inventory.adjusted` | Cycle count adjustment |
 | `platform.branding_updated` | Branding change |
+| `catalog.<aggregate>_created` / `catalog.<aggregate>_updated` | Facility, store, store_kind, department, uom or sku changed (topic `wms.catalog.events`). Payload is the full record plus `changed` (field names) on updates, so consumers can keep a local copy without calling back |
 
 Outbox table per service; worker/relay publishes to **Apache Kafka** topics. Consumers (notification, projections, integrations) process idempotently. See [ADR-008](../adr/008-kafka-decoupling.md).
 

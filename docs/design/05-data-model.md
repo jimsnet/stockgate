@@ -61,42 +61,74 @@ platform.feature_flags (
 
 ### catalog
 
+Every catalog table also carries `version INT` (optimistic concurrency, exposed as `ETag`), `created_at`, `updated_at`, `created_by`, `updated_by`. Codes are stored upper-case (CHECK) and unique per tenant; foreign keys are composite `(tenant_id, id)` so a row can never point into another tenant.
+
 ```sql
+catalog.tenant_defaults (tenant_id UUID PK, seeded_at TIMESTAMPTZ);  -- lazy per-tenant seed marker
+
 catalog.facilities (
   id UUID PK,
   tenant_id UUID NOT NULL,
-  code CITEXT NOT NULL,
+  code TEXT NOT NULL,             -- immutable; ^[A-Z0-9][A-Z0-9_-]{0,31}$
   name TEXT NOT NULL,
-  type TEXT NOT NULL,             -- site|warehouse|zone|bin
-  parent_id UUID NULL,
+  type TEXT NOT NULL,             -- site|warehouse|zone|rack|bin; child must be deeper than parent (levels may be skipped)
+  parent_id UUID NULL,            -- FK (tenant_id, parent_id)
+  path TEXT COLLATE "C" NOT NULL, -- dotted code chain, e.g. WH-01.A.R3; used for token facility scopes
+  timezone TEXT NULL,             -- IANA name; NULL = tenant time zone
+  status TEXT NOT NULL,           -- active|inactive; deactivate bottom-up, activate needs an active parent
+  UNIQUE (tenant_id, code)
+);  -- index (tenant_id, path text_pattern_ops) for "path = x OR path LIKE 'x.%'"
+
+catalog.departments (id, tenant_id, code, name, status, UNIQUE (tenant_id, code));
+
+catalog.store_kinds (
+  id, tenant_id,
+  code TEXT NOT NULL,             -- immutable; ^[a-z][a-z0-9_]{0,31}$ (storehouse, production_store, ...)
+  name TEXT NOT NULL,
+  default_allocatable BOOL NOT NULL,
   status TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL,
+  UNIQUE (tenant_id, code)
+);
+
+catalog.stores (
+  id, tenant_id, code, name,
+  kind_code TEXT NOT NULL,        -- FK (tenant_id, kind_code) -> store_kinds
+  department_id UUID NULL,        -- FK (tenant_id, department_id)
+  allocatable BOOL NOT NULL,
+  is_default BOOL NOT NULL,       -- CHECK: the default is active and allocatable
+  status TEXT NOT NULL,
+  UNIQUE (tenant_id, code)
+);  -- partial unique index: one is_default per tenant
+
+catalog.uoms (
+  id, tenant_id,
+  code TEXT NOT NULL,             -- immutable
+  name TEXT NOT NULL,
+  decimal_places SMALLINT NOT NULL, -- 0..6, immutable
+  status TEXT NOT NULL,
   UNIQUE (tenant_id, code)
 );
 
 catalog.skus (
   id UUID PK,
   tenant_id UUID NOT NULL,
-  sku_code CITEXT NOT NULL,
+  sku_code TEXT NOT NULL,         -- immutable
   name TEXT NOT NULL,
   description TEXT,
   category TEXT,
-  tracking_mode TEXT NOT NULL,    -- lot_quantity|serialized_item|expiry_group
-  serialize_on TEXT NULL,         -- receive|demand (serialized_item only)
-  base_uom_code TEXT NOT NULL,
-  shelf_life_days INT NULL,
+  tracking_mode TEXT NOT NULL,    -- lot_quantity|serialized_item|expiry_group; immutable
+  serialize_on TEXT NULL,         -- receive|demand; serialized_item only (default receive)
+  base_uom_id UUID NOT NULL,      -- FK (tenant_id, base_uom_id); immutable
+  default_block_size INT NULL,    -- 2..100000; not for lot_quantity
+  shelf_life_days INT NULL,       -- 1..36500
+  requires_qc BOOL NOT NULL,      -- default true
+  re_qc_on_transfer BOOL NOT NULL,-- default false
   status TEXT NOT NULL,
   UNIQUE (tenant_id, sku_code)
 );
-
-catalog.uoms (
-  id UUID PK,
-  tenant_id UUID NOT NULL,
-  code CITEXT NOT NULL,
-  name TEXT NOT NULL,
-  UNIQUE (tenant_id, code)
-);
 ```
+
+**Per-tenant defaults.** On a tenant's first catalog request the service seeds 5 store kinds (storehouse, production_store, production_floor, stockyard, archive), 10 UoMs (EA, BOX, PACK, SET, ROLL, KG, G, L, ML, M) and the default store `MAIN`. Each seeded row emits its normal `catalog.*_created` event. `tenant_defaults` (`INSERT … ON CONFLICT DO NOTHING`) makes this race-safe.
 
 ### inventory
 
@@ -223,7 +255,6 @@ workflow.transfer_orders (... from_facility_id, to_facility_id, from_store_id, t
 workflow.transfer_lines (...);
 workflow.transfer_routes (id, tenant_id, code, name, src_selector JSONB, dst_selector JSONB,
   requires_approval_role, re_qc BOOL, allow_reverse BOOL, enabled BOOL);
-catalog.stores (id, tenant_id, code, name, kind, department_id, allocatable BOOL, status);
 workflow.cycle_count_sessions (...);
 workflow.cycle_count_lines (...);
 ```
