@@ -51,6 +51,9 @@ async def test_posting_a_receipt_asks_inventory_and_opens_an_inspection_for_pend
     assert receipt["status"] == "posted" and receipt["posted_at"]
     inspections = ok(await env.get("/inspections", status="open"))
     assert inspections["total"] == 1
+    by_code = ok(await env.get("/inspections", code="l-20261006-001"))
+    assert [i["id"] for i in by_code["items"]] == [receipt["inspection_id"]]
+    assert ok(await env.get("/inspections", code="P-404"))["total"] == 0
     inspection = ok(await env.get(f"/inspections/{receipt['inspection_id']}"))
     assert (inspection["number"], inspection["source_number"]) == ("QC-000001", "RC-000001")
     assert [(line["stock_item_id"], line["quantity"]) for line in inspection["lines"]] == [

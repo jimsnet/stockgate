@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from .fields import Body, Code, KindCode, Name, ShortName, SkuCode, Status, UomCode
+from .fields import Body, Code, Gtin, KindCode, Name, ShortName, SkuCode, Status, UomCode
 from .qr_profile import MAX_SCAN, OpaqueProfile, Parsed, QrProfile
 
 FacilityType = Literal["site", "warehouse", "zone", "rack", "bin"]
@@ -163,6 +163,7 @@ class SkuOut(Audited):
     name: str
     description: str | None
     category: str | None
+    gtin: str | None
     tracking_mode: TrackingMode
     serialize_on: SerializeOn | None
     base_uom_id: UUID
@@ -185,6 +186,7 @@ class SkuCreate(Body):
     name: Name
     description: Description | None = None
     category: Category | None = None
+    gtin: Gtin | None = None
     tracking_mode: TrackingMode
     serialize_on: SerializeOn | None = None  # serialized_item only; defaults to "receive"
     base_uom_code: UomCode
@@ -211,6 +213,7 @@ class SkuPatch(Body):
     name: Name | None = None
     description: Description | None = None
     category: Category | None = None
+    gtin: Gtin | None = None
     serialize_on: SerializeOn | None = None
     shelf_life_days: ShelfLife | None = None
     default_block_size: BlockSize | None = None

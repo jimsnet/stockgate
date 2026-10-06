@@ -43,6 +43,18 @@ _SELECT = (
 _TAKEN = "SKU_CODE_TAKEN"
 
 
+async def _check_gtin_free(session: AsyncSession, tenant_id: UUID, gtin: str, sku_id: UUID | None) -> None:
+    taken = await session.execute(
+        text(
+            "SELECT sku_code FROM catalog.skus WHERE tenant_id = :t AND gtin = :g AND id IS DISTINCT FROM :i"
+        ),
+        {"t": tenant_id, "g": gtin, "i": sku_id},
+    )
+    other = taken.scalar_one_or_none()
+    if other is not None:
+        raise Conflict("Another SKU already has this GTIN", code="GTIN_TAKEN", extras={"sku_code": other})
+
+
 async def _fetch(session: AsyncSession, tenant_id: UUID, sku_id: UUID) -> Row | None:
     result = await session.execute(
         text(f"{_SELECT} WHERE s.tenant_id = :t AND s.id = :i"),  # noqa: S608
@@ -59,14 +71,22 @@ async def list_skus(
     status: StatusQuery = None,
     tracking_mode: Annotated[TrackingMode | None, Query()] = None,
     category: Annotated[str | None, Query(max_length=100)] = None,
+    gtin: Annotated[
+        str | None, Query(pattern=r"^[0-9]{8,14}$", description="Exact GTIN (8, 12, 13 or 14 digits)")
+    ] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[SkuOut]:
     where = ["s.tenant_id = :tenant"]
     params: dict[str, Any] = {"tenant": principal.tenant_id}
     if q:
-        where.append("(s.sku_code ILIKE :q ESCAPE '\\' OR s.name ILIKE :q ESCAPE '\\')")
+        where.append(
+            "(s.sku_code ILIKE :q ESCAPE '\\' OR s.name ILIKE :q ESCAPE '\\' OR s.gtin ILIKE :q ESCAPE '\\')"
+        )
         params["q"] = like_pattern(q)
+    if gtin:
+        where.append("s.gtin = :gtin")
+        params["gtin"] = gtin.zfill(14)
     if status:
         where.append("s.status = :status")
         params["status"] = status
@@ -114,6 +134,8 @@ async def create_sku(
         raise ProblemError("Unknown unit of measure", status=422, code="UOM_NOT_FOUND")
     if uom["status"] != "active":
         raise Conflict("This unit of measure is inactive", code="UOM_INACTIVE")
+    if body.gtin:
+        await _check_gtin_free(session, principal.tenant_id, body.gtin, None)
     row = await insert_row(
         session,
         "skus",
@@ -124,6 +146,7 @@ async def create_sku(
             "name": body.name,
             "description": body.description or None,
             "category": body.category,
+            "gtin": body.gtin,
             "tracking_mode": body.tracking_mode,
             "serialize_on": body.serialize_on,
             "base_uom_id": uom["id"],
@@ -176,9 +199,13 @@ async def patch_sku(
     if current is None:
         raise NotFound("SKU not found", code="SKU_NOT_FOUND")
     check_version(if_match, current["version"])
-    values = provided(body, nullable={"description", "category", "shelf_life_days", "default_block_size"})
+    values = provided(
+        body, nullable={"description", "category", "gtin", "shelf_life_days", "default_block_size"}
+    )
     if "description" in values and not values["description"]:
         values["description"] = None
+    if values.get("gtin") and values["gtin"] != current["gtin"]:
+        await _check_gtin_free(session, tenant, values["gtin"], sku_id)
 
     if "serialize_on" in values and current["tracking_mode"] != "serialized_item":
         raise ProblemError(

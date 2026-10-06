@@ -111,6 +111,18 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (owner feedback: scanning everywhere, naming)
+
+- **Navigation and naming:** Suppliers has its own menu item (`/app/suppliers`; the old Items → Suppliers address redirects). Items is now "Products (SKUs)" and the item code is "SKU" across the screens, en/hi/ar.
+- **Product barcode (GTIN):** SKUs carry an optional `gtin` (8/12/13/14 digits, check digit verified, stored as 14, unique per tenant, `GTIN_TAKEN`); `GET /skus?gtin=` and `q` match it (catalog migration 0004).
+- **Inbound:** "Scan to add lines" on the receipt: each supplier label (or a product QR) adds a line with the product found by the label's GTIN, the supplier code, batch, expiry and quantity; one code is one pack. Each line and the posted lines show whether the stock will wait as QC pending (product requires QC) or be ready at once; inventory already sets the status from the product.
+- **Quality control:** the queue has "Find by scanning a code" (`GET /inspections?code=`): one open inspection with that stock opens directly, otherwise the list is filtered; the inspection page scans to find the line.
+- **Consumption:** issues record what was actually consumed per stock item (workflow migration 0005, `workflow.issue_consumptions`, filled from `inventory.stock_consumed`) and the issue page shows product, batch/unit/expiry-group code, place, quantity, expiry and when. Issues fulfilled before this change have no rows.
+- **Transfers:** "Scan to add a line" in the draft editor: a batch or unit adds that stock with its free quantity at the from place (and sets the from place when empty); a product QR adds a line to fill in; packs, duplicates and stock not at the from place are explained.
+- **Scan page:** a "How to use this page" guide and, per task, which documents the document list shows (QC: open inspections; Pick: approved or partly issued issues; Add to transfer: draft transfers; Confirm arrival: transfers in transit).
+- **Print:** add codes by scanning, by importing a CSV/text file (first column), or as a numbered series `base-1 … base-n` (the codes inventory gives units split from a pack); unknown codes can be removed in one click. Only codes the system knows can be printed.
+- **Checks:** catalog 71 tests, workflow 33, web 236.
+
 ### 2026-10-06 (suppliers and their label formats, demo data)
 
 - **P2-Q03a done:** supplier master in svc-catalog (`/api/catalog/v1/suppliers`, code, contacts, active/inactive) with a per-supplier label format: `opaque` (whole scan), `url_template` (`{code}`, `{lot}`, `{expiry}`), `gs1` (element strings in brackets or with FNC1, and Digital Link URLs; reads GTIN, serial, SSCC, lot, production date `(11)`, expiry `(17)`, count `(30)` and net quantity `(310n)`; GTIN/SSCC check digits verified; pack identity auto / SSCC / GTIN + serial / all values) and `regex` (named groups, RE2 so a pattern cannot hang the service). `POST /suppliers/{id}/parse` and `POST /suppliers/qr-profile/test` return the parsed facts, or `422 QR_NOT_MATCHED` with the reason.

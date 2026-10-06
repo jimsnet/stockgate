@@ -6,7 +6,7 @@ const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 describe("navigation", () => {
   it("lists modules in the specified order", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
-      "overview", "inventory", "items", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "settings",
+      "overview", "inventory", "items", "suppliers", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "settings",
     ]);
   });
 
@@ -30,7 +30,7 @@ describe("navigation", () => {
   });
 
   it("gives a viewer read-only pages only", () => {
-    expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "facilities"]);
+    expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "suppliers", "facilities"]);
   });
 
   it("shows nothing to a service account or a user without any known role", () => {

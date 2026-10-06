@@ -122,6 +122,21 @@ class IssueReservationOut(BaseModel):
     expiry_date: date | None
 
 
+class IssueConsumptionOut(BaseModel):
+    """What the issue took from one stock item: the lot, unit or pack code is what went out."""
+
+    stock_item_id: UUID
+    code: str
+    item_kind: str
+    sku_id: UUID
+    sku_code: str
+    facility_id: UUID
+    store_id: UUID
+    quantity: Qty
+    expiry_date: date | None
+    last_issued_at: datetime
+
+
 class IssueSummary(BaseModel):
     id: UUID
     number: str
@@ -149,6 +164,7 @@ class IssueOut(IssueSummary):
     notes: str | None
     lines: list[IssueLineOut]
     reservations: list[IssueReservationOut]
+    consumed: list[IssueConsumptionOut]
 
 
 # --- helpers -------------------------------------------------------------------------------------------
@@ -247,7 +263,23 @@ async def _out(session: AsyncSession, row: Row) -> IssueOut:
         notes=row["notes"],
         lines=[IssueLineOut.model_validate(dict(line)) for line in lines],
         reservations=[IssueReservationOut.model_validate(dict(r)) for r in await reservations(session, row)],
+        consumed=[IssueConsumptionOut.model_validate(dict(c)) for c in await _consumed(session, row)],
     )
+
+
+async def _consumed(session: AsyncSession, row: Row) -> list[Row]:
+    result = await session.execute(
+        text(
+            "SELECT c.*, coalesce(s.sku_code, '?') AS sku_code, "
+            "(SELECT max(r.expiry_date) FROM workflow.issue_reservations r WHERE r.tenant_id = c.tenant_id "
+            "AND r.issue_id = c.issue_id AND r.stock_item_id = c.stock_item_id) AS expiry_date "
+            "FROM workflow.issue_consumptions c "
+            "LEFT JOIN workflow.skus s ON s.tenant_id = c.tenant_id AND s.id = c.sku_id "
+            "WHERE c.tenant_id = :t AND c.issue_id = :i ORDER BY s.sku_code, c.code"
+        ),
+        {"t": row["tenant_id"], "i": row["id"]},
+    )
+    return list(result.mappings().all())
 
 
 async def visible(session: AsyncSession, principal: Principal, issue_id: UUID, *, lock: bool = False) -> Row:
@@ -659,6 +691,31 @@ async def _store_reservations(
         )
 
 
+async def _record_consumption(session: AsyncSession, row: Row, m: dict[str, Any], at: datetime) -> None:
+    await session.execute(
+        text(
+            "INSERT INTO workflow.issue_consumptions (tenant_id, issue_id, stock_item_id, code, item_kind, "
+            "sku_id, facility_id, store_id, quantity, last_issued_at) "
+            "VALUES (:t, :i, :item, :code, :kind, :sku, :f, :s, :q, :at) "
+            "ON CONFLICT (tenant_id, issue_id, stock_item_id) DO UPDATE SET "
+            "quantity = workflow.issue_consumptions.quantity + EXCLUDED.quantity, "
+            "last_issued_at = EXCLUDED.last_issued_at"
+        ),
+        {
+            "t": row["tenant_id"],
+            "i": row["id"],
+            "item": m["stock_item_id"],
+            "code": m["code"],
+            "kind": m["item_kind"],
+            "sku": m["sku_id"],
+            "f": m["facility_id"],
+            "s": m["store_id"],
+            "q": Decimal(m["quantity"]),
+            "at": at,
+        },
+    )
+
+
 async def on_posted(
     session: AsyncSession, row: Row, event_type: str, payload: dict[str, Any], actor: str
 ) -> None:
@@ -679,6 +736,7 @@ async def on_posted(
         consumed: dict[str, Decimal] = {}
         for m in payload.get("movements", []):
             consumed[m["sku_id"]] = consumed.get(m["sku_id"], Decimal(0)) + Decimal(m["quantity"])
+            await _record_consumption(session, row, m, at)
         for sku_id, quantity in consumed.items():
             await session.execute(
                 text(

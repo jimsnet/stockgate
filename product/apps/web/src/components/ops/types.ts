@@ -152,6 +152,21 @@ export interface Issue extends DocBase {
   notes?: string | null;
   lines?: IssueLine[];
   reservations?: Reservation[];
+  consumed?: Consumed[];
+}
+
+/** What an issue took from one stock item; the code is the lot, unit or pack that went out. */
+export interface Consumed {
+  stock_item_id: string;
+  code: string;
+  item_kind: "lot" | "expiry_group" | "serial_item";
+  sku_id: string;
+  sku_code: string;
+  facility_id: string;
+  store_id: string;
+  quantity: string;
+  expiry_date: string | null;
+  last_issued_at: string;
 }
 
 export interface TransferLine {

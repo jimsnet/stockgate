@@ -9,6 +9,7 @@ import { editableQty, isQuantity } from "./data";
 import { ReceiptView } from "./Inbound";
 import { LineEditor, type LineBase } from "./LineEditor";
 import { SupplierLabel, type ScanFill, type SupplierFields } from "./SupplierLabel";
+import { TransferScan, type ScannedTransferLine } from "./TransferScan";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 
@@ -146,6 +147,76 @@ describe("SupplierLabel", () => {
   });
 });
 
+describe("TransferScan", () => {
+  const lot = {
+    value: "wms://item/L-1",
+    target: "item",
+    kind: "lot",
+    code: "L-1",
+    id: "item-1",
+    name: null,
+    sku: { id: "sku-1", code: "BOLT", name: "Bolt", tracking_mode: "lot_quantity", uom: "EA" },
+    pack_code: null,
+    unit_index: null,
+    expiry_date: null,
+    contents: [],
+    positions: [
+      { facility_id: "f1", facility_code: "MUM", store_id: "s1", store_code: "MAIN", qc_status: "passed", quantity: "12.000000", reserved: "2.000000" },
+    ],
+    documents: [],
+    actions: [
+      { action: "transfer_add", document_id: null, number: null, stock_item_id: "item-1", sku_id: "sku-1", facility_id: "f1", store_id: "s1", qc_status: "passed", quantity: "10.000000" },
+      { action: "print_label", document_id: null, number: null, stock_item_id: null, sku_id: null, facility_id: null, store_id: null, qc_status: null, quantity: null },
+    ],
+  };
+
+  function ScanHarness({ from = null }: { from?: string | null }) {
+    const [lines, setLines] = useState<ScannedTransferLine[]>([]);
+    const [place, setPlace] = useState<{ id: string; store: string } | null>(from ? { id: from, store: "" } : null);
+    return (
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, scan: en.scan }}>
+        <TransferScan
+          fromFacilityId={place?.id ?? null}
+          fromStoreId={place?.store ?? ""}
+          lines={lines}
+          onFrom={(f, store) => setPlace({ id: f.id, store })}
+          onAdd={(line) => {
+            setLines((l) => [...l, line]);
+            return lines.length + 1;
+          }}
+        />
+        <output data-testid="lines">{JSON.stringify(lines)}</output>
+        <output data-testid="from">{place ? `${place.id}/${place.store}` : ""}</output>
+      </NextIntlClientProvider>
+    );
+  }
+
+  it("adds the scanned batch with its free quantity, sets the from place, and refuses it twice", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(lot)));
+    render(<ScanHarness />);
+    const box = screen.getByRole("textbox", { name: en.ops.transfers.scanAdd });
+    await userEvent.type(box, "wms://item/L-1{Enter}");
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId("lines").textContent!)).toEqual([
+        { sku: { id: "sku-1", label: "BOLT", meta: "Bolt" }, quantity: "10", qc_status: "passed", stock_item_id: "item-1", code: "L-1" },
+      ]),
+    );
+    expect(screen.getByTestId("from").textContent).toBe("f1/s1");
+    await userEvent.type(box, "wms://item/L-1{Enter}");
+    expect(await screen.findByText("L-1 is already on line 1.")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("says when the batch has no free stock at the chosen from location", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(lot)));
+    render(<ScanHarness from="f2" />);
+    await userEvent.type(screen.getByRole("textbox", { name: en.ops.transfers.scanAdd }), "L-1{Enter}");
+    expect(await screen.findByText(/L-1 has no free stock in the chosen from location/)).toBeInTheDocument();
+    expect(screen.getByTestId("lines").textContent).toBe("[]");
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("ReceiptView", () => {
   it("does not report unsaved changes on a saved draft once the item's tracking mode is known", async () => {
     const receipt = {
@@ -190,7 +261,7 @@ describe("ReceiptView", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog, scan: en.scan }}>
         <ReceiptView id="r1" canWrite canOverride={false} />
       </NextIntlClientProvider>,
     );

@@ -27,6 +27,8 @@ interface Props<T> {
   empty: { title: string; body: string };
   create?: { href: string; label: string };
   pageSize?: number;
+  /** more filters for the service, e.g. a scanned code */
+  query?: Record<string, string>;
 }
 
 /** Newest-first list of workflow documents: number search, status filter, paging; cards on phones. */
@@ -42,6 +44,7 @@ export function DocList<T extends { id: string }>({
   empty,
   create,
   pageSize = 50,
+  query: extra,
 }: Props<T>) {
   const t = useTranslations("catalog.common");
   const ts = useTranslations("ops.status");
@@ -60,8 +63,8 @@ export function DocList<T extends { id: string }>({
 
   const facilities = useFacilityFilter();
   useEffect(() => setOffset(0), [facilities]);
-  const { data, error, reload } = useLoad<Paged<T>>(resource, { q: query, status, facility_id: facilities, limit: pageSize, offset });
-  const filtered = query !== "" || status !== initialStatus;
+  const { data, error, reload } = useLoad<Paged<T>>(resource, { ...extra, q: query, status, facility_id: facilities, limit: pageSize, offset });
+  const filtered = query !== "" || status !== initialStatus || Object.values(extra ?? {}).some(Boolean);
 
   return (
     <section className="resource" aria-label={label}>

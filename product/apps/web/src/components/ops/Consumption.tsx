@@ -249,6 +249,7 @@ function IssueDetail({
   const t = useTranslations("ops.issues");
   const td = useTranslations("ops.doc");
   const tc = useTranslations("ops.cols");
+  const ti = useTranslations("ops.inventory");
   const qty = useQty();
   const dates = useDates();
   const places = usePlaces();
@@ -383,6 +384,46 @@ function IssueDetail({
           ))}
         </tbody>
       </table>
+      {(issue.consumed ?? []).length > 0 ? (
+        <section aria-labelledby="consumed-title">
+          <h3 id="consumed-title" className="section-title">
+            {t("consumed")}
+          </h3>
+          <p className="field-hint">{t("consumedHint")}</p>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{tc("sku")}</th>
+                <th scope="col">{tc("code")}</th>
+                <th scope="col">{t("consumedKind")}</th>
+                <th scope="col">{tc("place")}</th>
+                <th scope="col">{t("issuedQty")}</th>
+                <th scope="col">{t("expiry")}</th>
+                <th scope="col">{t("issuedAt")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(issue.consumed ?? []).map((c) => (
+                <tr key={c.stock_item_id}>
+                  <td data-label={tc("sku")} className="code">
+                    {c.sku_code}
+                  </td>
+                  <td data-label={tc("code")} className="code">
+                    {c.code}
+                  </td>
+                  <td data-label={t("consumedKind")}>{ti(`kinds.${c.item_kind}`)}</td>
+                  <td data-label={tc("place")} className="code">
+                    {places.facilityCode(c.facility_id)} / {places.storeCode(c.store_id)}
+                  </td>
+                  <td data-label={t("issuedQty")}>{qty(c.quantity)}</td>
+                  <td data-label={t("expiry")}>{dates.date(c.expiry_date)}</td>
+                  <td data-label={t("issuedAt")}>{dates.dateTime(c.last_issued_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
       {(issue.reservations ?? []).length > 0 ? (
         <table className="data-table">
           <caption className="section-title">{t("reservations")}</caption>

@@ -19,7 +19,7 @@ import re2
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from wms_common.errors import ProblemError
 
-from .fields import Body
+from .fields import Body, gs1_check_digit_ok
 
 MAX_SCAN = 512
 MAX_CODE = 200
@@ -304,12 +304,6 @@ def _digital_link(url: str) -> list[tuple[str, str]]:
     return elements
 
 
-def _check_digit_ok(digits: str) -> bool:
-    body, check = digits[:-1], int(digits[-1])
-    total = sum(int(d) * (3 if n % 2 == 0 else 1) for n, d in enumerate(reversed(body)))
-    return (10 - total % 10) % 10 == check
-
-
 def _gs1(profile: Gs1Profile, value: str) -> Parsed:
     elements = _elements(value)
     data: dict[str, str] = {}
@@ -321,7 +315,7 @@ def _gs1(profile: Gs1Profile, value: str) -> Parsed:
             raise not_matched("gs1_format")
         if ai in _NUMERIC and not element.isdigit():
             raise not_matched("gs1_format")
-        if ai in ("00", "01", "02") and not _check_digit_ok(element):
+        if ai in ("00", "01", "02") and not gs1_check_digit_ok(element):
             raise not_matched("check_digit")
         data.setdefault(ai, element)
 

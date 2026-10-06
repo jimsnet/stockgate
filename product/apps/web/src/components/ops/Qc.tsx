@@ -1,8 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
+import { parseValue } from "../scan/parse";
+import { ScanInput } from "../scan/ScanInput";
 import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
@@ -12,16 +15,74 @@ import { ConfirmButton, DocStatus, ErrorBanner, Facts, Loading, Pager } from "./
 const BASE = "workflow/v1/inspections";
 const LINE_PAGE = 100;
 
+/** The stock code a scan stands for: a label's QR (``wms://item/P-1``) or a typed/1D code. */
+function scannedCode(raw: string): string | null {
+  return parseValue(raw)?.code ?? null;
+}
+
 export function InspectionsList() {
   const t = useTranslations("ops.qc");
   const tc = useTranslations("ops.cols");
   const dates = useDates();
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  async function find(raw: string) {
+    const scanned = scannedCode(raw);
+    setError(null);
+    if (!scanned) {
+      setNote(t("scanInvalid"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const open = await api<Paged<Inspection>>(BASE, { query: { code: scanned, status: "open", limit: 2 } });
+      if (open.total === 1) {
+        router.push(`/app/qc/${open.items[0]!.id}?code=${encodeURIComponent(scanned)}`);
+        return;
+      }
+      setCode(scanned);
+      setNote(open.total === 0 ? t("scanNoneOpen", { code: scanned }) : t("scanMany", { code: scanned, count: open.total }));
+    } catch (failure) {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <DocList<Inspection>
+    <>
+      <div className="receipt-scan">
+        <ScanInput label={t("scanFind")} hint={t("scanFindHint")} busy={busy} onScan={(raw) => void find(raw)} />
+        <ErrorBanner error={error} />
+        {note ? (
+          <p className="banner banner-info" role="status">
+            {note}{" "}
+            {code ? (
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                onClick={() => {
+                  setCode("");
+                  setNote(null);
+                }}
+              >
+                {t("scanClear")}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+      </div>
+      <DocList<Inspection>
+      key={code}
       resource={BASE}
+      query={code ? { code } : undefined}
       label={t("list")}
       statuses={["open", "posting", "completed", "cancelled"]}
-      initialStatus="open"
+      initialStatus={code ? "" : "open"}
       searchLabel={t("search")}
       empty={{ title: t("emptyTitle"), body: t("emptyBody") }}
       href={(r) => `/app/qc/${r.id}`}
@@ -35,10 +96,21 @@ export function InspectionsList() {
         { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
       ]}
     />
+    </>
   );
 }
 
-export function InspectionView({ id, userId, canDecide }: { id: string; userId: string; canDecide: boolean }) {
+export function InspectionView({
+  id,
+  userId,
+  canDecide,
+  initialCode = "",
+}: {
+  id: string;
+  userId: string;
+  canDecide: boolean;
+  initialCode?: string;
+}) {
   const t = useTranslations("ops.qc");
   const td = useTranslations("ops.doc");
   const tc = useTranslations("ops.cols");
@@ -110,7 +182,7 @@ export function InspectionView({ id, userId, canDecide }: { id: string; userId: 
         ]}
       />
       {may && undecided > 0 ? <BulkDecide doc={doc} count={undecided} run={action.run} busy={action.busy} /> : null}
-      <Lines doc={doc} version={linesVersion} may={may} onDecided={done} />
+      <Lines doc={doc} version={linesVersion} may={may} onDecided={done} initialCode={initialCode} />
       <div className="form-actions">
         <button type="button" className="button button-secondary" aria-expanded={showAudit} onClick={() => setShowAudit((v) => !v)}>
           {showAudit ? t("hideAudit") : t("showAudit")}
@@ -171,12 +243,25 @@ function BulkDecide({
   );
 }
 
-function Lines({ doc, version, may, onDecided }: { doc: Inspection; version: number; may: boolean; onDecided: (d: Inspection) => void }) {
+function Lines({
+  doc,
+  version,
+  may,
+  onDecided,
+  initialCode,
+}: {
+  doc: Inspection;
+  version: number;
+  may: boolean;
+  onDecided: (d: Inspection) => void;
+  initialCode: string;
+}) {
   const t = useTranslations("ops.qc");
   const tc = useTranslations("ops.cols");
   const qty = useQty();
   const [decided, setDecided] = useState<"" | "true" | "false">("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialCode);
+  const [scanNote, setScanNote] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [failing, setFailing] = useState<InspectionLine | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -213,6 +298,25 @@ function Lines({ doc, version, may, onDecided }: { doc: Inspection; version: num
 
   return (
     <section className="resource" aria-label={tc("lines")}>
+      <div className="receipt-scan">
+        <ScanInput
+          label={t("scanLine")}
+          hint={t("scanLineHint")}
+          onScan={(raw) => {
+            const code = scannedCode(raw);
+            setScanNote(code ? null : t("scanInvalid"));
+            if (!code) return;
+            setQ(code);
+            setDecided("");
+            setOffset(0);
+          }}
+        />
+        {scanNote ? (
+          <p className="banner banner-warning" role="status">
+            {scanNote}
+          </p>
+        ) : null}
+      </div>
       <div className="toolbar">
         <label className="field-inline toolbar-search">
           <span className="visually-hidden">{t("searchCode")}</span>

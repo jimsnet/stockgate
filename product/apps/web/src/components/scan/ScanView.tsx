@@ -471,13 +471,24 @@ function TaskBar({ task, onChange, canQc, canOperate }: { task: Task | null; onC
       onCancel={() => setChoosing(false)}
     />
   ) : (
-    <div className="toolbar">
-      <p className="field-hint">{t("lookupMode")}</p>
-      <div className="toolbar-spacer" />
-      <button type="button" className="button button-secondary" onClick={() => setChoosing(true)}>
-        {t("startTask")}
-      </button>
-    </div>
+    <>
+      <div className="toolbar">
+        <p className="field-hint">{t("lookupMode")}</p>
+        <div className="toolbar-spacer" />
+        <button type="button" className="button button-secondary" onClick={() => setChoosing(true)}>
+          {t("startTask")}
+        </button>
+      </div>
+      <details className="scan-how">
+        <summary>{t("howTitle")}</summary>
+        <ol>
+          <li>{t("how1")}</li>
+          <li>{t("how2")}</li>
+          <li>{t("how3")}</li>
+          <li>{t("how4")}</li>
+        </ol>
+      </details>
+    </>
   );
 }
 
@@ -551,6 +562,7 @@ function TaskPicker({ canQc, canOperate, onPick, onCancel }: { canQc: boolean; c
           {error ? <p className="field-hint">{message(error)}</p> : null}
         </div>
       </div>
+      <p className="field-hint">{t(`taskHelp.${action}`)}</p>
       <p className="field-hint">{t("taskHint")}</p>
       <div className="form-actions">
         <button type="button" className="button button-secondary" onClick={onCancel}>

@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import type { Sku } from "../catalog/types";
 import { editableQty, useAction, useDates, useDocument, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
+import { ReceiptScan } from "./ReceiptScan";
 import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
 import type { Receipt } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
@@ -97,12 +99,16 @@ function toBody(d: Draft) {
     lines: d.lines.map((l) => {
       const mode = l.info?.tracking_mode;
       const code = l.supplier_code.trim();
+      const quantity = l.quantity.trim();
+      // a supplier code names one pack: unless a pack size was given, the whole line is that pack
+      const onePack = code && !l.block_size && /^\d+$/.test(quantity) && Number(quantity) >= 1 && Number(quantity) <= 10000 ? quantity : "";
+      const blockSize = l.block_size || onePack;
       return {
         sku_id: l.sku?.id,
-        quantity: l.quantity.trim(),
+        quantity,
         lot_code: mode === "lot_quantity" && l.lot_code.trim() ? l.lot_code.trim() : null,
         expiry_date: l.expiry_date || null,
-        block_size: mode && mode !== "lot_quantity" && l.block_size ? Number(l.block_size) : null,
+        block_size: mode && mode !== "lot_quantity" && blockSize ? Number(blockSize) : null,
         supplier_code: code || null,
         supplier_raw: code && l.supplier_raw ? l.supplier_raw : null,
         override_reason: code && l.override_reason.trim() ? l.override_reason.trim() : null,
@@ -111,7 +117,19 @@ function toBody(d: Draft) {
   };
 }
 
-/** `canOverride`: may allow a supplier code that was received before (supervisors). */
+const isBlank = (l: Line) => !l.sku && !l.quantity.trim() && !l.supplier_code.trim();
+
+/** Whether received stock of the line's product waits for inspection (QC pending) or is usable at once. */
+function QcOutcome({ requiresQc }: { requiresQc: boolean }) {
+  const t = useTranslations("ops.inbound");
+  return (
+    <p className="line-wide qc-outcome">
+      <span className={`badge badge-${requiresQc ? "warning" : "ok"}`}>{requiresQc ? t("qcPendingBadge") : t("qcReadyBadge")}</span>
+      <span className="field-hint">{requiresQc ? t("qcPendingHint") : t("qcReadyHint")}</span>
+    </p>
+  );
+}
+
 /** Line number of an earlier line with the same supplier code (one code is one pack). */
 function firstWithCode(lines: Line[], line: Line): number | null {
   const code = line.supplier_code.trim();
@@ -236,6 +254,21 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
           <TextField label={t("sourceRef")} hint={t("sourceRefHint")} value={draft.source_ref} max={200} onChange={(source_ref) => setDraft((d) => ({ ...d, source_ref }))} />
           <TextField label={t("notes")} value={draft.notes} max={2000} onChange={(notes) => setDraft((d) => ({ ...d, notes }))} />
         </div>
+        <ReceiptScan
+          supplierId={draft.supplier?.id ?? null}
+          lines={draft.lines}
+          onSupplier={(supplier) => setDraft((d) => ({ ...d, supplier }))}
+          onAdd={(scanned) => {
+            const last = draft.lines.at(-1);
+            const reuse = last !== undefined && isBlank(last);
+            setDraft((d) => {
+              const line: Line = { ...blankLine(), ...scanned };
+              const tail = d.lines.at(-1);
+              return { ...d, lines: tail && isBlank(tail) ? [...d.lines.slice(0, -1), line] : [...d.lines, line] };
+            });
+            return reuse ? draft.lines.length : draft.lines.length + 1;
+          }}
+        />
         <LineEditor<Line>
           lines={draft.lines}
           blank={blankLine}
@@ -244,6 +277,7 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
             const mode = line.info?.tracking_mode;
             return (
               <>
+                {line.info ? <QcOutcome requiresQc={line.info.requires_qc} /> : null}
                 {mode === "lot_quantity" ? (
                   <TextField label={t("lot")} value={line.lot_code} max={64} code onChange={(lot_code) => set({ lot_code })} />
                 ) : null}
@@ -369,9 +403,26 @@ function ReceiptDetail({ receipt, waiting, back }: { receipt: Receipt; waiting: 
   );
 }
 
+/** The SKU records of a document's lines (a few per document), for their QC policy. */
+function useSkus(ids: string[]): Map<string, Sku> {
+  const key = [...new Set(ids)].sort().join(",");
+  const [skus, setSkus] = useState<Map<string, Sku>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    Promise.all(key.split(",").filter(Boolean).map((id) => api<Sku>(`catalog/v1/skus/${id}`).catch(() => null))).then((list) => {
+      if (alive) setSkus(new Map(list.filter((s): s is Sku => s !== null).map((s) => [s.id, s])));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return skus;
+}
+
 function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string) => string; date: (v: string | null) => string }) {
   const t = useTranslations("ops.inbound");
   const tc = useTranslations("ops.cols");
+  const skus = useSkus((receipt.lines ?? []).map((l) => l.sku_id));
   return (
     <table className="data-table">
       <caption className="visually-hidden">{tc("lines")}</caption>
@@ -383,24 +434,31 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
           <th scope="col">{t("lot")}</th>
           <th scope="col">{t("expiry")}</th>
           <th scope="col">{t("supplierCode")}</th>
+          <th scope="col">{t("qcColumn")}</th>
         </tr>
       </thead>
       <tbody>
-        {(receipt.lines ?? []).map((l) => (
-          <tr key={l.line_no}>
-            <td data-label="#">{l.line_no}</td>
-            <td data-label={tc("sku")} className="code">
-              {l.sku_code}
-            </td>
-            <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
-            <td data-label={t("lot")}>{l.lot_code ?? "—"}</td>
-            <td data-label={t("expiry")}>{date(l.expiry_date)}</td>
-            <td data-label={t("supplierCode")}>
-              {l.supplier_code ? <span className="code">{l.supplier_code}</span> : "—"}
-              {l.override_reason ? <span className="cell-meta">{t("overrideNote", { reason: l.override_reason })}</span> : null}
-            </td>
-          </tr>
-        ))}
+        {(receipt.lines ?? []).map((l) => {
+          const sku = skus.get(l.sku_id);
+          return (
+            <tr key={l.line_no}>
+              <td data-label="#">{l.line_no}</td>
+              <td data-label={tc("sku")} className="code">
+                {l.sku_code}
+              </td>
+              <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
+              <td data-label={t("lot")}>{l.lot_code ?? "—"}</td>
+              <td data-label={t("expiry")}>{date(l.expiry_date)}</td>
+              <td data-label={t("supplierCode")}>
+                {l.supplier_code ? <span className="code">{l.supplier_code}</span> : "—"}
+                {l.override_reason ? <span className="cell-meta">{t("overrideNote", { reason: l.override_reason })}</span> : null}
+              </td>
+              <td data-label={t("qcColumn")}>
+                {sku ? <span className={`badge badge-${sku.requires_qc ? "warning" : "ok"}`}>{sku.requires_qc ? t("qcPendingBadge") : t("qcReadyBadge")}</span> : "—"}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

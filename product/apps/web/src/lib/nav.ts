@@ -12,6 +12,7 @@ export type ModuleId =
   | "overview"
   | "inventory"
   | "items"
+  | "suppliers"
   | "inbound"
   | "qc"
   | "consumption"
@@ -42,6 +43,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "overview", href: "/app/overview", icon: "overview", roles: null, next: "inbound" },
   { id: "inventory", href: "/app/inventory", icon: "inventory", roles: null, next: "inbound" },
   { id: "items", href: "/app/items", icon: "items", roles: null },
+  { id: "suppliers", href: "/app/suppliers", icon: "suppliers", roles: null },
   { id: "inbound", href: "/app/inbound", icon: "inbound", roles: [...ADMINS, "supervisor", "operator"] },
   { id: "qc", href: "/app/qc", icon: "qc", roles: [...ADMINS, "supervisor", "quality_inspector"], next: "inventory" },
   { id: "consumption", href: "/app/consumption", icon: "consumption", roles: [...ADMINS, "supervisor", "operator"] },
@@ -57,7 +59,7 @@ export function isAdmin(userRoles: readonly string[]): boolean {
   return ADMINS.some((r) => userRoles.includes(r));
 }
 
-/** Supervisors also maintain the item (SKU) master. */
+/** Supervisors also maintain the product (SKU) and supplier masters. */
 export function canEditItems(userRoles: readonly string[]): boolean {
   return isAdmin(userRoles) || userRoles.includes("supervisor");
 }

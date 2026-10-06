@@ -13,6 +13,7 @@ const BLANK: FormValues = {
   name: "",
   description: "",
   category: "",
+  gtin: "",
   tracking_mode: "lot_quantity",
   serialize_on: "receive",
   base_uom_code: "EA",
@@ -59,6 +60,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
       { name: "name", label: t("name"), kind: "text", required: true, maxLength: 200 },
       { name: "description", label: t("description"), kind: "textarea", nullable: true, maxLength: 2000 },
       { name: "category", label: t("category"), kind: "text", nullable: true, maxLength: 100 },
+      { name: "gtin", label: t("gtin"), kind: "text", nullable: true, maxLength: 14, pattern: "\\d{8}|\\d{12,14}", hint: t("gtinHint") },
       { name: "tracking_mode", label: t("trackingMode"), kind: "select", required: true, createOnly: true, options: modes, hint: t("trackingModeHint") },
       {
         name: "serialize_on",
@@ -99,6 +101,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         name: r.name,
         description: r.description ?? "",
         category: r.category ?? "",
+        gtin: r.gtin ?? "",
         tracking_mode: r.tracking_mode,
         serialize_on: r.serialize_on ?? "receive",
         base_uom_code: r.base_uom_code,

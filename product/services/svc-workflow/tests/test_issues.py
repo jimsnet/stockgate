@@ -84,6 +84,14 @@ async def test_issue_is_reserved_on_approval_and_consumed_on_fulfilment(env: Env
     assert issue["status"] == "fulfilled"
     assert issue["lines"][0]["fulfilled_quantity"] == "3.000000"
     assert issue["reservations"][0]["status"] == "consumed"
+    [consumed] = issue["consumed"]
+    assert (consumed["code"], consumed["item_kind"], consumed["sku_code"], consumed["quantity"]) == (
+        "L-20261006-001",
+        "lot",
+        "NUT",
+        "3.000000",
+    )
+    assert consumed["stock_item_id"] == ITEM and consumed["store_id"] == MAIN
 
 
 async def test_cancelling_an_approved_issue_releases_its_reservations(env: Env) -> None:

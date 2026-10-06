@@ -109,7 +109,7 @@ The web app serves the active theme as its own stylesheet, `GET /bff/theme.css` 
 | GET/PATCH | `/api/catalog/v1/departments/{id}` | Detail / update |
 | GET/POST | `/api/catalog/v1/uoms` | Units of measure |
 | GET/PATCH | `/api/catalog/v1/uoms/{id}` | Detail / rename, `status` |
-| GET/POST | `/api/catalog/v1/skus` | List (`q`, `status`, `tracking_mode`, `category`) / create |
+| GET/POST | `/api/catalog/v1/skus` | List (`q` also matches the GTIN, `status`, `tracking_mode`, `category`, `gtin`) / create. `gtin` is the optional barcode number on supplier packs (8, 12, 13 or 14 digits, check digit verified, stored as 14 digits, unique per tenant: `409 GTIN_TAKEN`); receiving looks up a scanned label's GTIN with it |
 | GET/PATCH | `/api/catalog/v1/skus/{id}` | Detail / update policies |
 | GET | `/api/catalog/v1/skus/categories` | Distinct categories in use (for pickers) |
 
@@ -312,7 +312,7 @@ may be repeated (up to 50); each means that facility and everything below it.
 | POST | `/receipts/{id}/post` | `draft → posting → posted` (inventory `receipt`); stock arriving `pending` opens an inspection. `422 SUPPLIER_REQUIRED` for an old draft without a supplier, `409 SUPPLIER_INACTIVE` |
 | POST | `/receipts/{id}/cancel` | Cancel a draft |
 | POST / GET | `/issues` | Create a draft (`facility_id` (and below), optional `store_id`, `strategy` fefo\|fifo, `cost_center`, `needed_by`, lines `{sku_id, quantity}`, each SKU once) / list |
-| GET / PUT | `/issues/{id}` | Read (lines, reservations) / replace while `draft` |
+| GET / PUT | `/issues/{id}` | Read (lines, reservations, `consumed`: per stock item the code, kind, SKU, place, quantity issued and expiry, from `inventory.stock_consumed`) / replace while `draft` |
 | POST | `/issues/{id}/submit` | `draft → submitted`; when the tenant needs no approval (settings), `draft → reserving → approved` at once |
 | POST | `/issues/{id}/approve` | Supervisor: `submitted → reserving → approved` (inventory `reserve`; what was approved is what will be issued). Not on one's own issue unless the tenant allows it (`SELF_APPROVAL`). Sets `reserved_until` when the tenant has a hold limit |
 | POST | `/issues/{id}/fulfill` | `approved`/`partially_fulfilled` → `fulfilling` → `fulfilled`. Body `{only_picked: true}` consumes only what was picked by scanning; the rest stays reserved and the issue becomes `partially_fulfilled` (`NOTHING_PICKED`) |
@@ -415,7 +415,7 @@ with re-QC): one line per stock item and position.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/workflow/v1/inspections?status=open` | The QC queue (also `facility_id`, `source_id`, `q`) |
+| GET | `/api/workflow/v1/inspections?status=open` | The QC queue (also `facility_id`, `source_id`, `q`, and `code`: inspections with a line for that stock code, so a scanned label finds its inspection) |
 | GET | `/api/workflow/v1/inspections/{id}` | An inspection with its first lines, `line_count` and `decided_count` |
 | GET | `/api/workflow/v1/inspections/{id}/lines?decided=&q=&limit=&offset=` | Page through the lines (`decided=false`: still to decide; `q`: stock code). Large receipts have thousands |
 | PUT | `/api/workflow/v1/inspections/{id}/decisions` | Record `{line_no, passed_quantity, failed_quantity, reason_code, notes}` for some or all lines; the two must add up to the line quantity, a failure needs a `reason_code` |

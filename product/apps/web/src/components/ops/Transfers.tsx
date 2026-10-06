@@ -9,6 +9,7 @@ import { editableQty, useAction, useDates, useDocument, useLoad, usePlaces, useQ
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
+import { TransferScan } from "./TransferScan";
 import type { Route, Transfer, WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
 
@@ -65,6 +66,7 @@ interface Line extends LineBase {
 }
 
 const blankLine = () => newLine<Line>({ qc_status: "passed", stock_item_id: null, code: null });
+const isBlank = (l: Line) => !l.sku && !l.quantity.trim();
 
 interface Draft {
   from: Option | null;
@@ -317,6 +319,23 @@ function TransferEditor({
           <StoreSelect label={t("toStore")} value={current.to_store_id} stores={places.stores} onChange={(to_store_id) => update({ to_store_id })} />
           <TextField label={t("reason")} hint={t("reasonHint")} value={current.reason} max={200} onChange={(reason) => update({ reason })} />
         </div>
+        <TransferScan
+          fromFacilityId={current.from?.id ?? null}
+          fromStoreId={current.from_store_id}
+          lines={current.lines}
+          onFrom={(from, from_store_id) => update({ from, from_store_id })}
+          onAdd={(scanned) => {
+            const last = current.lines.at(-1);
+            const reuse = last !== undefined && isBlank(last);
+            setDraft((d) => {
+              const lines = (d ?? initial).lines;
+              const line: Line = { ...blankLine(), ...scanned, info: null };
+              const tail = lines.at(-1);
+              return { ...(d ?? initial), lines: tail && isBlank(tail) ? [...lines.slice(0, -1), line] : [...lines, line] };
+            });
+            return reuse ? current.lines.length : current.lines.length + 1;
+          }}
+        />
         <LineEditor<Line>
           lines={current.lines}
           blank={blankLine}

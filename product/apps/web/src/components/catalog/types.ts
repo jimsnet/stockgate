@@ -58,6 +58,8 @@ export interface Sku extends Audited {
   name: string;
   description: string | null;
   category: string | null;
+  /** 14 digits (shorter GTINs are zero-padded) */
+  gtin: string | null;
   tracking_mode: TrackingMode;
   serialize_on: "receive" | "demand" | null;
   base_uom_id: string;

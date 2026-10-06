@@ -195,6 +195,45 @@ button.subnav-link {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+.qc-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.receipt-scan {
+  display: grid;
+  gap: var(--space-2);
+}
+.print-add {
+  display: grid;
+  gap: var(--space-3);
+}
+.print-series {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.print-series > .form-grid {
+  width: 100%;
+}
+.scan-how {
+  margin-block-end: var(--space-3);
+}
+.scan-how summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.scan-how ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+}
 .line-card > .field-row {
   grid-column: 1 / -1;
 }

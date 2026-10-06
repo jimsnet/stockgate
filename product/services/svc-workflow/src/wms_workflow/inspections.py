@@ -369,6 +369,9 @@ async def list_inspections(
     facility_id: FacilityQuery = None,
     source_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=100, description="Inspection or source number")] = None,
+    code: Annotated[
+        str | None, Query(max_length=100, description="Stock code on a line (a pack code finds its units)")
+    ] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[InspectionSummary]:
@@ -383,6 +386,12 @@ async def list_inspections(
     if q:
         where.append("(x.number ILIKE :q ESCAPE '\\' OR x.source_number ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)
+    if code:
+        where.append(
+            "EXISTS (SELECT 1 FROM workflow.inspection_lines l WHERE l.tenant_id = x.tenant_id "
+            "AND l.inspection_id = x.id AND l.code ILIKE :code ESCAPE '\\')"
+        )
+        params["code"] = like_pattern(code)
     body = (
         "FROM workflow.inspections x "
         "JOIN workflow.facilities f ON f.tenant_id = x.tenant_id AND f.id = x.facility_id "

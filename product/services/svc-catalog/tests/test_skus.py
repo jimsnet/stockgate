@@ -76,6 +76,29 @@ async def test_patch_rules(env: Env) -> None:
     ] == "NULL_NOT_ALLOWED"
 
 
+async def test_gtin_is_normalised_unique_and_searchable(env: Env) -> None:
+    ean13 = "4006381333931"
+    pens = await sku(env, "PEN-1", gtin=ean13)
+    assert pens["gtin"] == "0" + ean13, "stored as 14 digits"
+    assert (await env.get("/skus", gtin=ean13)).json()["items"][0]["id"] == pens["id"]
+    assert (await env.get("/skus", gtin="0" + ean13)).json()["total"] == 1
+    assert (await env.get("/skus", q="06381333")).json()["total"] == 1
+
+    base = {"sku_code": "X", "name": "x", "tracking_mode": "lot_quantity", "base_uom_code": "EA"}
+    for bad in ("4006381333932", "12345", "40063813339a1"):
+        assert (await env.post("/skus", {**base, "gtin": bad})).status_code == 422, bad
+    other = await sku(env, "PEN-2")
+    taken = await env.patch(f"/skus/{other['id']}", {"gtin": "0" + ean13})
+    assert (taken.status_code, taken.json()["code"], taken.json()["extras"]["sku_code"]) == (
+        409,
+        "GTIN_TAKEN",
+        "PEN-1",
+    )
+    cleared = await env.patch(f"/skus/{pens['id']}", {"gtin": None})
+    assert cleared.json()["gtin"] is None
+    assert (await env.patch(f"/skus/{other['id']}", {"gtin": ean13})).json()["gtin"] == "0" + ean13
+
+
 async def test_supervisors_maintain_items_operators_only_read(env: Env) -> None:
     body = {"sku_code": "X1", "name": "x", "tracking_mode": "lot_quantity", "base_uom_code": "EA"}
     assert (await env.post("/skus", body, env.auth(["supervisor"]))).status_code == 201
