@@ -118,13 +118,21 @@ export function TransferView({ id, userId, roles, canWrite, canApprove }: ViewPr
   const isNew = id === "new";
   const { data, setData, error, reload, waiting } = useDocument<Transfer>(isNew ? null : `${BASE}/${id}`);
   const { data: settings } = useLoad<WorkflowSettings>("workflow/v1/settings");
+  const t = useTranslations("ops.transfers");
   if (isNew) return <TransferEditor transfer={null} onSaved={() => undefined} extra={null} />;
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const editable = (data.status === "draft" || data.status === "approved") && canWrite;
   const actions = <TransferActions transfer={data} onChange={setData} userId={userId} roles={roles} canWrite={canWrite} canApprove={canApprove} settings={settings} />;
-  if (data.status === "draft" && canWrite) return <TransferEditor transfer={data} onSaved={setData} extra={actions} />;
-  return <TransferDetail transfer={data} waiting={waiting} actions={editable || canWrite || canApprove ? actions : null} />;
+  const ownApproval =
+    data.status === "draft" && data.requires_approval_role !== null && canApprove && data.created_by === userId && settings !== null && !settings.allow_self_approval;
+  const notice = ownApproval ? (
+    <p className="banner banner-warning" role="note">
+      {t("ownTransfer")}
+    </p>
+  ) : null;
+  if (data.status === "draft" && canWrite) return <TransferEditor transfer={data} onSaved={setData} extra={actions} notice={notice} />;
+  return <TransferDetail transfer={data} waiting={waiting} actions={editable || canWrite || canApprove ? actions : null} notice={notice} />;
 }
 
 function useTransferAction(transfer: Transfer, onChange: (t: Transfer) => void) {
@@ -231,7 +239,17 @@ function ErrorInline({ error }: { error: unknown }) {
   );
 }
 
-function TransferEditor({ transfer, onSaved, extra }: { transfer: Transfer | null; onSaved: (t: Transfer) => void; extra: React.ReactNode }) {
+function TransferEditor({
+  transfer,
+  onSaved,
+  extra,
+  notice = null,
+}: {
+  transfer: Transfer | null;
+  onSaved: (t: Transfer) => void;
+  extra: React.ReactNode;
+  notice?: React.ReactNode;
+}) {
   const t = useTranslations("ops.transfers");
   const td = useTranslations("ops.doc");
   const router = useRouter();
@@ -278,6 +296,7 @@ function TransferEditor({ transfer, onSaved, extra }: { transfer: Transfer | nul
       lastError={transfer?.last_error}
       actions={dirty ? null : extra}
     >
+      {notice}
       {transfer ? (
         <Facts
           items={[
@@ -337,7 +356,17 @@ function TransferEditor({ transfer, onSaved, extra }: { transfer: Transfer | nul
   );
 }
 
-function TransferDetail({ transfer, waiting, actions }: { transfer: Transfer; waiting: boolean; actions: React.ReactNode }) {
+function TransferDetail({
+  transfer,
+  waiting,
+  actions,
+  notice,
+}: {
+  transfer: Transfer;
+  waiting: boolean;
+  actions: React.ReactNode;
+  notice: React.ReactNode;
+}) {
   const t = useTranslations("ops.transfers");
   const tc = useTranslations("ops.cols");
   const qty = useQty();
@@ -352,6 +381,7 @@ function TransferDetail({ transfer, waiting, actions }: { transfer: Transfer; wa
       lastError={transfer.last_error}
       actions={actions}
     >
+      {notice}
       <Facts
         items={[
           [t("kind"), t(`kinds.${transfer.kind}`)],

@@ -341,6 +341,9 @@ async def list_transfers(
     principal: Reader,
     session: Session,
     status: Status | None = None,
+    awaiting_approval: Annotated[
+        bool, Query(description="Only drafts whose route needs an approval before shipping")
+    ] = False,
     facility_id: Annotated[UUID | None, Query(description="Source or destination facility")] = None,
     q: Annotated[str | None, Query(max_length=100, description="Transfer number")] = None,
     limit: LimitQuery = 50,
@@ -353,6 +356,8 @@ async def list_transfers(
     if status is not None:
         where.append("x.status = :status")
         params["status"] = status
+    if awaiting_approval:
+        where.append("x.status = 'draft' AND x.requires_approval_role IS NOT NULL")
     if facility_id is not None:
         where.append("(x.from_facility_id = :f OR x.to_facility_id = :f)")
         params["f"] = facility_id

@@ -300,7 +300,7 @@ destination). `If-Match` is optional on every change; responses carry `ETag`.
 | POST | `/issues/{id}/cancel` | `draft`/`submitted` → `cancelled`; `approved` (supervisor) → `releasing → cancelled` |
 | GET / POST | `/transfer-routes` | List (templates are created on first use) / add a route |
 | GET / PUT | `/transfer-routes/{id}` | Read / replace (open transfers keep the controls they were created with) |
-| POST / GET | `/transfers` | Create a draft (`from_facility_id`, `from_store_id`, `to_facility_id`, `to_store_id`, `reason`, lines `{sku_id, stock_item_id?, qc_status, quantity}`); the route and `kind` are chosen here / list (`status`, `facility_id` = either end, `q`) |
+| POST / GET | `/transfers` | Create a draft (`from_facility_id`, `from_store_id`, `to_facility_id`, `to_store_id`, `reason`, lines `{sku_id, stock_item_id?, qc_status, quantity}`); the route and `kind` are chosen here / list (`status`, `awaiting_approval=true` = drafts whose route needs an approval, `facility_id` = either end, `q`) |
 | GET / PUT | `/transfers/{id}` | Read (lines, what is in transit, `inspection_id`) / replace while `draft` |
 | POST | `/transfers/{id}/approve` | When the route requires it: `draft → approved` |
 | POST | `/transfers/{id}/ship` | `draft`/`approved` → `shipping → in_transit` (inventory `transfer_out`) |

@@ -1119,6 +1119,13 @@ span.color-swatch {
 .button-danger:hover {
   background: color-mix(in srgb, var(--color-danger) 85%, var(--color-foreground));
 }
+.button:disabled,
+.button:disabled:hover {
+  background: var(--color-muted);
+  color: color-mix(in srgb, var(--color-foreground) 70%, var(--color-surface));
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
 .badge-danger {
   background: color-mix(in srgb, var(--color-danger) 15%, var(--color-surface));
   color: var(--color-danger);

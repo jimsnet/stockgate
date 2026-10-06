@@ -780,12 +780,14 @@
       "pendingStock": "دفعات بانتظار الفحص",
       "awaitingApproval": "أذونات بانتظار الموافقة",
       "toPick": "أذونات للانتقاء",
+      "transfersAwaitingApproval": "تحويلات بانتظار الموافقة",
       "inTransit": "تحويلات في الطريق",
       "draftReceipts": "إيصالات غير مرحّلة",
       "expiringSoon": "ينتهي خلال 30 يومًا",
       "expired": "دفعات منتهية",
       "queue": "يحتاج إلى انتباهك",
-      "approveIssues": "الموافقة",
+      "approveIssues": "الموافقة على الأذونات",
+      "approveTransfers": "الموافقة على التحويلات",
       "inspect": "الفحص",
       "decidedOf": "تقرر {decided} من {total}",
       "pick": "الانتقاء والصرف",
@@ -953,7 +955,7 @@
       "qc": "{number}: تقرر {lines} بند؛ يتبقى {left} دون قرار.",
       "pick": "{number}: تم الانتقاء. المتبقي للانتقاء: {left}.",
       "transferAdd": "{number}: أُضيف {quantity}.",
-      "transferConfirm": "{number}: وصل {confirmed}، ولا يزال في الطريق {left}."
+      "transferConfirm": "{number}: تم تأكيد وصول {confirmed}. لا يزال في الطريق: {left}."
     },
     "kinds": {
       "sku": "صنف",

@@ -780,12 +780,14 @@
       "pendingStock": "जाँच की प्रतीक्षा में बैच",
       "awaitingApproval": "स्वीकृति की प्रतीक्षा में निर्गम",
       "toPick": "चुनने के लिए निर्गम",
+      "transfersAwaitingApproval": "स्वीकृति की प्रतीक्षा में स्थानांतरण",
       "inTransit": "रास्ते में स्थानांतरण",
       "draftReceipts": "दर्ज न हुई प्राप्तियाँ",
       "expiringSoon": "30 दिनों में समाप्त होने वाले",
       "expired": "समाप्त बैच",
       "queue": "आपका ध्यान चाहिए",
-      "approveIssues": "स्वीकृत करें",
+      "approveIssues": "निर्गम स्वीकृत करें",
+      "approveTransfers": "स्थानांतरण स्वीकृत करें",
       "inspect": "जाँचें",
       "decidedOf": "{total} में से {decided} निर्णित",
       "pick": "चुनें और जारी करें",
@@ -953,7 +955,7 @@
       "qc": "{number}: {lines} पंक्ति(यों) का निर्णय हुआ; {left} अभी बाकी।",
       "pick": "{number}: चुना गया। चुनने को बचा: {left}।",
       "transferAdd": "{number}: {quantity} जोड़ा गया।",
-      "transferConfirm": "{number}: पहुँचे {confirmed}, अभी रास्ते में {left}।"
+      "transferConfirm": "{number}: {confirmed} के पहुँचने की पुष्टि हुई। अभी रास्ते में: {left}।"
     },
     "kinds": {
       "sku": "वस्तु",

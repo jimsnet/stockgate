@@ -125,6 +125,9 @@ async def test_moving_out_of_the_archive_needs_a_reason_a_supervisor_and_approva
     assert (await env.post("/transfers", with_reason)).status_code == 403
     transfer = ok(await env.post("/transfers", with_reason, env.supervisor), 201)
     assert (transfer["route_code"], transfer["requires_approval_role"]) == ("FROM-ARCHIVE", "supervisor")
+    ok(await env.post("/transfers", body()), 201)  # no approval needed
+    waiting = ok(await env.get("/transfers", awaiting_approval="true"))
+    assert [t["number"] for t in waiting["items"]] == [transfer["number"]]
     assert (await env.post(f"/transfers/{transfer['id']}/ship")).json()["code"] == "APPROVAL_REQUIRED"
     assert (await env.post(f"/transfers/{transfer['id']}/approve")).status_code == 403
     own = await env.post(f"/transfers/{transfer['id']}/approve", headers=env.supervisor)
@@ -132,6 +135,7 @@ async def test_moving_out_of_the_archive_needs_a_reason_a_supervisor_and_approva
     other = env.auth(["supervisor"], sub="supervisor-2")
     approved = ok(await env.post(f"/transfers/{transfer['id']}/approve", headers=other))
     assert (approved["status"], approved["approved_by"]) == ("approved", "supervisor-2")
+    assert ok(await env.get("/transfers", awaiting_approval="true"))["total"] == 0
     ok(await env.post(f"/transfers/{transfer['id']}/ship"), 202)
     tx = await env.last_request()
     assert tx["reason"] == "Back into use"

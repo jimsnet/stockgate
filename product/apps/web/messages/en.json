@@ -780,12 +780,14 @@
       "pendingStock": "Batches awaiting inspection",
       "awaitingApproval": "Issues awaiting approval",
       "toPick": "Issues to pick",
+      "transfersAwaitingApproval": "Transfers awaiting approval",
       "inTransit": "Transfers in transit",
       "draftReceipts": "Receipts not posted",
       "expiringSoon": "Expiring within 30 days",
       "expired": "Expired batches",
       "queue": "Needs your attention",
-      "approveIssues": "Approve",
+      "approveIssues": "Approve issues",
+      "approveTransfers": "Approve transfers",
       "inspect": "Inspect",
       "decidedOf": "{decided} of {total} decided",
       "pick": "Pick and issue",
@@ -953,7 +955,7 @@
       "qc": "{number}: decided {lines} line(s); {left} still to decide.",
       "pick": "{number}: picked. Left to pick: {left}.",
       "transferAdd": "{number}: added {quantity}.",
-      "transferConfirm": "{number}: arrived {confirmed}, still on the way {left}."
+      "transferConfirm": "{number}: arrival of {confirmed} confirmed. Still on the way: {left}."
     },
     "kinds": {
       "sku": "Item",

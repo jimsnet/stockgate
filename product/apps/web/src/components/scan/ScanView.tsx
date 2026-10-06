@@ -58,6 +58,7 @@ function feedback(ok: boolean) {
 export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }: Props) {
   const t = useTranslations("scan");
   const message = useOpsError();
+  const qty = useQty();
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const inputId = useId();
@@ -149,14 +150,14 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
         case "qc":
           return t("done.qc", { number: result.number, lines: (d.line_nos as number[] | undefined)?.length ?? 0, left: Number(d.undecided ?? 0) });
         case "pick":
-          return t("done.pick", { number: result.number, left: String(d.left_to_pick ?? "0") });
+          return t("done.pick", { number: result.number, left: qty((d.left_to_pick as string | undefined) ?? "0") });
         case "transfer_add":
-          return t("done.transferAdd", { number: result.number, quantity: String(d.quantity ?? "") });
+          return t("done.transferAdd", { number: result.number, quantity: qty(d.quantity as string | undefined) });
         case "transfer_confirm":
           return t("done.transferConfirm", { number: result.number, confirmed: Number(d.confirmed ?? 0), left: Number(d.unconfirmed ?? 0) });
       }
     },
-    [t],
+    [t, qty],
   );
 
   /** Sends a scan action now, or queues it when offline (not transfer_add: that needs a lookup first). */

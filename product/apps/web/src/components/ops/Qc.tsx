@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
-import { useAction, useDates, useDocument, useLoad, useQty } from "./data";
+import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type WorkflowSettings } from "./types";
@@ -347,6 +347,7 @@ function FailDialog({
 }) {
   const t = useTranslations("ops.qc");
   const tcc = useTranslations("catalog.common");
+  const qty = useQty();
   const ref = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), reason: useId(), notes: useId(), qty: useId() };
   const [reason, setReason] = useState("");
@@ -360,7 +361,7 @@ function FailDialog({
     if (open && !dialog.open) {
       setReason("");
       setNotes("");
-      setFailed(quantity ?? "");
+      setFailed(quantity === null ? "" : editableQty(quantity));
       dialog.showModal();
     } else if (!open && dialog.open) dialog.close();
   }, [open, quantity]);
@@ -415,7 +416,7 @@ function FailDialog({
                 onChange={(e) => setFailed(e.target.value)}
               />
               <p id={`${ids.qty}-hint`} className="field-hint">
-                {t("failedQuantityHint", { quantity })}
+                {t("failedQuantityHint", { quantity: qty(quantity) })}
               </p>
             </div>
           ) : null}
