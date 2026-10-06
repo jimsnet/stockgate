@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
+import { clientMessages } from "@/i18n/client";
 import { directionOf } from "@/lib/locales";
 import { getBootstrap, getLocale } from "@/lib/server";
 import { themeToCss } from "@/lib/theme";
@@ -27,9 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [locale, { data }, messages] = await Promise.all([getLocale(), getBootstrap(), getMessages()]);
-  // Only client components need messages in the browser; everything else is rendered on the server.
-  const all = messages as Record<string, unknown>;
-  const clientMessages = { errorPage: all.errorPage, catalog: all.catalog, settings: all.settings };
   return (
     <html lang={locale} dir={directionOf(locale)}>
       <head>
@@ -37,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <style id="theme" dangerouslySetInnerHTML={{ __html: themeToCss(data.branding.theme) }} />
       </head>
       <body>
-        <NextIntlClientProvider messages={clientMessages as never}>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider messages={clientMessages(messages as Record<string, unknown>) as never}>{children}</NextIntlClientProvider>
       </body>
     </html>
   );

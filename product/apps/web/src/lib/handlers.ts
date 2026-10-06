@@ -222,6 +222,7 @@ const FORWARD_RESPONSE_HEADERS = [
   "content-disposition",
   "content-language",
   "etag",
+  "idempotent-replayed",
   "retry-after",
   "x-request-id",
 ] as const;

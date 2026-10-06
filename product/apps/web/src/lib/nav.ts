@@ -62,6 +62,19 @@ export function canEditItems(userRoles: readonly string[]): boolean {
   return isAdmin(userRoles) || userRoles.includes("supervisor");
 }
 
+/** Same role sets as the workflow and QR services (they decide; these only shape the screens). */
+export function canOperate(userRoles: readonly string[]): boolean {
+  return isAdmin(userRoles) || userRoles.includes("supervisor") || userRoles.includes("operator");
+}
+
+export function canApprove(userRoles: readonly string[]): boolean {
+  return isAdmin(userRoles) || userRoles.includes("supervisor");
+}
+
+export function canInspect(userRoles: readonly string[]): boolean {
+  return isAdmin(userRoles) || userRoles.includes("supervisor") || userRoles.includes("quality_inspector");
+}
+
 export function hasUiRole(userRoles: readonly string[]): boolean {
   return userRoles.some((r) => (ROLES as readonly string[]).includes(r));
 }

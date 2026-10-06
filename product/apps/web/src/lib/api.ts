@@ -30,6 +30,8 @@ interface CallOptions {
   /** record version the user edited; the service refuses the change if someone else saved first */
   version?: number;
   query?: Record<string, string | number | boolean | null | undefined>;
+  /** extra request headers (e.g. idempotency-key); cannot replace the ones set here */
+  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 
@@ -44,7 +46,7 @@ export function apiUrl(path: string, query?: CallOptions["query"]): string {
 
 export async function api<T>(path: string, options: CallOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
-  const headers: Record<string, string> = { accept: "application/json" };
+  const headers: Record<string, string> = { ...options.headers, accept: "application/json" };
   if (method !== "GET") headers["x-wms-csrf"] = "1";
   if (options.file !== undefined) headers["content-type"] = options.file.type || "application/octet-stream";
   else if (options.body !== undefined) headers["content-type"] = "application/json";

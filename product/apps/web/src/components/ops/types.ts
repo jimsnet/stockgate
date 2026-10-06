@@ -1,0 +1,300 @@
+/** Shapes returned by the workflow, inventory and QR services (see their pydantic models). */
+
+export interface Problem {
+  code: string;
+  detail: string | null;
+  status: number | null;
+  extras: Record<string, unknown>;
+  at: string | null;
+}
+
+interface DocBase {
+  id: string;
+  number: string;
+  status: string;
+  last_error: Problem | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReceiptLine {
+  line_no: number;
+  sku_id: string;
+  sku_code: string;
+  quantity: string;
+  lot_code: string | null;
+  expiry_date: string | null;
+  block_size: number | null;
+}
+
+export interface Receipt extends DocBase {
+  facility_id: string;
+  facility_code: string;
+  store_id: string | null;
+  source_ref: string | null;
+  line_count: number;
+  created_by: string;
+  posted_at: string | null;
+  notes?: string | null;
+  lines?: ReceiptLine[];
+  result?: { packs: { id: string; code: string }[]; stock_items: { id: string; kind: string; code: string; pack_id: string | null }[] } | null;
+  inspection_id?: string | null;
+}
+
+export interface InspectionLine {
+  line_no: number;
+  stock_item_id: string;
+  code: string;
+  sku_id: string;
+  sku_code: string;
+  quantity: string;
+  passed_quantity: string | null;
+  failed_quantity: string | null;
+  reason_code: string | null;
+  notes: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface Inspection extends DocBase {
+  facility_id: string;
+  facility_code: string;
+  source_type: string;
+  source_id: string;
+  source_number: string;
+  source_actor: string | null;
+  line_count: number;
+  decided_count: number;
+  completed_at: string | null;
+  completed_by: string | null;
+  lines?: InspectionLine[];
+}
+
+export interface Decision {
+  line_no: number;
+  passed_quantity: string;
+  failed_quantity: string;
+  reason_code: string | null;
+  notes: string | null;
+  via: "form" | "bulk" | "scan";
+  decided_by: string;
+  decided_at: string;
+}
+
+export const QC_REASONS = ["damaged", "expired", "wrong_item", "contaminated", "quantity_mismatch", "documentation", "other"] as const;
+
+export interface IssueLine {
+  line_no: number;
+  sku_id: string;
+  sku_code: string;
+  quantity: string;
+  fulfilled_quantity: string;
+}
+
+export interface Reservation {
+  id: string;
+  stock_item_id: string;
+  code: string;
+  sku_id: string;
+  facility_id: string;
+  store_id: string;
+  quantity: string;
+  open_quantity: string;
+  picked_quantity: string;
+  status: string;
+  expiry_date: string | null;
+}
+
+export interface Issue extends DocBase {
+  facility_id: string;
+  facility_code: string;
+  store_id: string | null;
+  strategy: "fefo" | "fifo";
+  cost_center: string | null;
+  needed_by: string | null;
+  line_count: number;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  reserved_until: string | null;
+  fulfilled_at: string | null;
+  closed_at: string | null;
+  notes?: string | null;
+  lines?: IssueLine[];
+  reservations?: Reservation[];
+}
+
+export interface TransferLine {
+  line_no: number;
+  sku_id: string;
+  sku_code: string;
+  stock_item_id: string | null;
+  code: string | null;
+  qc_status: "pending" | "passed" | "failed";
+  quantity: string;
+}
+
+export interface Transit {
+  id: string;
+  stock_item_id: string;
+  code: string;
+  sku_id: string;
+  qc_status: string;
+  quantity: string;
+  status: "in_transit" | "received";
+  expiry_date: string | null;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
+}
+
+export interface Transfer extends DocBase {
+  kind: "relocation" | "custody" | "relocation_custody";
+  route_id: string;
+  route_code: string;
+  from_facility_id: string;
+  from_store_id: string;
+  to_facility_id: string;
+  to_store_id: string;
+  reason: string | null;
+  re_qc: boolean;
+  requires_approval_role: string | null;
+  created_by: string;
+  approved_by: string | null;
+  shipped_at: string | null;
+  received_at: string | null;
+  lines?: TransferLine[];
+  transit?: Transit[];
+  inspection_id?: string | null;
+}
+
+export interface Route {
+  id: string;
+  version: number;
+  code: string;
+  name: string;
+  src_store_kind: string | null;
+  src_store_id: string | null;
+  src_facility_id: string | null;
+  dst_store_kind: string | null;
+  dst_store_id: string | null;
+  dst_facility_id: string | null;
+  requires_approval_role: "supervisor" | "tenant_admin" | null;
+  re_qc: boolean;
+  allow_reverse: boolean;
+  enabled: boolean;
+}
+
+export interface WorkflowSettings {
+  require_issue_approval: boolean;
+  allow_self_approval: boolean;
+  qc_by_other_user: boolean;
+  reservation_hold_days: number;
+  version: number;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface Balance {
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom_code: string;
+  facility_id: string;
+  facility_code: string;
+  store_id: string;
+  store_code: string;
+  on_hand: string;
+  pending_qc: string;
+  qc_failed: string;
+  reserved: string;
+  expired: string;
+  available: string;
+}
+
+export interface StockRow {
+  holding_id: string;
+  stock_item_id: string;
+  kind: "lot" | "expiry_group" | "serial_item";
+  code: string;
+  sku_id: string;
+  sku_code: string;
+  pack_id: string | null;
+  pack_code: string | null;
+  unit_index: number | null;
+  facility_id: string;
+  facility_code: string;
+  store_id: string;
+  store_code: string;
+  qc_status: "pending" | "passed" | "failed";
+  quantity: string;
+  reserved: string;
+  expiry_date: string | null;
+  expired: boolean;
+  received_at: string;
+}
+
+export type ScanAction = "qc" | "pick" | "transfer_add" | "transfer_confirm";
+
+export interface ResolvedAction {
+  action: ScanAction | "print_label";
+  document_id: string | null;
+  number: string | null;
+  stock_item_id: string | null;
+  sku_id: string | null;
+  facility_id: string | null;
+  store_id: string | null;
+  qc_status: string | null;
+  quantity: string | null;
+}
+
+export interface Resolved {
+  value: string;
+  target: "item" | "sku" | "facility" | "store";
+  kind: string;
+  code: string;
+  id: string;
+  name: string | null;
+  sku: { id: string; code: string; name: string; tracking_mode: string; uom: string } | null;
+  pack_code: string | null;
+  unit_index: number | null;
+  expiry_date: string | null;
+  contents: { code: string; kind: string; unit_index: number | null; expiry_date: string | null; quantity: string }[];
+  positions: { facility_id: string; facility_code: string; store_id: string; store_code: string; qc_status: string; quantity: string; reserved: string }[];
+  documents: { relation: string; document_type: string; document_id: string; number: string | null; status: string | null; quantity: string }[];
+  actions: ResolvedAction[];
+}
+
+export interface ScanResult {
+  action: ScanAction;
+  code: string;
+  document_type: string;
+  document_id: string;
+  number: string;
+  status: string;
+  version: number;
+  detail: Record<string, unknown>;
+}
+
+export interface Label {
+  target: string;
+  kind: string;
+  code: string;
+  title: string;
+  subtitle: string | null;
+  uom: string | null;
+  pack_code: string | null;
+  unit_index: number | null;
+  expiry_date: string | null;
+}
+
+export interface LabelBatch {
+  print_id: string;
+  reprint: boolean;
+  layout: "small" | "medium" | "large" | "sheet";
+  copies: number;
+  labels: Label[];
+}
+
+/** Statuses in which a document waits for inventory's answer over Kafka */
+export const WAITING = new Set(["posting", "reserving", "fulfilling", "releasing", "shipping", "receiving"]);

@@ -1,0 +1,300 @@
+"use client";
+
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useEffect, useId, useState } from "react";
+import type { Paged } from "@/lib/api";
+import { useDates, useLoad, usePlaces, useQty } from "./data";
+import type { Balance, StockRow } from "./types";
+import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect, type Option } from "./ui";
+
+const PAGE = 50;
+const NEAR_DAYS = 30;
+
+interface Filters {
+  facility: Option | null;
+  sku: Option | null;
+  store_id: string;
+}
+
+export function InventoryView({ canPrint }: { canPrint: boolean }) {
+  const t = useTranslations("ops.inventory");
+  const [tab, setTab] = useState<"balances" | "stock">("balances");
+  const [filters, setFilters] = useState<Filters>({ facility: null, sku: null, store_id: "" });
+  const places = usePlaces();
+  return (
+    <>
+      <div className="subnav" role="tablist" aria-label={t("views")}>
+        <ul className="subnav-list">
+          {(["balances", "stock"] as const).map((id) => (
+            <li key={id}>
+              <button
+                type="button"
+                role="tab"
+                className="subnav-link"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+              >
+                {t(id)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="toolbar toolbar-wrap">
+        <Picker
+          label={t("facility")}
+          value={filters.facility}
+          resource="catalog/v1/facilities"
+          toOption={facilityOption}
+          onChange={(facility) => setFilters((f) => ({ ...f, facility }))}
+        />
+        <StoreSelect
+          label={t("store")}
+          value={filters.store_id}
+          stores={places.stores}
+          emptyLabel={t("allStores")}
+          onChange={(store_id) => setFilters((f) => ({ ...f, store_id }))}
+        />
+        <Picker label={t("sku")} value={filters.sku} resource="catalog/v1/skus" toOption={skuOption} onChange={(sku) => setFilters((f) => ({ ...f, sku }))} />
+        {filters.facility || filters.sku || filters.store_id ? (
+          <button type="button" className="button button-secondary toolbar-clear" onClick={() => setFilters({ facility: null, sku: null, store_id: "" })}>
+            {t("clear")}
+          </button>
+        ) : null}
+      </div>
+      {tab === "balances" ? <Balances filters={filters} /> : <Stock filters={filters} canPrint={canPrint} />}
+    </>
+  );
+}
+
+function common(f: Filters) {
+  return { facility_id: f.facility?.id, sku_id: f.sku?.id, store_id: f.store_id };
+}
+
+function Balances({ filters }: { filters: Filters }) {
+  const t = useTranslations("ops.inventory");
+  const qty = useQty();
+  const [offset, setOffset] = useState(0);
+  const key = JSON.stringify(common(filters));
+  useEffect(() => setOffset(0), [key]);
+  const { data, error, reload } = useLoad<Paged<Balance>>("inventory/v1/balances", { ...common(filters), limit: PAGE, offset });
+  if (error) return <ErrorBanner error={error} onRetry={reload} />;
+  if (!data) return <Loading />;
+  if (data.items.length === 0) return <Empty title={t("emptyTitle")} body={t("emptyBody")} />;
+  return (
+    <>
+      <table className="data-table">
+        <caption className="visually-hidden">{t("balances")}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t("sku")}</th>
+            <th scope="col">{t("place")}</th>
+            <th scope="col">{t("onHand")}</th>
+            <th scope="col">{t("available")}</th>
+            <th scope="col">{t("reserved")}</th>
+            <th scope="col">{t("pendingQc")}</th>
+            <th scope="col">{t("failedQc")}</th>
+            <th scope="col">{t("expired")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.items.map((b) => (
+            <tr key={`${b.sku_id}-${b.facility_id}-${b.store_id}`}>
+              <td data-label={t("sku")}>
+                <span className="code">{b.sku_code}</span>
+                <span className="cell-meta">{b.sku_name}</span>
+              </td>
+              <td data-label={t("place")} className="code">
+                {b.facility_code} / {b.store_code}
+              </td>
+              <td data-label={t("onHand")}>
+                {qty(b.on_hand)} <span className="cell-meta">{b.uom_code}</span>
+              </td>
+              <td data-label={t("available")}>
+                <strong>{qty(b.available)}</strong>
+              </td>
+              <td data-label={t("reserved")}>{qty(b.reserved)}</td>
+              <td data-label={t("pendingQc")}>{Number(b.pending_qc) > 0 ? <span className="badge badge-primary">{qty(b.pending_qc)}</span> : qty(b.pending_qc)}</td>
+              <td data-label={t("failedQc")}>{qty(b.qc_failed)}</td>
+              <td data-label={t("expired")}>{Number(b.expired) > 0 ? <span className="badge badge-danger">{qty(b.expired)}</span> : qty(b.expired)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Pager total={data.total} offset={offset} size={PAGE} onChange={setOffset} />
+    </>
+  );
+}
+
+function isoIn(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
+  const t = useTranslations("ops.inventory");
+  const qty = useQty();
+  const dates = useDates();
+  const ids = { q: useId(), qc: useId(), kind: useId(), near: useId(), order: useId() };
+  const [q, setQ] = useState("");
+  const [code, setCode] = useState("");
+  const [qc, setQc] = useState("");
+  const [kind, setKind] = useState("");
+  const [near, setNear] = useState(false);
+  const [order, setOrder] = useState<"expiry" | "code" | "received">("expiry");
+  const [offset, setOffset] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const timer = setTimeout(() => setCode(q.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const key = JSON.stringify([common(filters), code, qc, kind, near, order]);
+  useEffect(() => setOffset(0), [key]);
+
+  const { data, error, reload } = useLoad<Paged<StockRow>>("inventory/v1/stock", {
+    ...common(filters),
+    q: code,
+    qc_status: qc,
+    kind,
+    expires_before: near ? isoIn(NEAR_DAYS) : null,
+    order,
+    limit: PAGE,
+    offset,
+  });
+  const soon = isoIn(NEAR_DAYS);
+
+  const toggle = (c: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(c)) next.delete(c);
+      else next.add(c);
+      return next;
+    });
+
+  return (
+    <>
+      <div className="toolbar toolbar-wrap">
+        <label className="field-inline toolbar-search" htmlFor={ids.q}>
+          <span className="visually-hidden">{t("searchCode")}</span>
+          <input id={ids.q} type="search" className="input" placeholder={t("searchCode")} value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <label className="field-inline" htmlFor={ids.qc}>
+          <span className="visually-hidden">{t("qcStatus")}</span>
+          <select id={ids.qc} className="select" value={qc} onChange={(e) => setQc(e.target.value)}>
+            <option value="">{t("anyQc")}</option>
+            <option value="passed">{t("qc.passed")}</option>
+            <option value="pending">{t("qc.pending")}</option>
+            <option value="failed">{t("qc.failed")}</option>
+          </select>
+        </label>
+        <label className="field-inline" htmlFor={ids.kind}>
+          <span className="visually-hidden">{t("kind")}</span>
+          <select id={ids.kind} className="select" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">{t("anyKind")}</option>
+            <option value="lot">{t("kinds.lot")}</option>
+            <option value="expiry_group">{t("kinds.expiry_group")}</option>
+            <option value="serial_item">{t("kinds.serial_item")}</option>
+          </select>
+        </label>
+        <label className="field-inline" htmlFor={ids.order}>
+          <span className="visually-hidden">{t("order")}</span>
+          <select id={ids.order} className="select" value={order} onChange={(e) => setOrder(e.target.value as typeof order)}>
+            <option value="expiry">{t("orders.expiry")}</option>
+            <option value="code">{t("orders.code")}</option>
+            <option value="received">{t("orders.received")}</option>
+          </select>
+        </label>
+        <div className="field-check field-check-inline">
+          <input id={ids.near} type="checkbox" className="checkbox" checked={near} onChange={(e) => setNear(e.target.checked)} />
+          <label htmlFor={ids.near}>{t("nearExpiry", { days: NEAR_DAYS })}</label>
+        </div>
+        <div className="toolbar-spacer" />
+        {canPrint && selected.size > 0 ? (
+          <Link href={`/app/print?codes=${encodeURIComponent([...selected].slice(0, 500).join(","))}`} className="button button-primary">
+            {t("printSelected", { count: selected.size })}
+          </Link>
+        ) : null}
+      </div>
+      {error ? (
+        <ErrorBanner error={error} onRetry={reload} />
+      ) : !data ? (
+        <Loading />
+      ) : data.items.length === 0 ? (
+        <Empty title={t("emptyTitle")} body={t("emptyBody")} />
+      ) : (
+        <>
+          <table className="data-table">
+            <caption className="visually-hidden">{t("stock")}</caption>
+            <thead>
+              <tr>
+                {canPrint ? (
+                  <th scope="col">
+                    <span className="visually-hidden">{t("select")}</span>
+                  </th>
+                ) : null}
+                <th scope="col">{t("code")}</th>
+                <th scope="col">{t("sku")}</th>
+                <th scope="col">{t("place")}</th>
+                <th scope="col">{t("qcStatus")}</th>
+                <th scope="col">{t("quantity")}</th>
+                <th scope="col">{t("reserved")}</th>
+                <th scope="col">{t("expiry")}</th>
+                <th scope="col">{t("receivedAt")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((s) => (
+                <tr key={s.holding_id}>
+                  {canPrint ? (
+                    <td data-label={t("select")}>
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        aria-label={t("selectCode", { code: s.code })}
+                        checked={selected.has(s.code)}
+                        onChange={() => toggle(s.code)}
+                      />
+                    </td>
+                  ) : null}
+                  <td data-label={t("code")}>
+                    <Link href={`/app/scan?code=${encodeURIComponent(s.code)}`} className="link code">
+                      {s.code}
+                    </Link>
+                    <span className="cell-meta">
+                      {t(`kinds.${s.kind}`)}
+                      {s.pack_code ? ` · ${s.pack_code}` : ""}
+                    </span>
+                  </td>
+                  <td data-label={t("sku")} className="code">
+                    {s.sku_code}
+                  </td>
+                  <td data-label={t("place")} className="code">
+                    {s.facility_code} / {s.store_code}
+                  </td>
+                  <td data-label={t("qcStatus")}>
+                    <span className={`badge badge-${s.qc_status === "passed" ? "ok" : s.qc_status === "failed" ? "danger" : "primary"}`}>{t(`qc.${s.qc_status}`)}</span>
+                  </td>
+                  <td data-label={t("quantity")}>{qty(s.quantity)}</td>
+                  <td data-label={t("reserved")}>{qty(s.reserved)}</td>
+                  <td data-label={t("expiry")}>
+                    {dates.date(s.expiry_date)}
+                    {s.expired ? (
+                      <span className="badge badge-danger">{t("expiredBadge")}</span>
+                    ) : s.expiry_date && s.expiry_date < soon ? (
+                      <span className="badge badge-warning">{t("soonBadge")}</span>
+                    ) : null}
+                  </td>
+                  <td data-label={t("receivedAt")}>{dates.date(s.received_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <Pager total={data.total} offset={offset} size={PAGE} onChange={setOffset} />
+        </>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,421 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useId, useMemo, useState } from "react";
+import { api } from "@/lib/api";
+import { editableQty, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
+import { DocFrame } from "./DocFrame";
+import { DocList } from "./DocList";
+import { LineEditor, newLine, type LineBase } from "./LineEditor";
+import type { Issue, WorkflowSettings } from "./types";
+import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
+
+const BASE = "workflow/v1/issues";
+const STATUSES = [
+  "draft",
+  "submitted",
+  "reserving",
+  "approved",
+  "fulfilling",
+  "partially_fulfilled",
+  "fulfilled",
+  "releasing",
+  "closed",
+  "expired",
+  "cancelled",
+];
+
+export function IssuesList({ canWrite }: { canWrite: boolean }) {
+  const t = useTranslations("ops.issues");
+  const tc = useTranslations("ops.cols");
+  const dates = useDates();
+  return (
+    <DocList<Issue>
+      resource={BASE}
+      label={t("list")}
+      statuses={STATUSES}
+      searchLabel={t("search")}
+      empty={{ title: t("emptyTitle"), body: t("emptyBody") }}
+      create={canWrite ? { href: "/app/consumption/new", label: t("new") } : undefined}
+      href={(r) => `/app/consumption/${r.id}`}
+      number={(r) => r.number}
+      columns={[
+        { key: "number", label: tc("number"), render: (r) => r.number },
+        { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
+        { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
+        { key: "cc", label: t("costCenter"), render: (r) => r.cost_center ?? "—" },
+        { key: "needed", label: t("neededBy"), render: (r) => dates.date(r.needed_by) },
+        { key: "lines", label: tc("lines"), render: (r) => r.line_count },
+        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
+      ]}
+    />
+  );
+}
+
+type Line = LineBase;
+const blankLine = () => newLine<Line>({});
+
+interface Draft {
+  facility: Option | null;
+  store_id: string;
+  strategy: "fefo" | "fifo";
+  cost_center: string;
+  needed_by: string;
+  notes: string;
+  lines: Line[];
+}
+
+const toDraft = (r: Issue): Draft => ({
+  facility: { id: r.facility_id, label: r.facility_code },
+  store_id: r.store_id ?? "",
+  strategy: r.strategy,
+  cost_center: r.cost_center ?? "",
+  needed_by: r.needed_by ?? "",
+  notes: r.notes ?? "",
+  lines: (r.lines ?? []).map((l) => ({ key: `${l.line_no}`, sku: { id: l.sku_id, label: l.sku_code }, info: null, quantity: editableQty(l.quantity) })),
+});
+
+const toBody = (d: Draft) => ({
+  facility_id: d.facility?.id,
+  store_id: d.store_id || null,
+  strategy: d.strategy,
+  cost_center: d.cost_center.trim() || null,
+  needed_by: d.needed_by || null,
+  notes: d.notes.trim() || null,
+  lines: d.lines.map((l) => ({ sku_id: l.sku?.id, quantity: l.quantity.trim() })),
+});
+
+interface ViewProps {
+  id: string;
+  userId: string;
+  canWrite: boolean;
+  canApprove: boolean;
+}
+
+export function IssueView({ id, userId, canWrite, canApprove }: ViewProps) {
+  const isNew = id === "new";
+  const { data, setData, error, reload, waiting } = useDocument<Issue>(isNew ? null : `${BASE}/${id}`);
+  const { data: settings } = useLoad<WorkflowSettings>("workflow/v1/settings");
+  if (isNew) return <IssueEditor issue={null} onSaved={() => undefined} />;
+  if (error) return <ErrorBanner error={error} onRetry={reload} />;
+  if (!data) return <Loading />;
+  if (data.status === "draft" && canWrite) return <IssueEditor issue={data} onSaved={setData} />;
+  return (
+    <IssueDetail issue={data} waiting={waiting} onChange={setData} userId={userId} canWrite={canWrite} canApprove={canApprove} settings={settings} />
+  );
+}
+
+function IssueEditor({ issue, onSaved }: { issue: Issue | null; onSaved: (r: Issue) => void }) {
+  const t = useTranslations("ops.issues");
+  const td = useTranslations("ops.doc");
+  const router = useRouter();
+  const places = usePlaces();
+  const strategyId = useId();
+  const initial = useMemo<Draft>(
+    () =>
+      issue
+        ? toDraft(issue)
+        : { facility: null, store_id: "", strategy: "fefo", cost_center: "", needed_by: "", notes: "", lines: [blankLine()] },
+    [issue],
+  );
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const action = useAction<Issue>(onSaved);
+  const dirty = issue === null || JSON.stringify(toBody(draft)) !== JSON.stringify(toBody(initial));
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setSaveError(null);
+    try {
+      if (issue === null) {
+        const created = await api<Issue>(BASE, { method: "POST", body: toBody(draft) });
+        router.replace(`/app/consumption/${created.id}`);
+      } else {
+        const saved = await api<Issue>(`${BASE}/${issue.id}`, { method: "PUT", body: toBody(draft), version: issue.version });
+        onSaved(saved);
+        setDraft(toDraft(saved));
+      }
+    } catch (failure) {
+      setSaveError(failure);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <DocFrame
+      back={{ href: "/app/consumption", label: t("back") }}
+      title={issue?.number ?? t("new")}
+      status={issue?.status}
+      lastError={issue?.last_error}
+      actionError={action.error}
+      actions={
+        issue ? (
+          <>
+            <ConfirmButton
+              label={t("submit")}
+              title={t("submitTitle", { number: issue.number })}
+              body={t("submitBody")}
+              disabled={dirty || issue.line_count === 0}
+              busy={action.busy === "submit"}
+              onConfirm={() => action.run("submit", `${BASE}/${issue.id}/submit`, undefined, issue.version)}
+            />
+            <ConfirmButton
+              label={td("cancel")}
+              title={td("cancelTitle", { number: issue.number })}
+              body={td("cancelBody")}
+              danger
+              busy={action.busy === "cancel"}
+              onConfirm={() => action.run("cancel", `${BASE}/${issue.id}/cancel`, undefined, issue.version)}
+            />
+          </>
+        ) : null
+      }
+    >
+      {dirty && issue ? <p className="field-hint">{td("saveFirst")}</p> : null}
+      <form className="doc-form" onSubmit={(e) => void save(e)}>
+        <ErrorBanner error={saveError} />
+        <div className="form-grid">
+          <Picker
+            label={t("facility")}
+            hint={t("facilityHint")}
+            value={draft.facility}
+            required
+            resource="catalog/v1/facilities"
+            toOption={facilityOption}
+            onChange={(facility) => setDraft((d) => ({ ...d, facility }))}
+          />
+          <StoreSelect
+            label={t("store")}
+            value={draft.store_id}
+            stores={places.stores.filter((s) => s.allocatable)}
+            emptyLabel={t("anyStore")}
+            onChange={(store_id) => setDraft((d) => ({ ...d, store_id }))}
+          />
+          <div className="field">
+            <label htmlFor={strategyId} className="field-label">
+              {t("strategy")}
+            </label>
+            <select
+              id={strategyId}
+              className="select"
+              value={draft.strategy}
+              aria-describedby={`${strategyId}-hint`}
+              onChange={(e) => setDraft((d) => ({ ...d, strategy: e.target.value as Draft["strategy"] }))}
+            >
+              <option value="fefo">{t("fefo")}</option>
+              <option value="fifo">{t("fifo")}</option>
+            </select>
+            <p id={`${strategyId}-hint`} className="field-hint">
+              {t("strategyHint")}
+            </p>
+          </div>
+          <TextField label={t("costCenter")} value={draft.cost_center} max={200} onChange={(cost_center) => setDraft((d) => ({ ...d, cost_center }))} />
+          <TextField label={t("neededBy")} type="date" value={draft.needed_by} onChange={(needed_by) => setDraft((d) => ({ ...d, needed_by }))} />
+          <TextField label={t("notes")} value={draft.notes} max={2000} onChange={(notes) => setDraft((d) => ({ ...d, notes }))} />
+        </div>
+        <LineEditor<Line> lines={draft.lines} blank={blankLine} onChange={(apply) => setDraft((d) => ({ ...d, lines: apply(d.lines) }))} />
+        <div className="form-actions">
+          <button type="submit" className="button button-primary" disabled={saving || !dirty} aria-busy={saving || undefined}>
+            {saving ? td("saving") : td("saveDraft")}
+          </button>
+        </div>
+      </form>
+    </DocFrame>
+  );
+}
+
+function IssueDetail({
+  issue,
+  waiting,
+  onChange,
+  userId,
+  canWrite,
+  canApprove,
+  settings,
+}: {
+  issue: Issue;
+  waiting: boolean;
+  onChange: (i: Issue) => void;
+  userId: string;
+  canWrite: boolean;
+  canApprove: boolean;
+  settings: WorkflowSettings | null;
+}) {
+  const t = useTranslations("ops.issues");
+  const td = useTranslations("ops.doc");
+  const tc = useTranslations("ops.cols");
+  const qty = useQty();
+  const dates = useDates();
+  const places = usePlaces();
+  const action = useAction<Issue>(onChange);
+  const [days, setDays] = useState("7");
+  const s = issue.status;
+  const holding = s === "approved" || s === "partially_fulfilled";
+  const own = issue.created_by === userId && settings !== null && !settings.allow_self_approval;
+  const picked = (issue.reservations ?? []).some((r) => r.status === "active" && Number(r.picked_quantity) > 0);
+  const path = `${BASE}/${issue.id}`;
+  const v = issue.version;
+
+  const actions = (
+    <>
+      {s === "submitted" && canApprove ? (
+        <ConfirmButton
+          label={t("approve")}
+          title={t("approveTitle", { number: issue.number })}
+          body={t("approveBody")}
+          disabled={own}
+          busy={action.busy === "approve"}
+          onConfirm={() => action.run("approve", `${path}/approve`, undefined, v)}
+        />
+      ) : null}
+      {holding && canWrite ? (
+        <>
+          <Link href={`/app/scan?task=pick&id=${issue.id}`} className="button button-secondary">
+            {t("pickByScan")}
+          </Link>
+          <ConfirmButton
+            label={t("fulfilAll")}
+            title={t("fulfilAllTitle", { number: issue.number })}
+            body={t("fulfilAllBody")}
+            busy={action.busy === "fulfil"}
+            onConfirm={() => action.run("fulfil", `${path}/fulfill`, { only_picked: false }, v)}
+          />
+          {picked ? (
+            <ConfirmButton
+              label={t("fulfilPicked")}
+              title={t("fulfilPickedTitle", { number: issue.number })}
+              body={t("fulfilPickedBody")}
+              busy={action.busy === "fulfilPicked"}
+              onConfirm={() => action.run("fulfilPicked", `${path}/fulfill`, { only_picked: true }, v)}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {s === "partially_fulfilled" && canWrite ? (
+        <ConfirmButton
+          label={t("close")}
+          title={t("closeTitle", { number: issue.number })}
+          body={t("closeBody")}
+          danger
+          busy={action.busy === "close"}
+          onConfirm={() => action.run("close", `${path}/close`, undefined, v)}
+        />
+      ) : null}
+      {(s === "submitted" && canWrite) || (s === "approved" && canApprove) ? (
+        <ConfirmButton
+          label={td("cancel")}
+          title={td("cancelTitle", { number: issue.number })}
+          body={s === "approved" ? t("cancelApprovedBody") : td("cancelBody")}
+          danger
+          busy={action.busy === "cancel"}
+          onConfirm={() => action.run("cancel", `${path}/cancel`, undefined, v)}
+        />
+      ) : null}
+    </>
+  );
+
+  return (
+    <DocFrame
+      back={{ href: "/app/consumption", label: t("back") }}
+      title={issue.number}
+      status={s}
+      waiting={waiting}
+      lastError={issue.last_error}
+      actionError={action.error}
+      actions={actions}
+    >
+      {s === "submitted" && canApprove && own ? (
+        <p className="banner banner-warning" role="note">
+          {t("ownIssue")}
+        </p>
+      ) : null}
+      <Facts
+        items={[
+          [t("facility"), <span key="f" className="code">{issue.facility_code}</span>],
+          [t("store"), issue.store_id ? <span className="code">{places.storeCode(issue.store_id)}</span> : t("anyStore")],
+          [t("strategy"), issue.strategy === "fefo" ? t("fefo") : t("fifo")],
+          [t("costCenter"), issue.cost_center ?? "—"],
+          [t("neededBy"), dates.date(issue.needed_by)],
+          [t("approvedAt"), dates.dateTime(issue.approved_at)],
+          [t("reservedUntil"), issue.reserved_until ? dates.dateTime(issue.reserved_until) : holding ? t("untilUsed") : "—"],
+          [t("notes"), issue.notes ?? "—"],
+        ]}
+      />
+      {holding && canApprove && issue.reserved_until ? (
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void action.run("extend", `${path}/extend`, { days: Number(days) }, v);
+          }}
+        >
+          <TextField label={t("extendDays")} type="number" max={90} value={days} onChange={setDays} />
+          <button type="submit" className="button button-secondary" disabled={action.busy === "extend"}>
+            {t("extend")}
+          </button>
+        </form>
+      ) : null}
+      <table className="data-table">
+        <caption className="section-title">{tc("lines")}</caption>
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">{tc("sku")}</th>
+            <th scope="col">{tc("quantity")}</th>
+            <th scope="col">{t("fulfilled")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(issue.lines ?? []).map((l) => (
+            <tr key={l.line_no}>
+              <td data-label="#">{l.line_no}</td>
+              <td data-label={tc("sku")} className="code">
+                {l.sku_code}
+              </td>
+              <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
+              <td data-label={t("fulfilled")}>{qty(l.fulfilled_quantity)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {(issue.reservations ?? []).length > 0 ? (
+        <table className="data-table">
+          <caption className="section-title">{t("reservations")}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{tc("code")}</th>
+              <th scope="col">{tc("place")}</th>
+              <th scope="col">{t("reserved")}</th>
+              <th scope="col">{t("open")}</th>
+              <th scope="col">{t("picked")}</th>
+              <th scope="col">{t("expiry")}</th>
+              <th scope="col">{tc("status")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(issue.reservations ?? []).map((r) => (
+              <tr key={r.id}>
+                <td data-label={tc("code")} className="code">
+                  {r.code}
+                </td>
+                <td data-label={tc("place")} className="code">
+                  {places.facilityCode(r.facility_id)} / {places.storeCode(r.store_id)}
+                </td>
+                <td data-label={t("reserved")}>{qty(r.quantity)}</td>
+                <td data-label={t("open")}>{qty(r.open_quantity)}</td>
+                <td data-label={t("picked")}>{qty(r.picked_quantity)}</td>
+                <td data-label={t("expiry")}>{dates.date(r.expiry_date)}</td>
+                <td data-label={tc("status")}>{t(`reservationStatus.${r.status}` as never)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </DocFrame>
+  );
+}

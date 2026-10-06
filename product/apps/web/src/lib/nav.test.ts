@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODULES, canAccess, canEditItems, hasUiRole, isAdmin, moduleById, visibleModules } from "./nav";
+import { MODULES, canAccess, canApprove, canEditItems, canInspect, canOperate, hasUiRole, isAdmin, moduleById, visibleModules } from "./nav";
 
 const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 
@@ -56,5 +56,18 @@ describe("navigation", () => {
     expect(isAdmin(["supervisor"])).toBe(false);
     expect(canEditItems(["supervisor"])).toBe(true);
     expect(canEditItems(["operator", "viewer"])).toBe(false);
+  });
+
+  it("separates who operates, approves and inspects", () => {
+    expect(canOperate(["operator"])).toBe(true);
+    expect(canOperate(["quality_inspector"])).toBe(false);
+    expect(canApprove(["supervisor"])).toBe(true);
+    expect(canApprove(["operator"])).toBe(false);
+    expect(canInspect(["quality_inspector"])).toBe(true);
+    expect(canInspect(["operator"])).toBe(false);
+    for (const check of [canOperate, canApprove, canInspect]) {
+      expect(check(["tenant_admin"])).toBe(true);
+      expect(check(["viewer"])).toBe(false);
+    }
   });
 });
