@@ -6,7 +6,7 @@ import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
 import { SkuQrButton, SkuQrDialog, SkuQrPreview, useQrScheme } from "./SkuQr";
-import { SKU_PATTERN, TRACKING_MODES, type Sku, type Uom } from "./types";
+import { ITEM_TYPES, SKU_PATTERN, TRACKING_MODES, type Sku, type Uom } from "./types";
 import { useActiveList } from "./useActiveList";
 
 const BLANK: FormValues = {
@@ -15,6 +15,7 @@ const BLANK: FormValues = {
   description: "",
   category: "",
   gtin: "",
+  item_type: "raw_material",
   tracking_mode: "lot_quantity",
   serialize_on: "receive",
   base_uom_code: "EA",
@@ -33,6 +34,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
   const uoms = useActiveList<Uom>("catalog/v1/uoms");
   const displayName = useDisplayName();
   const modes = useMemo(() => TRACKING_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) })), [t]);
+  const types = useMemo(() => ITEM_TYPES.map((v) => ({ value: v, label: t(`types.${v}`) })), [t]);
   const scheme = useQrScheme();
   const [qrFor, setQrFor] = useState<Sku | null>(null);
 
@@ -58,6 +60,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
           </span>
         ),
       },
+      { key: "type", label: t("itemType"), render: (r) => t(`types.${r.item_type}`) },
       { key: "mode", label: t("trackingMode"), render: (r) => t(`modes.${r.tracking_mode}`) },
       { key: "uom", label: t("baseUom"), render: (r) => r.base_uom_code },
       { key: "qc", label: t("requiresQc"), render: (r) => (r.requires_qc ? common("yes") : common("no")) },
@@ -73,6 +76,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
       { name: "description", label: t("description"), kind: "textarea", nullable: true, maxLength: 2000 },
       { name: "category", label: t("category"), kind: "text", nullable: true, maxLength: 100 },
       { name: "gtin", label: t("gtin"), kind: "text", nullable: true, maxLength: 14, pattern: "\\d{8}|\\d{12,14}", hint: t("gtinHint") },
+      { name: "item_type", label: t("itemType"), kind: "select", required: true, options: types, hint: t("itemTypeHint") },
       { name: "tracking_mode", label: t("trackingMode"), kind: "select", required: true, createOnly: true, options: modes, hint: t("trackingModeHint") },
       {
         name: "serialize_on",
@@ -98,7 +102,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
       { name: "requires_qc", label: t("requiresQc"), kind: "checkbox", hint: t("requiresQcHint") },
       { name: "re_qc_on_transfer", label: t("reQc"), kind: "checkbox", hint: t("reQcHint") },
     ],
-    [t, modes, uoms, displayName],
+    [t, modes, types, uoms, displayName],
   );
 
   return (
@@ -115,6 +119,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         description: r.description ?? "",
         category: r.category ?? "",
         gtin: r.gtin ?? "",
+        item_type: r.item_type,
         tracking_mode: r.tracking_mode,
         serialize_on: r.serialize_on ?? "receive",
         base_uom_code: r.base_uom_code,
@@ -123,7 +128,10 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         requires_qc: r.requires_qc,
         re_qc_on_transfer: r.re_qc_on_transfer,
       })}
-      filters={[{ name: "tracking_mode", label: t("allModes"), options: modes }]}
+      filters={[
+        { name: "item_type", label: t("allTypes"), options: types },
+        { name: "tracking_mode", label: t("allModes"), options: modes },
+      ]}
       text={{
         add: t("add"),
         createTitle: t("createTitle"),

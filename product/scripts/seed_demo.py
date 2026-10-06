@@ -250,6 +250,9 @@ def seed_catalog(admin: Client) -> dict[str, dict[str, str]]:
         ("CYL-N2-47", "Nitrogen cylinder 47 L", "Gases", "serialized_item", "EA", None, None, False, {}),
         ("GLOVE-NIT", "Nitrile gloves, box of 100", "Safety", "serialized_item", "BOX", 10, 1095, False, {"serialize_on": "demand"}),
         ("FILTER-H13", "HEPA filter H13", "Equipment", "serialized_item", "EA", 4, None, True, {"serialize_on": "demand"}),
+        # made in the Pune plant from the materials above (recipes)
+        ("CLEAN-SOL", "Cleaning solution 70% (bulk)", "Own products", "lot_quantity", "L", None, 365, False, {"item_type": "semi_finished"}),
+        ("GEL-500", "Hand sanitiser gel 500 ml bottle", "Own products", "lot_quantity", "EA", None, 720, True, {"item_type": "finished"}),
     ]
     for code, name, category, mode, unit, block, shelf, qc, extra in items:
         body = {
@@ -298,6 +301,42 @@ def seed_catalog(admin: Client) -> dict[str, dict[str, str]]:
         ids["supplier"][code] = admin.post("catalog/v1/suppliers", body)["id"]
     admin.patch(f"catalog/v1/suppliers/{ids['supplier']['LEGACY']}", {"status": "inactive"})
     return ids
+
+
+def seed_recipes(ids: dict[str, dict[str, str]], supervisor: Client) -> None:
+    log("recipes")
+    sku = ids["sku"]
+
+    def line(code: str, quantity: str, wastage: str = "0") -> Json:
+        return {"sku_id": sku[code], "quantity": quantity, "wastage_quantity": wastage}
+
+    recipes: list[Json] = [
+        {
+            "code": "CLEAN-SOL-STD",
+            "name": "Cleaning solution 70%, standard batch",
+            "output_sku_id": sku["CLEAN-SOL"],
+            "output_quantity": "100",
+            "lines": [line("ETH-96", "73", "1.5"), line("WTR-DM", "26", "0.5"), line("GLY-USP", "1", "0.05")],
+        },
+        {
+            "code": "GEL-500-V1",
+            "name": "Sanitiser gel, first formulation",
+            "output_sku_id": sku["GEL-500"],
+            "output_quantity": "100",
+            "status": "inactive",
+            "notes": "Replaced by V2 (less glycerine).",
+            "lines": [line("CLEAN-SOL", "50", "1"), line("GLY-USP", "3", "0.1")],
+        },
+        {
+            "code": "GEL-500-V2",
+            "name": "Sanitiser gel",
+            "output_sku_id": sku["GEL-500"],
+            "output_quantity": "100",
+            "lines": [line("CLEAN-SOL", "50", "1"), line("GLY-USP", "2", "0.1"), line("TAPE-48", "1")],
+        },
+    ]
+    for body in recipes:
+        patiently(lambda body=body: supervisor.post("workflow/v1/recipes", body), f"recipe {body['code']}")
 
 
 # --- documents ---------------------------------------------------------------------------------------------
@@ -521,6 +560,16 @@ def seed_documents(ids: dict[str, dict[str, str]], operator: Client, qc: Client,
     )
     operator.post(f"workflow/v1/issues/{waiting['id']}/submit")
     log(f"  {waiting['number']} waiting for approval")
+    batch = operator.post(
+        "workflow/v1/issues",
+        {
+            "facility_id": fac["WH-MUM"],
+            "cost_center": "PROD-LINE-1",
+            "needed_by": days(2),
+            "produce": {"sku_id": sku["CLEAN-SOL"], "quantity": "250"},
+        },
+    )
+    log(f"  {batch['number']} draft for 250 L of cleaning solution (from its recipe)")
 
     log("transfers")
     move = operator.post(
@@ -573,6 +622,7 @@ def main() -> None:
     if admin.get("catalog/v1/suppliers", limit=1)["total"] or admin.get("catalog/v1/skus", limit=1)["total"]:
         sys.exit("[seed] the tenant already has items or suppliers; run scripts/demo-data.ps1 -Reset for a fresh start")
     ids = seed_catalog(admin)
+    seed_recipes(ids, supervisor)
     seed_documents(ids, operator, qc, supervisor)
     log("done")
 

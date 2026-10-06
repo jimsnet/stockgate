@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState } from "react";
-import { api } from "@/lib/api";
-import { editableQty, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
+import { useEffect, useId, useMemo, useState } from "react";
+import { api, type Paged } from "@/lib/api";
+import { editableQty, isQuantity, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
-import type { Issue, WorkflowSettings } from "./types";
+import type { Issue, Recipe, Requirements, WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/issues";
+const RECIPES = "workflow/v1/recipes";
 const STATUSES = [
   "draft",
   "submitted",
@@ -31,6 +32,7 @@ export function IssuesList({ canWrite }: { canWrite: boolean }) {
   const t = useTranslations("ops.issues");
   const tc = useTranslations("ops.cols");
   const dates = useDates();
+  const qty = useQty();
   return (
     <DocList<Issue>
       resource={BASE}
@@ -45,6 +47,11 @@ export function IssuesList({ canWrite }: { canWrite: boolean }) {
         { key: "number", label: tc("number"), render: (r) => r.number },
         { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
         { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
+        {
+          key: "makes",
+          label: t("makes"),
+          render: (r) => (r.produce_sku_code ? <span>{qty(r.produce_quantity)} <span className="code">{r.produce_sku_code}</span></span> : "—"),
+        },
         { key: "cc", label: t("costCenter"), render: (r) => r.cost_center ?? "—" },
         { key: "needed", label: t("neededBy"), render: (r) => dates.date(r.needed_by) },
         { key: "lines", label: tc("lines"), render: (r) => r.line_count },
@@ -64,6 +71,10 @@ interface Draft {
   cost_center: string;
   needed_by: string;
   notes: string;
+  /** materials: lines typed in; product: lines from the product's active recipe */
+  mode: "materials" | "product";
+  product: Option | null;
+  produce_quantity: string;
   lines: Line[];
 }
 
@@ -74,7 +85,12 @@ const toDraft = (r: Issue): Draft => ({
   cost_center: r.cost_center ?? "",
   needed_by: r.needed_by ?? "",
   notes: r.notes ?? "",
-  lines: (r.lines ?? []).map((l) => ({ key: `${l.line_no}`, sku: { id: l.sku_id, label: l.sku_code }, info: null, quantity: editableQty(l.quantity) })),
+  mode: r.produce_sku_id ? "product" : "materials",
+  product: r.produce_sku_id ? { id: r.produce_sku_id, label: r.produce_sku_code ?? "?", meta: r.recipe_code ?? "" } : null,
+  produce_quantity: r.produce_quantity ? editableQty(r.produce_quantity) : "",
+  lines: r.produce_sku_id
+    ? [blankLine()]
+    : (r.lines ?? []).map((l) => ({ key: `${l.line_no}`, sku: { id: l.sku_id, label: l.sku_code }, info: null, quantity: editableQty(l.quantity) })),
 });
 
 const toBody = (d: Draft) => ({
@@ -84,8 +100,16 @@ const toBody = (d: Draft) => ({
   cost_center: d.cost_center.trim() || null,
   needed_by: d.needed_by || null,
   notes: d.notes.trim() || null,
-  lines: d.lines.map((l) => ({ sku_id: l.sku?.id, quantity: l.quantity.trim() })),
+  ...(d.mode === "product"
+    ? { produce: { sku_id: d.product?.id, quantity: d.produce_quantity.trim() }, lines: [] }
+    : { lines: d.lines.map((l) => ({ sku_id: l.sku?.id, quantity: l.quantity.trim() })) }),
 });
+
+/** A product with an active recipe, picked from the recipes list (the option id is the product's SKU id). */
+const recipeProductOption = (row: never): Option => {
+  const r = row as Recipe;
+  return { id: r.output_sku_id, label: r.output_sku_code, meta: `${r.output_sku_name} · ${r.code}` };
+};
 
 interface ViewProps {
   id: string;
@@ -117,9 +141,22 @@ function IssueEditor({ issue, onSaved }: { issue: Issue | null; onSaved: (r: Iss
     () =>
       issue
         ? toDraft(issue)
-        : { facility: null, store_id: "", strategy: "fefo", cost_center: "", needed_by: "", notes: "", lines: [blankLine()] },
+        : {
+            facility: null,
+            store_id: "",
+            strategy: "fefo",
+            cost_center: "",
+            needed_by: "",
+            notes: "",
+            mode: "materials",
+            product: null,
+            produce_quantity: "",
+            lines: [blankLine()],
+          },
     [issue],
   );
+  const { data: active } = useLoad<Paged<Recipe>>(RECIPES, { status: "active", limit: 1 });
+  const recipesOn = (active?.total ?? 0) > 0;
   const [draft, setDraft] = useState<Draft>(initial);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
@@ -218,7 +255,25 @@ function IssueEditor({ issue, onSaved }: { issue: Issue | null; onSaved: (r: Iss
           <TextField label={t("neededBy")} type="date" value={draft.needed_by} onChange={(needed_by) => setDraft((d) => ({ ...d, needed_by }))} />
           <TextField label={t("notes")} value={draft.notes} max={2000} onChange={(notes) => setDraft((d) => ({ ...d, notes }))} />
         </div>
-        <LineEditor<Line> lines={draft.lines} blank={blankLine} onChange={(apply) => setDraft((d) => ({ ...d, lines: apply(d.lines) }))} />
+        {recipesOn || draft.mode === "product" ? (
+          <fieldset className="fieldset">
+            <legend className="section-title">{t("modeTitle")}</legend>
+            <div className="choice-row">
+              {(["materials", "product"] as const).map((mode) => (
+                <label key={mode} className="field-check-inline">
+                  <input type="radio" className="checkbox" name="issue-mode" value={mode} checked={draft.mode === mode} onChange={() => setDraft((d) => ({ ...d, mode }))} />
+                  <span>{t(mode === "product" ? "modeProduct" : "modeMaterials")}</span>
+                </label>
+              ))}
+            </div>
+            <p className="field-hint">{t(draft.mode === "product" ? "modeProductHint" : "modeMaterialsHint")}</p>
+          </fieldset>
+        ) : null}
+        {draft.mode === "product" ? (
+          <ProduceFields draft={draft} setDraft={setDraft} />
+        ) : (
+          <LineEditor<Line> lines={draft.lines} blank={blankLine} onChange={(apply) => setDraft((d) => ({ ...d, lines: apply(d.lines) }))} />
+        )}
         <div className="form-actions">
           <button type="submit" className="button button-primary" disabled={saving || !dirty} aria-busy={saving || undefined}>
             {saving ? td("saving") : td("saveDraft")}
@@ -226,6 +281,82 @@ function IssueEditor({ issue, onSaved }: { issue: Issue | null; onSaved: (r: Iss
         </div>
       </form>
     </DocFrame>
+  );
+}
+
+/** The product to make and how much; shows what its active recipe will issue. */
+function ProduceFields({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<React.SetStateAction<Draft>> }) {
+  const t = useTranslations("ops.issues");
+  const tc = useTranslations("ops.cols");
+  const qty = useQty();
+  const amount = draft.produce_quantity.trim();
+  const [debounced, setDebounced] = useState(amount);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(amount), 300);
+    return () => clearTimeout(timer);
+  }, [amount]);
+  const ready = draft.product !== null && isQuantity(debounced);
+  const { data, error } = useLoad<Requirements>(ready ? `${RECIPES}/requirements` : null, { sku_id: draft.product?.id, quantity: debounced });
+  const current = ready ? data : null;
+
+  return (
+    <fieldset className="fieldset">
+      <legend className="section-title">{t("produceTitle")}</legend>
+      <div className="form-grid">
+        <Picker
+          label={t("product")}
+          hint={t("productHint")}
+          value={draft.product}
+          required
+          resource={RECIPES}
+          toOption={recipeProductOption}
+          onChange={(product) => setDraft((d) => ({ ...d, product }))}
+        />
+        <TextField
+          label={t("produceQuantity")}
+          value={draft.produce_quantity}
+          required
+          max={20}
+          onChange={(produce_quantity) => setDraft((d) => ({ ...d, produce_quantity }))}
+        />
+      </div>
+      {ready && error ? <ErrorBanner error={error} /> : null}
+      {current && !error ? (
+        <table className="data-table">
+          <caption className="section-title">{t("needs", { recipe: current.recipe_code })}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{tc("sku")}</th>
+              <th scope="col">{t("inProduct")}</th>
+              <th scope="col">{t("wastage")}</th>
+              <th scope="col">{t("toIssue")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {current.lines.map((l) => (
+              <tr key={l.sku_id}>
+                <td data-label={tc("sku")} className="code">
+                  {l.sku_code}
+                </td>
+                <td data-label={t("inProduct")}>
+                  {qty(l.quantity)} {l.base_uom_code}
+                </td>
+                <td data-label={t("wastage")}>
+                  {qty(l.wastage_quantity)} {l.base_uom_code}
+                </td>
+                <td data-label={t("toIssue")}>
+                  <strong>
+                    {qty(l.total_quantity)} {l.base_uom_code}
+                  </strong>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="field-hint">{t("needsHint")}</p>
+      )}
+    </fieldset>
   );
 }
 
@@ -261,6 +392,7 @@ function IssueDetail({
   const picked = (issue.reservations ?? []).some((r) => r.status === "active" && Number(r.picked_quantity) > 0);
   const path = `${BASE}/${issue.id}`;
   const v = issue.version;
+  const wastage = issue.recipe_id !== null || (issue.lines ?? []).some((l) => Number(l.wastage_quantity) > 0);
 
   const actions = (
     <>
@@ -337,6 +469,17 @@ function IssueDetail({
       ) : null}
       <Facts
         items={[
+          ...(issue.produce_sku_id
+            ? ([
+                [
+                  t("makes"),
+                  <span key="m">
+                    {qty(issue.produce_quantity)} <span className="code">{issue.produce_sku_code}</span>
+                  </span>,
+                ],
+                [t("recipe"), <span key="r" className="code">{issue.recipe_code ?? "—"}</span>],
+              ] as [string, React.ReactNode][])
+            : []),
           [t("facility"), <span key="f" className="code">{issue.facility_code}</span>],
           [t("store"), issue.store_id ? <span className="code">{places.storeCode(issue.store_id)}</span> : t("anyStore")],
           [t("strategy"), issue.strategy === "fefo" ? t("fefo") : t("fifo")],
@@ -368,6 +511,7 @@ function IssueDetail({
             <th scope="col">#</th>
             <th scope="col">{tc("sku")}</th>
             <th scope="col">{tc("quantity")}</th>
+            {wastage ? <th scope="col">{t("wastageIncluded")}</th> : null}
             <th scope="col">{t("fulfilled")}</th>
           </tr>
         </thead>
@@ -379,6 +523,7 @@ function IssueDetail({
                 {l.sku_code}
               </td>
               <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
+              {wastage ? <td data-label={t("wastageIncluded")}>{qty(l.wastage_quantity)}</td> : null}
               <td data-label={t("fulfilled")}>{qty(l.fulfilled_quantity)}</td>
             </tr>
           ))}

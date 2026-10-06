@@ -32,7 +32,7 @@ from .common import (
 )
 from .events import emit
 from .fields import LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
-from .models import SkuCreate, SkuOut, SkuPatch, TrackingMode
+from .models import ItemType, SkuCreate, SkuOut, SkuPatch, TrackingMode
 
 router = APIRouter(prefix="/skus", tags=["skus"])
 
@@ -70,6 +70,7 @@ async def list_skus(
     q: TextQuery = None,
     status: StatusQuery = None,
     tracking_mode: Annotated[TrackingMode | None, Query()] = None,
+    item_type: Annotated[list[ItemType] | None, Query(max_length=3)] = None,
     category: Annotated[str | None, Query(max_length=100)] = None,
     gtin: Annotated[
         str | None, Query(pattern=r"^[0-9]{8,14}$", description="Exact GTIN (8, 12, 13 or 14 digits)")
@@ -93,6 +94,9 @@ async def list_skus(
     if tracking_mode:
         where.append("s.tracking_mode = :mode")
         params["mode"] = tracking_mode
+    if item_type:
+        where.append("s.item_type = ANY(CAST(:types AS text[]))")
+        params["types"] = list(item_type)
     if category:
         where.append("s.category = :category")
         params["category"] = category
@@ -147,6 +151,7 @@ async def create_sku(
             "description": body.description or None,
             "category": body.category,
             "gtin": body.gtin,
+            "item_type": body.item_type,
             "tracking_mode": body.tracking_mode,
             "serialize_on": body.serialize_on,
             "base_uom_id": uom["id"],

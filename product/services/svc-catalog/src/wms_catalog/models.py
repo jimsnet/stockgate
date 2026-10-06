@@ -13,6 +13,7 @@ from .qr_profile import MAX_SCAN, OpaqueProfile, Parsed, QrProfile
 
 FacilityType = Literal["site", "warehouse", "zone", "rack", "bin"]
 TrackingMode = Literal["lot_quantity", "serialized_item", "expiry_group"]
+ItemType = Literal["raw_material", "semi_finished", "finished"]
 SerializeOn = Literal["receive", "demand"]
 Timezone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
@@ -164,6 +165,7 @@ class SkuOut(Audited):
     description: str | None
     category: str | None
     gtin: str | None
+    item_type: ItemType
     tracking_mode: TrackingMode
     serialize_on: SerializeOn | None
     base_uom_id: UUID
@@ -187,6 +189,7 @@ class SkuCreate(Body):
     description: Description | None = None
     category: Category | None = None
     gtin: Gtin | None = None
+    item_type: ItemType = "raw_material"
     tracking_mode: TrackingMode
     serialize_on: SerializeOn | None = None  # serialized_item only; defaults to "receive"
     base_uom_code: UomCode
@@ -214,6 +217,7 @@ class SkuPatch(Body):
     description: Description | None = None
     category: Category | None = None
     gtin: Gtin | None = None
+    item_type: ItemType | None = None
     serialize_on: SerializeOn | None = None
     shelf_life_days: ShelfLife | None = None
     default_block_size: BlockSize | None = None

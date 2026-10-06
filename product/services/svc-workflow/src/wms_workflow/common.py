@@ -134,6 +134,11 @@ class Sku:
     re_qc_on_transfer: bool
     status: str
     decimal_places: int
+    item_type: str = "raw_material"
+
+    @property
+    def places(self) -> int:
+        return 0 if self.discrete else self.decimal_places
 
     @property
     def discrete(self) -> bool:
@@ -204,6 +209,7 @@ class Catalog:
                 re_qc_on_transfer=row["re_qc_on_transfer"],
                 status=row["status"],
                 decimal_places=row["decimal_places"],
+                item_type=row["item_type"],
             )
         return self._skus[sku_id]
 
@@ -271,7 +277,7 @@ def _unknown(what: str, code: str, row_id: UUID) -> ProblemError:
 
 
 def check_precision(sku: Sku, quantity: Decimal, field: str = "quantity") -> None:
-    places = 0 if sku.discrete else sku.decimal_places
+    places = sku.places
     exponent = quantity.normalize().as_tuple().exponent
     if isinstance(exponent, int) and -exponent > places:
         raise ProblemError(

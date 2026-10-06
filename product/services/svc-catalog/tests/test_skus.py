@@ -99,6 +99,20 @@ async def test_gtin_is_normalised_unique_and_searchable(env: Env) -> None:
     assert (await env.patch(f"/skus/{other['id']}", {"gtin": ean13})).json()["gtin"] == "0" + ean13
 
 
+async def test_item_type_defaults_to_raw_material_and_filters(env: Env) -> None:
+    resin = await sku(env, "RESIN")
+    assert resin["item_type"] == "raw_material"
+    await sku(env, "GRANULE", item_type="semi_finished")
+    bottle = await sku(env, "BOTTLE", item_type="finished")
+    body = {"sku_code": "Y", "name": "y", "tracking_mode": "lot_quantity", "base_uom_code": "EA"}
+    assert (await env.post("/skus", {**body, "item_type": "scrap"})).status_code == 422
+    made = (await env.get("/skus", item_type=["semi_finished", "finished"])).json()
+    assert [s["sku_code"] for s in made["items"]] == ["BOTTLE", "GRANULE"]
+    changed = await env.patch(f"/skus/{bottle['id']}", {"item_type": "semi_finished"})
+    assert changed.json()["item_type"] == "semi_finished"
+    assert (await env.get("/skus", item_type="finished")).json()["total"] == 0
+
+
 async def test_supervisors_maintain_items_operators_only_read(env: Env) -> None:
     body = {"sku_code": "X1", "name": "x", "tracking_mode": "lot_quantity", "base_uom_code": "EA"}
     assert (await env.post("/skus", body, env.auth(["supervisor"]))).status_code == 201

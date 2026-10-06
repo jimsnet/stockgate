@@ -4,6 +4,7 @@ import { IssuesList } from "@/components/ops/Consumption";
 import { PageHeader } from "@/components/PageHeader";
 import { loadModule, moduleMetadata } from "@/lib/module";
 import { canOperate } from "@/lib/nav";
+import { ConsumptionTabs } from "./tabs";
 
 export const generateMetadata = () => moduleMetadata("consumption");
 
@@ -13,6 +14,7 @@ export default async function ConsumptionPage() {
   return (
     <>
       <PageHeader title={t("nav.consumption")} description={t("modules.consumption.description")} />
+      <ConsumptionTabs current="issues" />
       <IssuesList canWrite={canOperate(user.roles)} />
     </>
   );

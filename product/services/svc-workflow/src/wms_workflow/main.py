@@ -15,6 +15,7 @@ from .inspections import router as inspections_router
 from .inventory_events import INVENTORY_TOPIC, inventory_handlers
 from .issues import router as issues_router
 from .receipts import router as receipts_router
+from .recipes import router as recipes_router
 from .replica import CATALOG_TOPIC, catalog_handlers
 from .routes import router
 from .scans import router as scans_router
@@ -66,6 +67,7 @@ def create(
             receipts_router,
             inspections_router,
             issues_router,
+            recipes_router,
             transfer_routes_router,
             transfers_router,
             scans_router,

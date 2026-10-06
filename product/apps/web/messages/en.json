@@ -106,7 +106,7 @@
       "emptyBody": "Received stock that needs a quality decision will appear here."
     },
     "consumption": {
-      "description": "Record material issued to departments and jobs.",
+      "description": "Record material issued to departments and jobs, or raise it from a product's recipe.",
       "emptyTitle": "No consumption recorded",
       "emptyBody": "Issued material will be listed here once it has been recorded."
     },
@@ -400,7 +400,15 @@
       "qrHint": "Scanning it finds this product. It holds {value}.",
       "qrEmpty": "Enter a SKU to see its QR code.",
       "qrNoScheme": "The QR code appears once the organisation's QR prefix has loaded.",
-      "qrPrint": "Print label"
+      "qrPrint": "Print label",
+      "itemType": "Product type",
+      "itemTypeHint": "Raw materials come from suppliers. Semi-finished and finished products are made from them by recipes.",
+      "allTypes": "All product types",
+      "types": {
+        "raw_material": "Raw material",
+        "semi_finished": "Semi-finished",
+        "finished": "Finished product"
+      }
     },
     "suppliers": {
       "description": "The companies you receive stock from, and how to read the codes they print on their packs.",
@@ -593,7 +601,9 @@
       "shipping": "Shipping",
       "in_transit": "In transit",
       "receiving": "Receiving",
-      "received": "Received"
+      "received": "Received",
+      "active": "Active",
+      "inactive": "Inactive"
     },
     "cols": {
       "number": "Number",
@@ -802,7 +812,27 @@
         "active": "Reserved",
         "released": "Given back",
         "consumed": "Issued"
-      }
+      },
+      "tabsLabel": "Consumption sections",
+      "tabIssues": "Requests",
+      "tabRecipes": "Recipes",
+      "modeTitle": "What is this request for?",
+      "modeMaterials": "Materials I list",
+      "modeProduct": "Making a product (from its recipe)",
+      "modeMaterialsHint": "Add each product and quantity yourself.",
+      "modeProductHint": "Choose what you are going to make and how much. The materials and their wastage come from the product's active recipe.",
+      "produceTitle": "Product to make",
+      "product": "Product",
+      "productHint": "Only products with an active recipe are listed.",
+      "produceQuantity": "Quantity to make",
+      "needs": "Materials needed (recipe {recipe})",
+      "needsHint": "Choose a product and a quantity to see the materials that will be issued.",
+      "inProduct": "Into the product",
+      "wastage": "Wastage",
+      "toIssue": "To issue",
+      "makes": "Makes",
+      "recipe": "Recipe",
+      "wastageIncluded": "Of which wastage"
     },
     "transfers": {
       "list": "Transfers",
@@ -1064,7 +1094,40 @@
       "DUPLICATE_SUPPLIER_CODE": "A supplier code was already received. Check the label; only a supervisor can allow receiving it again.",
       "OVERRIDE_NOT_ALLOWED": "Only a supervisor can allow a supplier code to be received again.",
       "SUPPLIER_CODE_ONE_PACK": "A supplier code identifies one pack. Receive that line as a single pack, or remove the code.",
-      "AMBIGUOUS_SUPPLIER_CODE": "This supplier code was received more than once. Scan the system label instead."
+      "AMBIGUOUS_SUPPLIER_CODE": "This supplier code was received more than once. Scan the system label instead.",
+      "NO_ACTIVE_RECIPE": "This product has no active recipe. Activate one on the Recipes tab.",
+      "ACTIVE_RECIPE_EXISTS": "This product already has an active recipe. Deactivate it first.",
+      "OUTPUT_NOT_PRODUCED": "A recipe makes a semi-finished or finished product. Change the product type on the Products page.",
+      "OUTPUT_IN_LINES": "A product cannot be one of its own materials.",
+      "LINES_FROM_RECIPE": "Choose either a product to make or your own lines, not both.",
+      "DUPLICATE_CODE": "This code is already used. Choose another.",
+      "RECIPE_NOT_FOUND": "This recipe no longer exists."
+    },
+    "recipes": {
+      "list": "Recipes",
+      "hint": "A recipe lists the materials, with their quantities and expected wastage, that make a semi-finished or finished product. Only active recipes can raise consumption requests, and a product can have one active recipe.",
+      "search": "Search by code, name or product",
+      "emptyTitle": "No recipes yet",
+      "emptyBody": "Add a recipe to raise consumption requests just by saying what you will make.",
+      "new": "New recipe",
+      "code": "Recipe code",
+      "name": "Name",
+      "makes": "Makes",
+      "materials": "Materials",
+      "updated": "Last changed",
+      "back": "All recipes",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "activeHint": "Active: consumption requests for this product use this recipe.",
+      "inactiveHint": "Inactive: this recipe is not used. Activate it to raise consumption requests for this product from it.",
+      "product": "Product made",
+      "productHint": "A semi-finished or finished product (set the product type on the Products page).",
+      "yield": "One batch makes",
+      "yieldHint": "The quantities below make this much of the product; requests are scaled from it.",
+      "notes": "Notes",
+      "wastage": "Wastage",
+      "linesHint": "Quantities are per batch. Wastage is the expected loss per batch and is issued on top of the quantity. When a request is scaled, each quantity is rounded up to what the material's unit allows.",
+      "save": "Save recipe"
     }
   },
   "scan": {

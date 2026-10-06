@@ -18,6 +18,7 @@ class UomRecord(ReplicaRecord):
 class SkuRecord(ReplicaRecord):
     sku_code: str
     name: str
+    item_type: str = "raw_material"  # absent from events published before product types existed
     tracking_mode: str
     serialize_on: str | None
     base_uom_code: str

@@ -5,9 +5,11 @@ import { NextIntlClientProvider } from "next-intl";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
+import { IssueView } from "./Consumption";
 import { editableQty, isQuantity } from "./data";
 import { ReceiptView } from "./Inbound";
 import { LineEditor, type LineBase } from "./LineEditor";
+import { RecipeView } from "./Recipes";
 import { SupplierLabel, type ScanFill, type SupplierFields } from "./SupplierLabel";
 import { TransferScan, type ScannedTransferLine } from "./TransferScan";
 
@@ -269,6 +271,94 @@ describe("ReceiptView", () => {
     await screen.findByLabelText(/\(EA\)/);
     expect(screen.getByDisplayValue("NS-0917C")).toBeInTheDocument();
     expect(screen.queryByText(en.ops.doc.saveFirst)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("consumption from a recipe", () => {
+  const recipe = {
+    id: "rc1",
+    code: "BREAD-STD",
+    name: "Standard loaf",
+    output_sku_id: "bread",
+    output_sku_code: "BREAD",
+    output_sku_name: "White bread",
+    output_uom_code: "EA",
+    output_quantity: "10.000000",
+    status: "active",
+    line_count: 2,
+    version: 1,
+    updated_by: "u1",
+    updated_at: "2026-10-07T10:00:00Z",
+    notes: null,
+    lines: [
+      { line_no: 1, sku_id: "flour", sku_code: "FLOUR", sku_name: "Flour", base_uom_code: "KG", quantity: "2.500000", wastage_quantity: "0.100000" },
+      { line_no: 2, sku_id: "salt", sku_code: "SALT", sku_name: "Salt", base_uom_code: "G", quantity: "20.000000", wastage_quantity: "0.000000" },
+    ],
+  };
+
+  function stub(activeRecipes: number) {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes("/recipes/requirements"))
+          return json({
+            recipe_id: "rc1",
+            recipe_code: "BREAD-STD",
+            output_sku_code: "BREAD",
+            quantity: "25.000000",
+            lines: [{ sku_id: "flour", sku_code: "FLOUR", base_uom_code: "KG", quantity: "6.250000", wastage_quantity: "0.250000", total_quantity: "6.500000" }],
+          });
+        if (url.includes("/recipes/rc1")) return json(recipe);
+        if (url.includes("/recipes")) return json({ items: activeRecipes ? [recipe] : [], total: activeRecipes, limit: 20, offset: 0 });
+        if (url.includes("/settings")) return json({ require_issue_approval: true, allow_self_approval: false });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    return urls;
+  }
+
+  const wrap = (node: React.ReactNode) => (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      {node}
+    </NextIntlClientProvider>
+  );
+
+  it("offers making a product only while a recipe is active", async () => {
+    const urls = stub(0);
+    render(wrap(<IssueView id="new" userId="u1" canWrite canApprove={false} />));
+    await waitFor(() => expect(urls.some((u) => u.includes("/recipes?status=active"))).toBe(true));
+    expect(screen.queryByText(en.ops.issues.modeProduct)).toBeNull();
+    expect(screen.getByText(en.ops.lines.title)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows what the active recipe will issue for the quantity to make", async () => {
+    const urls = stub(1);
+    render(wrap(<IssueView id="new" userId="u1" canWrite canApprove={false} />));
+    await userEvent.click(await screen.findByLabelText(en.ops.issues.modeProduct));
+    expect(screen.queryByText(en.ops.lines.title)).toBeNull();
+    await userEvent.click(screen.getByRole("combobox", { name: new RegExp(en.ops.issues.product) }));
+    await userEvent.click(await screen.findByRole("option", { name: /BREAD/ }));
+    await userEvent.type(screen.getByLabelText(new RegExp(en.ops.issues.produceQuantity)), "25");
+
+    const table = await screen.findByRole("table", { name: "Materials needed (recipe BREAD-STD)" });
+    expect(table).toHaveTextContent("6.5 KG");
+    expect(table).toHaveTextContent("0.25 KG");
+    expect(urls).toContain("/bff/api/workflow/v1/recipes/requirements?sku_id=bread&quantity=25");
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a recipe's materials and wastage to people who cannot change it", async () => {
+    stub(1);
+    render(wrap(<RecipeView id="rc1" canEdit={false} />));
+    expect(await screen.findByText("BREAD-STD · Standard loaf")).toBeInTheDocument();
+    expect(screen.getByText("10 EA")).toBeInTheDocument();
+    expect(screen.getByText("0.1 KG")).toBeInTheDocument();
+    expect(screen.getByText(en.ops.status.active)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en.ops.recipes.deactivate })).toBeNull();
     vi.unstubAllGlobals();
   });
 });

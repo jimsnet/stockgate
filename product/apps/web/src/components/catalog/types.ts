@@ -52,6 +52,10 @@ export interface Uom extends Audited {
 
 export const TRACKING_MODES = ["lot_quantity", "serialized_item", "expiry_group"] as const;
 export type TrackingMode = (typeof TRACKING_MODES)[number];
+export const ITEM_TYPES = ["raw_material", "semi_finished", "finished"] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
+/** product types a recipe can make */
+export const MADE_TYPES: readonly ItemType[] = ["semi_finished", "finished"];
 
 export interface Sku extends Audited {
   sku_code: string;
@@ -60,6 +64,7 @@ export interface Sku extends Audited {
   category: string | null;
   /** 14 digits (shorter GTINs are zero-padded) */
   gtin: string | null;
+  item_type: ItemType;
   tracking_mode: TrackingMode;
   serialize_on: "receive" | "demand" | null;
   base_uom_id: string;

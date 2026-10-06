@@ -18,6 +18,8 @@ const TONE: Record<string, string> = {
   completed: "ok",
   fulfilled: "ok",
   received: "ok",
+  active: "ok",
+  inactive: "muted",
   closed: "muted",
   expired: "muted",
   cancelled: "muted",
@@ -176,6 +178,8 @@ interface PickerProps {
   /** service path searched with ?q= (active records only) */
   resource: string;
   toOption: (row: never) => Option;
+  /** extra search parameters (e.g. a type filter); keep the object stable between renders */
+  query?: Record<string, string | readonly string[]>;
   required?: boolean;
   disabled?: boolean;
   hint?: string;
@@ -185,7 +189,7 @@ interface PickerProps {
  * Type-to-search select for long lists (SKUs, facilities). Arrow keys move, Enter picks, Escape closes; the
  * list is an ARIA listbox owned by the input (combobox pattern).
  */
-export function Picker({ label, value, onChange, resource, toOption, required, disabled, hint }: PickerProps) {
+export function Picker({ label, value, onChange, resource, toOption, query, required, disabled, hint }: PickerProps) {
   const id = useId();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -210,7 +214,7 @@ export function Picker({ label, value, onChange, resource, toOption, required, d
     if (!open) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api<Paged<never>>(resource, { query: { q: text.trim(), status: "active", limit: 20 }, signal: controller.signal })
+      api<Paged<never>>(resource, { query: { ...query, q: text.trim(), status: "active", limit: 20 }, signal: controller.signal })
         .then((p) => {
           setOptions(p.items.map(toOption));
           setActive(0);
@@ -221,7 +225,7 @@ export function Picker({ label, value, onChange, resource, toOption, required, d
       clearTimeout(timer);
       controller.abort();
     };
-  }, [text, open, resource, toOption]);
+  }, [text, open, resource, toOption, query]);
 
   function pick(option: Option) {
     onChange(option);

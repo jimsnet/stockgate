@@ -12,10 +12,14 @@ partially_fulfilled. With the tenant setting ``require_issue_approval`` off, sub
   background sweep gives them back (→ ``expired``, or ``closed`` when part was already issued).
 * Cancelling a draft or submitted issue is immediate; an approved one (supervisor) releases its reservations
   first (releasing → cancelled). Each SKU appears once per issue.
+* An issue may instead name a product and the quantity to make (``produce``): its lines are then the
+  product's active recipe scaled to that quantity, each with its expected wastage (part of the quantity).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -31,7 +35,7 @@ from wms_common.errors import Conflict, Forbidden, ProblemError
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
-from . import tenant_settings
+from . import recipes, tenant_settings
 from .common import (
     APPROVE_ROLES,
     Approver,
@@ -82,6 +86,11 @@ class IssueLineIn(Body):
     quantity: Quantity
 
 
+class ProduceIn(Body):
+    sku_id: UUID  # the semi-finished or finished product to make
+    quantity: Quantity
+
+
 class IssueIn(Body):
     facility_id: UUID  # stock is taken from this facility and everything below it
     store_id: UUID | None = None  # None = any allocatable store
@@ -89,7 +98,17 @@ class IssueIn(Body):
     cost_center: ShortText | None = None  # department / cost object charged
     needed_by: date | None = None
     notes: LongText | None = None
+    produce: ProduceIn | None = None  # lines come from the product's active recipe (send no lines)
     lines: list[IssueLineIn] = Field(default_factory=list, max_length=500)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What an issue asks for: its lines, and the recipe they came from (if any)."""
+
+    lines: list[tuple[UUID, Decimal, Decimal]]  # SKU, quantity (wastage included), wastage
+    recipe_id: UUID | None = None
+    produce: ProduceIn | None = None
 
 
 class FulfilIn(Body):
@@ -105,6 +124,7 @@ class IssueLineOut(BaseModel):
     sku_id: UUID
     sku_code: str
     quantity: Qty
+    wastage_quantity: Qty  # the part of quantity expected to be wasted (from the recipe)
     fulfilled_quantity: Qty
 
 
@@ -147,6 +167,11 @@ class IssueSummary(BaseModel):
     strategy: Strategy
     cost_center: str | None
     needed_by: date | None
+    recipe_id: UUID | None
+    recipe_code: str | None
+    produce_sku_id: UUID | None
+    produce_sku_code: str | None
+    produce_quantity: Qty | None
     line_count: int
     last_error: ProblemOut | None
     version: int
@@ -170,11 +195,22 @@ class IssueOut(IssueSummary):
 # --- helpers -------------------------------------------------------------------------------------------
 
 
-async def _check(principal: Principal, catalog: Catalog, body: IssueIn) -> None:
+async def _check(session: AsyncSession, principal: Principal, catalog: Catalog, body: IssueIn) -> Plan:
     facility = await catalog.facility(body.facility_id)
     principal.require_facility(facility.path)
     if body.store_id is not None:
         await catalog.store(body.store_id)
+    if body.produce is not None:
+        if body.lines:
+            raise ProblemError(
+                "Lines come from the product's recipe; send either a product or lines",
+                status=422,
+                code="LINES_FROM_RECIPE",
+            )
+        recipe = await recipes.active_for(session, principal.tenant_id, body.produce.sku_id)
+        needs = await recipes.requirements(session, catalog, recipe, body.produce.quantity)
+        lines = [(n.sku_id, n.total, n.wastage_quantity) for n in needs]
+        return Plan(lines=lines, recipe_id=recipe["id"], produce=body.produce)
     seen: set[UUID] = set()
     for n, line in enumerate(body.lines, start=1):
         if line.sku_id in seen:
@@ -183,22 +219,29 @@ async def _check(principal: Principal, catalog: Catalog, body: IssueIn) -> None:
             )
         seen.add(line.sku_id)
         check_precision(await catalog.sku(line.sku_id), line.quantity, f"lines[{n}].quantity")
+    return Plan(lines=[(line.sku_id, line.quantity, Decimal(0)) for line in body.lines])
 
 
-async def _write_lines(
-    session: AsyncSession, tenant_id: UUID, issue_id: UUID, lines: list[IssueLineIn]
-) -> None:
+def _plan_values(plan: Plan) -> dict[str, Any]:
+    return {
+        "recipe_id": plan.recipe_id,
+        "produce_sku_id": plan.produce.sku_id if plan.produce else None,
+        "produce_quantity": plan.produce.quantity if plan.produce else None,
+    }
+
+
+async def _write_lines(session: AsyncSession, tenant_id: UUID, issue_id: UUID, plan: Plan) -> None:
     await session.execute(
         text("DELETE FROM workflow.issue_lines WHERE tenant_id = :t AND issue_id = :i"),
         {"t": tenant_id, "i": issue_id},
     )
-    for n, line in enumerate(lines, start=1):
+    for n, (sku_id, quantity, wastage) in enumerate(plan.lines, start=1):
         await session.execute(
             text(
-                "INSERT INTO workflow.issue_lines (tenant_id, issue_id, line_no, sku_id, quantity) "
-                "VALUES (:t, :i, :n, :sku, :q)"
+                "INSERT INTO workflow.issue_lines (tenant_id, issue_id, line_no, sku_id, quantity, "
+                "wastage_quantity) VALUES (:t, :i, :n, :sku, :q, :w)"
             ),
-            {"t": tenant_id, "i": issue_id, "n": n, "sku": line.sku_id, "q": line.quantity},
+            {"t": tenant_id, "i": issue_id, "n": n, "sku": sku_id, "q": quantity, "w": wastage},
         )
 
 
@@ -242,24 +285,41 @@ async def _anything_issued(session: AsyncSession, row: Row) -> bool:
 _SUMMARY = (
     "id", "number", "status", "facility_id", "store_id", "strategy", "cost_center", "needed_by", "version",
     "created_by", "created_at", "updated_at", "approved_by", "approved_at", "reserved_until", "fulfilled_at",
-    "closed_at",
+    "closed_at", "recipe_id", "produce_sku_id", "produce_quantity", "recipe_code", "produce_sku_code",
 )  # fmt: skip
+# recipe_code and produce_sku_code of an issue row (``x``); the list joins them the same way
+_PRODUCE_SQL = (
+    "(SELECT rc.code FROM workflow.recipes rc WHERE rc.tenant_id = x.tenant_id AND rc.id = x.recipe_id) "
+    "AS recipe_code, (SELECT ps.sku_code FROM workflow.skus ps WHERE ps.tenant_id = x.tenant_id "
+    "AND ps.id = x.produce_sku_id) AS produce_sku_code"
+)
 
 
-def _summary_fields(row: Row, facility_code: str | None, line_count: int) -> dict[str, Any]:
+def _summary_fields(row: Mapping[Any, Any], facility_code: str | None, line_count: int) -> dict[str, Any]:
+    error = row["last_error"]
     return {
         **{k: row[k] for k in _SUMMARY},
         "facility_code": facility_code or "?",
         "line_count": line_count,
-        "last_error": docs.last_error(row),
+        "last_error": ProblemOut.model_validate(error) if error else None,
     }
 
 
 async def _out(session: AsyncSession, row: Row) -> IssueOut:
     lines = await _lines(session, row)
     facility = await Catalog(session, row["tenant_id"]).facility(row["facility_id"])
+    produce = (
+        (
+            await session.execute(
+                text(f"SELECT {_PRODUCE_SQL} FROM workflow.issues x WHERE x.tenant_id = :t AND x.id = :i"),  # noqa: S608
+                {"t": row["tenant_id"], "i": row["id"]},
+            )
+        )
+        .mappings()
+        .one()
+    )
     return IssueOut(
-        **_summary_fields(row, facility.code, len(lines)),
+        **_summary_fields({**row, **produce}, facility.code, len(lines)),
         notes=row["notes"],
         lines=[IssueLineOut.model_validate(dict(line)) for line in lines],
         reservations=[IssueReservationOut.model_validate(dict(r)) for r in await reservations(session, row)],
@@ -349,17 +409,19 @@ def _finished(status: str) -> dict[str, Any]:
 async def create_issue(
     body: IssueIn, principal: Operator, session: Session, request: Request, response: Response
 ) -> IssueOut:
-    await _check(principal, Catalog(session, principal.tenant_id), body)
+    plan = await _check(session, principal, Catalog(session, principal.tenant_id), body)
     issue_id = uuid4()
     row = (
         (
             await session.execute(
                 text(
                     "INSERT INTO workflow.issues (tenant_id, id, number, status, facility_id, store_id, "
-                    "strategy, cost_center, needed_by, notes, created_by, updated_by) "
-                    "VALUES (:t, :id, :n, 'draft', :f, :s, :strategy, :cc, :nb, :notes, :a, :a) RETURNING *"
+                    "strategy, cost_center, needed_by, notes, recipe_id, produce_sku_id, produce_quantity, "
+                    "created_by, updated_by) VALUES (:t, :id, :n, 'draft', :f, :s, :strategy, :cc, :nb, "
+                    ":notes, :recipe_id, :produce_sku_id, :produce_quantity, :a, :a) RETURNING *"
                 ),
                 {
+                    **_plan_values(plan),
                     "t": principal.tenant_id,
                     "id": issue_id,
                     "n": await docs.next_number(session, principal.tenant_id, DOC),
@@ -376,7 +438,7 @@ async def create_issue(
         .mappings()
         .one()
     )
-    await _write_lines(session, principal.tenant_id, issue_id, body.lines)
+    await _write_lines(session, principal.tenant_id, issue_id, plan)
     await docs.status_changed(session, DOC, row, principal.user_id, previous=None)
     response.headers["Location"] = f"{request.url.path.rstrip('/')}/{issue_id}"
     return _respond(response, await _out(session, row))
@@ -412,7 +474,7 @@ async def list_issues(
         await session.execute(
             text(
                 "SELECT x.*, f.code AS facility_code, (SELECT count(*) FROM workflow.issue_lines l "  # noqa: S608
-                "WHERE l.tenant_id = x.tenant_id AND l.issue_id = x.id) AS line_count "
+                f"WHERE l.tenant_id = x.tenant_id AND l.issue_id = x.id) AS line_count, {_PRODUCE_SQL} "
                 f"{body} ORDER BY x.created_at DESC, x.number DESC LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
@@ -439,14 +501,15 @@ async def replace_issue(
     row = await visible(session, principal, issue_id, lock=True)
     check_version(if_match, row["version"])
     docs.require_status(row, "draft")
-    await _check(principal, Catalog(session, principal.tenant_id), body)
-    await _write_lines(session, principal.tenant_id, issue_id, body.lines)
+    plan = await _check(session, principal, Catalog(session, principal.tenant_id), body)
+    await _write_lines(session, principal.tenant_id, issue_id, plan)
     row = await docs.update(
         session,
         DOC,
         row,
         principal.user_id,
         {
+            **_plan_values(plan),
             "facility_id": body.facility_id,
             "store_id": body.store_id,
             "strategy": body.strategy,

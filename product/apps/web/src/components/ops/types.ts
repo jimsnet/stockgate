@@ -117,7 +117,10 @@ export interface IssueLine {
   line_no: number;
   sku_id: string;
   sku_code: string;
+  /** wastage included */
   quantity: string;
+  /** the part of quantity expected to be wasted (from the recipe) */
+  wastage_quantity: string;
   fulfilled_quantity: string;
 }
 
@@ -142,6 +145,12 @@ export interface Issue extends DocBase {
   strategy: "fefo" | "fifo";
   cost_center: string | null;
   needed_by: string | null;
+  /** set when the lines came from a product's recipe */
+  recipe_id: string | null;
+  recipe_code: string | null;
+  produce_sku_id: string | null;
+  produce_sku_code: string | null;
+  produce_quantity: string | null;
   line_count: number;
   created_by: string;
   approved_by: string | null;
@@ -153,6 +162,45 @@ export interface Issue extends DocBase {
   lines?: IssueLine[];
   reservations?: Reservation[];
   consumed?: Consumed[];
+}
+
+export interface RecipeLine {
+  line_no: number;
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  base_uom_code: string;
+  quantity: string;
+  wastage_quantity: string;
+}
+
+/** What a semi-finished or finished product is made of (workflow: /recipes). */
+export interface Recipe {
+  id: string;
+  code: string;
+  name: string;
+  output_sku_id: string;
+  output_sku_code: string;
+  output_sku_name: string;
+  output_uom_code: string;
+  /** how much one batch makes */
+  output_quantity: string;
+  status: "active" | "inactive";
+  line_count: number;
+  version: number;
+  updated_by: string;
+  updated_at: string;
+  notes?: string | null;
+  lines?: RecipeLine[];
+}
+
+/** The active recipe scaled to a quantity to make (workflow: /recipes/requirements). */
+export interface Requirements {
+  recipe_id: string;
+  recipe_code: string;
+  output_sku_code: string;
+  quantity: string;
+  lines: { sku_id: string; sku_code: string; base_uom_code: string; quantity: string; wastage_quantity: string; total_quantity: string }[];
 }
 
 /** What an issue took from one stock item; the code is the lot, unit or pack that went out. */
