@@ -49,16 +49,18 @@ services:
   migrate-*
 ```
 
-### Profiles
+### Overlays and profiles
 
-| Profile | Purpose |
-|---------|---------|
-| `dev` | Hot reload, Mailpit default, OpenBao dev/file, single-node Kafka, relaxed CORS |
-| `prod-compose` | TLS gateway only published; OpenBao HA/storage; no default passwords; Mail → real SMTP or Mailpit by config |
-| `prod-k8s` | Helm equivalent |
-| `obs` | otel-collector + backends; apps set `TELEMETRY_ENABLED=true` |
-| `redis` | Start Redis only when cache/rate-limit is required |
+| Name | Kind | Purpose |
+|------|------|---------|
+| `docker-compose.dev.yml` | overlay | Publishes infrastructure ports on loopback, demo users, HTTP on :80 |
+| `docker-compose.prod.yml` | overlay | Hardened (implemented): TLS edge and HSTS, only the gateway published, `preflight` refuses dev defaults and a missing certificate, Keycloak in production mode, read-only/non-root/capability-less app containers with memory limits, capped logs, OpenBao audit to stdout, Mailpit only with `--profile mailpit`. Runbook: [deploy-prod.md](../../release/runbooks/deploy-prod.md) |
+| `prod-k8s` | Helm | Equivalent for Kubernetes (planned) |
+| `obs` | profile | otel-collector + backends; apps set `TELEMETRY_ENABLED=true` (P1-I05) |
+| `redis` | profile | Start Redis only when cache/rate-limit is required |
+| `mailpit` | profile (prod overlay only) | Mail catcher for isolated QA |
 
+Environment files: `.env.example` is the development sample (http://localhost); `infra/env/prod.env.example` is the production sample, turned into `.env` by `scripts/init-env.sh prod --host <name>` (fills the host and generates all secrets). `PUBLIC_ORIGINS` drives the Keycloak redirect URIs through the `keycloak-config` job, so a new host needs no realm edit.
 Telemetry can also be disabled with apps running and collector absent: `TELEMETRY_ENABLED=false` / `OTEL_SDK_DISABLED=true`.
 
 ## 4. Repo layout
@@ -78,13 +80,13 @@ WareHouse-Management/
       docker/
         docker-compose.yml        # base stack (profiles: redis, obs)
         docker-compose.dev.yml    # dev overlay: publishes ports
-        docker-compose.prod.yml   # hardened overlay (P1-I04)
+        docker-compose.prod.yml   # hardened overlay (preflight, TLS edge, limits)
       postgres/init/  openbao/{config,policies,bootstrap}/  kafka/
       keycloak/realm/  otel/  gateway/dynamic/  mail/
     .env.example  .tool-versions  data/ (git-ignored runtime state)
 ```
 
-`dev` and `prod-compose` are implemented as **overlay files**; `redis` and `obs` are Compose **profiles**. Run Compose from `product/`.
+The dev and prod environments are **overlay files**; `redis` and `obs` are Compose **profiles**. Run Compose from `product/`.
 
 ## 5. Configuration
 
@@ -172,12 +174,12 @@ Readiness: DB required; Kafka required for worker/notification; Redis only if `R
 
 ## 9. Security hardening checklist
 
-- [ ] Non-root containers  
-- [ ] OpenBao sealed/auto-unseal policy documented; audit device enabled  
+- [x] Non-root containers  
+- [ ] OpenBao sealed/auto-unseal policy documented (open decision, see runbook); [x] audit device enabled (prod overlay)  
 - [ ] Kafka internal-only; ACL/SASL in prod  
-- [ ] Keycloak admin not public  
-- [ ] Postgres/Kafka/OpenBao not published in prod profile  
-- [ ] Image scanning in CI  
+- [x] Keycloak admin not public  
+- [x] Postgres/Kafka/OpenBao not published in prod overlay  
+- [x] Image scanning in CI (Trivy, P1-Q02)  
 - [ ] Telemetry redaction: no secrets/PII in span attributes  
 
 ## 10. Production checklist (pre go-live)

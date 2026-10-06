@@ -7,7 +7,7 @@ Release engineering artifacts (populated during implementation).
 | `images/` | `docker save` tarballs per image plus `SHA256SUMS` (git-ignored; produced by `product/scripts/release-images.ps1`, loaded with `product/scripts/load-images.sh`) |
 | `VERSION` / semver policy | Version numbering across services (planned) |
 | `CHANGELOG.md` | Human-readable changes (planned) |
-| `runbooks/` | Backup, restore, Keycloak ops, incident (planned) |
+| `runbooks/` | [deploy-prod.md](runbooks/deploy-prod.md); backup, restore, Keycloak ops, incident (planned) |
 | `notes/` | Per-release notes (planned) |
 
 Releases are **product versions**, not prototype drops. A version is publishable only when the [Release 1 acceptance checklist](../docs/design/13-implementation-roadmap.md) (or the active release checklist in that doc) is signed and CI quality gates are green.

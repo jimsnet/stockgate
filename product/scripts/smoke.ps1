@@ -2,15 +2,25 @@
   End-to-end smoke test of a running stack through the gateway (real Keycloak token, real services).
     scripts\smoke.ps1                 # against http://localhost
     scripts\smoke.ps1 -Base http://localhost -Services platform,catalog
+    scripts\smoke.ps1 -Base https://localhost -Prod -Insecure -Project wmsprod -EnvFile .env.prodtest
+  -Prod       the stack runs with docker-compose.prod.yml: also checks TLS, redirect, HSTS and that only 80/443 are published;
+              the Mailpit e-mail check is skipped (production sends through the real relay)
+  -Insecure   accept a self-signed certificate
+  -Project    Compose project name when it is not the default
   Exits non-zero if anything is wrong.
 #>
 param(
     [string]$Base = 'http://localhost',
+    [switch]$Prod,
+    [switch]$Insecure,
+    [string]$Project = '',
     [string[]]$Services = @('platform', 'catalog', 'inventory', 'workflow', 'qr', 'notification'),
     [string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env')
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Insecure) { [System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true } }
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 $failures = 0
 function Check($name, [bool]$ok, $detail = '') {
     if ($ok) { Write-Host "  ok   $name" -ForegroundColor Green }
@@ -51,6 +61,7 @@ Add-Type -AssemblyName System.Net.Http
 $handler = New-Object System.Net.Http.HttpClientHandler
 $handler.AllowAutoRedirect = $false
 $handler.UseCookies = $false
+if ($Insecure) { $handler.ServerCertificateCustomValidationCallback = [System.Net.Http.HttpClientHandler]::DangerousAcceptAnyServerCertificateValidator }
 $http = New-Object System.Net.Http.HttpClient($handler)
 function Get-Page([string]$path, [string]$cookie = '', [string]$method = 'GET') {
     $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::new($method), "$Base$path")
@@ -103,7 +114,10 @@ $http.Dispose()
 Write-Host '== outbox relay (worker -> Kafka)'
 # Writes one event into platform.outbox as the Postgres superuser, then expects the worker to publish it to
 # Kafka (header event_id) and mark it published. Needs Docker access to the Compose project.
-$compose = "docker compose --env-file `"$EnvFile`" -f infra/docker/docker-compose.yml"
+$compose = "docker compose --env-file `"$EnvFile`""
+if ($Project) { $compose += " -p $Project" }
+$compose += ' -f infra/docker/docker-compose.yml'
+if ($Prod) { $compose += ' -f infra/docker/docker-compose.prod.yml' }
 $pgUser = (Get-Content $EnvFile | Where-Object { $_ -match '^POSTGRES_USER=' }) -replace '^[^=]+=', ''
 $eventId = [guid]::NewGuid().ToString()
 $insert = "INSERT INTO platform.outbox (id,tenant_id,topic,key,event_type,aggregate_type,aggregate_id,payload,occurred_at) VALUES ('$eventId','00000000-0000-4000-8000-000000000001','wms.platform.events','smoke','platform.smoke_relay','smoke','smoke','{}',now())"
@@ -121,6 +135,7 @@ try {
     cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"DELETE FROM platform.outbox WHERE id='$eventId'`" 2>&1" | Out-Null
 } finally { Pop-Location }
 
+if (-not $Prod) {
 Write-Host '== e-mail path (outbox -> worker -> Kafka -> notification -> Mailpit)'
 # A send_email command is written to notification.outbox like the API would; the whole chain must deliver it.
 $mailUi = "http://localhost:$((Get-Content $EnvFile | Where-Object { $_ -match '^MAILPIT_UI_PORT=' }) -replace '^[^=]+=', '')"
@@ -144,12 +159,36 @@ try {
     Check 'the delivery is logged as sent' (($logged -join '') -match 'sent')
     cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"DELETE FROM notification.deliveries WHERE event_id='$mailEvent'; DELETE FROM notification.outbox WHERE id='$mailEvent'; DELETE FROM notification.inbox WHERE event_id='$mailEvent'`" 2>&1" | Out-Null
 } finally { Pop-Location }
+}
 
 Write-Host '== gateway exposure'
 Check '/healthz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/healthz" }) -eq 404)
 Check '/api/<svc>/v1/../../readyz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/api/platform/v1/../../readyz" }) -eq 404)
 Check 'Keycloak admin console not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/auth/admin/master/console/" }) -eq 404)
 Check 'Keycloak master realm not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/auth/realms/master" }) -eq 404)
+
+if ($Prod) {
+    Write-Host '== production edge'
+    $uri = [uri]$Base
+    Check 'Base URL is https' ($uri.Scheme -eq 'https')
+    $httpPort = (cmd /c "$compose port gateway 80 2>&1") -replace '^.*:', ''
+    $plain = New-Object System.Net.Http.HttpClientHandler
+    $plain.AllowAutoRedirect = $false
+if ($Insecure) { $plain.ServerCertificateCustomValidationCallback = [System.Net.Http.HttpClientHandler]::DangerousAcceptAnyServerCertificateValidator }
+    $client = New-Object System.Net.Http.HttpClient($plain)
+    try {
+        $redirect = $client.GetAsync("http://$($uri.Host):$httpPort/login").GetAwaiter().GetResult()
+        Check 'plain http redirects to https' (([int]$redirect.StatusCode -in 301, 302, 307, 308) -and ($redirect.Headers.Location.ToString() -like 'https://*'))
+    } finally { $client.Dispose() }
+    $hsts = (Invoke-WebRequest -UseBasicParsing "$Base/login?signed_out=1").Headers['Strict-Transport-Security']
+    Check 'HSTS header is set' ([bool]$hsts -and "$hsts" -match 'max-age=\d{7,}')
+    $published = cmd /c "docker ps --filter label=com.docker.compose.project=$(if ($Project) { $Project } else { 'wms' }) --format `"{{.Ports}}`" 2>&1" |
+        Where-Object { $_ -match '->' } | ForEach-Object { [regex]::Matches($_, '(?<!\d)\d+\.\d+\.\d+\.\d+:\d+->|\[::\]:\d+->') } | ForEach-Object { $_.Value }
+    $publishedPorts = @($published | ForEach-Object { ($_ -replace '->$', '') -replace '^.*:', '' } | Sort-Object -Unique)
+    Check 'only the gateway ports are published' (-not (@($publishedPorts | Where-Object { $_ -notin @('80', '443', $httpPort, "$($uri.Port)") })).Count) "($($publishedPorts -join ','))"
+    $kcAdmin = StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/auth/admin/master/console/" }
+    Check 'Keycloak admin console still not routed in production' ($kcAdmin -eq 404)
+}
 
 if ($failures) { Write-Host "$failures check(s) failed" -ForegroundColor Red; exit 1 }
 Write-Host 'Smoke test passed' -ForegroundColor Green

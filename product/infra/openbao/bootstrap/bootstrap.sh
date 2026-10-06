@@ -65,6 +65,11 @@ export BAO_TOKEN
 bao secrets list -format=json | grep -q '"secret/"' || { log "enabling kv-v2 at secret/"; bao secrets enable -path=secret -version=2 kv >/dev/null; }
 bao auth list -format=json | grep -q '"approle/"' || { log "enabling approle"; bao auth enable approle >/dev/null; }
 
+# --- audit log (BAO_AUDIT=stdout: every request is logged to the container log, secrets are HMAC'd) ---
+if [ "${BAO_AUDIT:-}" = "stdout" ]; then
+  bao audit list 2>/dev/null | grep -q '^stdout/' || { log "enabling audit device (stdout)"; bao audit enable -path=stdout file file_path=stdout >/dev/null; }
+fi
+
 # --- policies ------------------------------------------------------------------
 for f in "$POLICIES_DIR"/*.hcl; do
   name="$(basename "$f" .hcl)"

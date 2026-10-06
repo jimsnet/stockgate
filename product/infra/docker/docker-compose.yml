@@ -1,7 +1,7 @@
 # Base stack: shared infrastructure (identical for laptop, on-prem, cloud-VM).
 # Overlays:
 #   docker-compose.dev.yml   -> publishes ports, relaxed settings (local dev)
-#   docker-compose.prod.yml  -> hardened (added in P1-I04)
+#   docker-compose.prod.yml  -> hardened: TLS edge, nothing else published, preflight checks, limits (P1-I04)
 # Compose profiles:
 #   redis -> optional Redis      obs -> otel-collector + backends (P1-I05)
 #
@@ -275,6 +275,14 @@ services:
       WMS_ENV: ${WMS_ENV:-dev}
       BAO_KEY_SHARES: ${BAO_KEY_SHARES:-1}
       BAO_KEY_THRESHOLD: ${BAO_KEY_THRESHOLD:-1}
+      BAO_AUDIT: ${BAO_AUDIT:-}
+      # First-bootstrap values for secret/wms/<env>/smtp (MAIL_MODE=smtp); defaults to Mailpit when empty
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-}
       POSTGRES_DB: ${POSTGRES_DB:-wms}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://objectstore:8333}
       S3_REGION: ${S3_REGION:-us-east-1}
@@ -349,12 +357,29 @@ services:
       start_period: 60s
     networks: [backend]
 
+  # One-shot: points the web client's redirect URIs at PUBLIC_ORIGINS (the realm import only runs on first start).
+  keycloak-config:
+    image: quay.io/keycloak/keycloak:26.0
+    entrypoint: ["/bin/sh", "/config/configure-clients.sh"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-wms}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      PUBLIC_ORIGINS: ${PUBLIC_ORIGINS:-http://localhost,http://localhost:3000,https://stockgate.flagestrator.com}
+    volumes:
+      - ../keycloak/configure-clients.sh:/config/configure-clients.sh:ro
+    restart: "no"
+    networks: [backend]
+
   # S3-compatible object storage (logos, label PDFs/PNGs). SeaweedFS replaces MinIO, whose
   # official images are no longer published. Apps only use the generic S3 API (S3_* settings),
   # so the backend can be swapped for any S3 service (cloud S3, etc.) without code changes.
   objectstore:
     <<: *restart
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.48
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-master.volumeSizeLimitMB=1024"]
     environment:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
@@ -370,7 +395,7 @@ services:
     networks: [backend]
 
   objectstore-init:
-    image: amazon/aws-cli:latest
+    image: amazon/aws-cli:2.37.9
     depends_on:
       objectstore:
         condition: service_healthy
@@ -393,7 +418,7 @@ services:
 
   mailpit:
     <<: *restart
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.31.4
     environment:
       MP_MAX_MESSAGES: 5000
       MP_SMTP_AUTH_ACCEPT_ANY: 1
@@ -620,6 +645,8 @@ services:
         condition: service_completed_successfully
       keycloak:
         condition: service_healthy
+      keycloak-config:
+        condition: service_completed_successfully
       svc-platform:
         condition: service_healthy
     healthcheck:

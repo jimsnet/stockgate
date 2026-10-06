@@ -1,0 +1,10 @@
+# Production only (merged into the gateway's dynamic configuration by docker-compose.prod.yml).
+# One certificate for all public hosts (use a SAN or wildcard certificate); the files come from TLS_DIR.
+tls:
+  certificates:
+    - certFile: /certs/tls.crt
+      keyFile: /certs/tls.key
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: false

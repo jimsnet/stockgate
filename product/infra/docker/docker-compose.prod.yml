@@ -1,0 +1,173 @@
+# Production overlay (hardened). Never combine with docker-compose.dev.yml.
+#
+#   scripts/init-env.sh prod --host stockgate.flagestrator.com     # writes .env with generated secrets
+#   scripts/tls-selfsigned.sh --host <name>                         # only if you have no certificate yet
+#   docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml up -d
+#
+# What this adds on top of the base stack:
+#   * `preflight` one-shot: refuses to start anything while the configuration still has dev defaults or no TLS files
+#   * the gateway is the ONLY published service: 443 (TLS, HSTS) and 80 (redirects to https)
+#   * Keycloak runs in production mode; the dev demo users are not part of this overlay
+#   * application containers: read-only root filesystem, no capabilities, no-new-privileges, memory limits
+#   * every container: size-capped json-file logs
+#   * Mailpit only starts with `--profile mailpit` (the real SMTP relay is the default, see MAIL_MODE)
+# Runbook: release/runbooks/deploy-prod.md
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+  mem_limit: ${APP_MEM_LIMIT:-384m}
+  pids_limit: 256
+
+x-after-preflight: &after-preflight
+  preflight:
+    condition: service_completed_successfully
+
+services:
+  preflight:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/preflight/preflight.sh"]
+    environment:
+      WMS_ENV: ${WMS_ENV:-dev}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-}
+      OIDC_ALLOWED_ISSUERS: ${OIDC_ALLOWED_ISSUERS:-}
+      SEED_HOSTS: ${SEED_HOSTS:-}
+      PUBLIC_ORIGINS: ${PUBLIC_ORIGINS:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      WMS_WEB_CLIENT_SECRET: ${WMS_WEB_CLIENT_SECRET:-}
+      WMS_WORKER_CLIENT_SECRET: ${WMS_WORKER_CLIENT_SECRET:-}
+      BAO_KEY_SHARES: ${BAO_KEY_SHARES:-1}
+      BAO_KEY_THRESHOLD: ${BAO_KEY_THRESHOLD:-1}
+      MAIL_MODE: ${MAIL_MODE:-mailpit}
+      SMTP_HOST: ${SMTP_HOST:-}
+    volumes:
+      - ./prod/preflight.sh:/preflight/preflight.sh:ro
+      - ${TLS_DIR:-../../data/tls}:/certs:ro
+    restart: "no"
+    networks: [backend]
+
+  # ---- edge ----------------------------------------------------------------------------------
+  # Routes (../gateway/dynamic) plus the production-only TLS and header files (../gateway/prod) are merged into
+  # one directory at start, because Traefik reads a single dynamic directory. Routes change only with a release.
+  gateway:
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /tmp/dynamic && cp /etc/traefik/dynamic/*.yml /etc/traefik/prod/*.yml /tmp/dynamic/
+        exec traefik \
+          --providers.file.directory=/tmp/dynamic \
+          --entrypoints.insecure.address=:80 \
+          --entrypoints.insecure.http.redirections.entrypoint.to=:$${GATEWAY_HTTPS_PORT:-443} \
+          --entrypoints.insecure.http.redirections.entrypoint.scheme=https \
+          --entrypoints.web.address=:443 \
+          --entrypoints.web.http.tls=true \
+          --entrypoints.web.http.middlewares=hsts@file \
+          --ping=true \
+          --accesslog=true --accesslog.format=json \
+          --log.level=$${GATEWAY_LOG_LEVEL:-INFO} \
+          --global.checknewversion=false --global.sendanonymoususage=false
+    environment:
+      GATEWAY_HTTPS_PORT: ${GATEWAY_HTTPS_PORT:-443}
+      GATEWAY_LOG_LEVEL: ${GATEWAY_LOG_LEVEL:-INFO}
+    ports:
+      - "${GATEWAY_HTTP_PORT:-80}:80"
+      - "${GATEWAY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ../gateway/prod:/etc/traefik/prod:ro
+      - ${TLS_DIR:-../../data/tls}:/certs:ro
+    depends_on: *after-preflight
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # ---- identity ------------------------------------------------------------------------------
+  keycloak:
+    command: ["start", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_LOG_LEVEL: ${KC_LOG_LEVEL:-INFO}
+    healthcheck:
+      start_period: 180s
+    depends_on: *after-preflight
+    mem_limit: ${KEYCLOAK_MEM_LIMIT:-1g}
+    logging: *logging
+
+  # ---- data and messaging (internal only; nothing here is published) ------------------------------
+  postgres:
+    depends_on: *after-preflight
+    shm_size: 256m
+    logging: *logging
+
+  kafka:
+    depends_on: *after-preflight
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: ${KAFKA_MEM_LIMIT:-1g}
+    logging: *logging
+
+  openbao:
+    depends_on: *after-preflight
+    logging: *logging
+
+  objectstore:
+    depends_on: *after-preflight
+    logging: *logging
+
+  # Mail catcher for isolated QA only (MAIL_MODE=mailpit): docker compose ... --profile mailpit up -d
+  mailpit:
+    profiles: [mailpit]
+    logging: *logging
+
+  # ---- one-shot jobs ---------------------------------------------------------------------------
+  openbao-init:
+    environment:
+      BAO_AUDIT: stdout
+    logging: *logging
+
+  db-roles:
+    logging: *logging
+
+  keycloak-config:
+    logging: *logging
+
+  kafka-init:
+    logging: *logging
+
+  objectstore-init:
+    logging: *logging
+
+  migrate-platform: *app
+  migrate-catalog: *app
+  migrate-inventory: *app
+  migrate-workflow: *app
+  migrate-qr: *app
+  migrate-notification: *app
+  seed-platform: *app
+
+  # ---- application -----------------------------------------------------------------------------
+  svc-platform: *app
+  svc-catalog: *app
+  svc-inventory: *app
+  svc-workflow: *app
+  svc-qr: *app
+  svc-notification: *app
+  worker: *app
+
+  web:
+    <<: *app
+    mem_limit: ${WEB_MEM_LIMIT:-512m}
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=128m

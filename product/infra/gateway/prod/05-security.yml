@@ -1,0 +1,11 @@
+# Production only. HSTS is applied to every response on the TLS entrypoint. The web app sets its own CSP
+# (per-request nonce) and the other browser-facing headers, so only what the app cannot know is added here.
+http:
+  middlewares:
+    hsts:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: false
+        stsPreload: false
+        customResponseHeaders:
+          Server: ""
