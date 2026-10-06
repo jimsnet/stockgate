@@ -11,10 +11,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 from wms_common.db import Database
+from wms_common.kafka import Headers, PublishError
 from wms_common.testing import TENANT
 from wms_common.testing_pg import outbox_database
 
-from wms_worker.publisher import Headers, PublishError
 from wms_worker.settings import Settings
 
 SCHEMAS = ["catalog", "inventory"]

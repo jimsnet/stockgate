@@ -79,8 +79,13 @@ class _SqlRunner:
 
 
 @contextmanager
-def outbox_database(schemas: list[str]) -> Iterator[str]:
-    """A throw-away database with an empty ``outbox`` table in each of ``schemas`` (for the relay worker)."""
+def outbox_database(schemas: list[str], *, inbox: bool = False) -> Iterator[str]:
+    """A throw-away database with an empty ``outbox`` table in each of ``schemas`` (for the relay worker).
+
+    With `inbox=True` each schema also gets an `inbox` table and the database `search_path` starts
+    at the first schema, so unqualified SQL (as a consuming service writes it) works for a superuser.
+    """
+    from .consumer import create_inbox_table
     from .outbox import WORKER_APP_ROLE, create_outbox_table
 
     admin_url = os.environ.get("TEST_DATABASE_URL")
@@ -103,6 +108,10 @@ def outbox_database(schemas: list[str]) -> Iterator[str]:
             for schema in schemas:
                 conn.execute(f'CREATE SCHEMA "{schema}"')  # noqa: S608
                 create_outbox_table(_SqlRunner(conn), schema)
+                if inbox:
+                    create_inbox_table(_SqlRunner(conn), schema)
+        if inbox:
+            admin.execute(f'ALTER DATABASE "{name}" SET search_path = "{schemas[0]}", public')  # noqa: S608
         yield url
     finally:
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')  # noqa: S608

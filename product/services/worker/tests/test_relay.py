@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from sqlalchemy import text
 from wms_common.db import Database
+from wms_common.kafka import PublishError
 
-from wms_worker.publisher import PublishError
 from wms_worker.relay import pending_stats, purge_published, relay_schema
 from wms_worker.runner import RelayRunner
 from wms_worker.settings import Settings

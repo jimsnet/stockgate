@@ -22,6 +22,11 @@ opentelemetry-exporter-otlp-proto-grpc = "^1.28"
 opentelemetry-instrumentation-fastapi = ">=0.49b0"
 opentelemetry-instrumentation-sqlalchemy = ">=0.49b0"
 opentelemetry-instrumentation-httpx = ">=0.49b0"
+aiokafka = { version = "^0.12", optional = true }
+
+[tool.poetry.extras]
+# Services that publish to or consume from Kafka install wms-common with extras = ["kafka"].
+kafka = ["aiokafka"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
@@ -54,3 +59,7 @@ ignore = ["S101"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["aiokafka", "aiokafka.*"]
+ignore_missing_imports = true

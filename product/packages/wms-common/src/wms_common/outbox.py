@@ -72,8 +72,13 @@ async def enqueue_event(
     actor: str | None,
     schema_version: int = 1,
     key: str | None = None,
+    topic: str | None = None,
 ) -> UUID:
-    """Append an event to this service's outbox inside the caller's transaction."""
+    """Append an event to this service's outbox inside the caller's transaction.
+
+    ``topic`` defaults to the service's event topic ``wms.<domain>.events``; commands addressed to another
+    service (for example ``wms.notification.commands``) pass it explicitly.
+    """
     event_id = uuid.uuid4()
     occurred_at = datetime.now(UTC)
     envelope = {
@@ -90,7 +95,7 @@ async def enqueue_event(
         {
             "id": event_id,
             "tenant_id": tenant_id,
-            "topic": f"wms.{domain}.events",
+            "topic": topic or f"wms.{domain}.events",
             "key": key or aggregate_id,
             "event_type": event_type,
             "aggregate_type": aggregate_type,

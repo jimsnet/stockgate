@@ -223,6 +223,8 @@ App may expose:
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/platform/v1/me` | Profile from JWT + local preferences |
+| POST | `/api/notification/v1/test-email` | `tenant_admin`: queue a test e-mail (outbox, Kafka, consumer, SMTP); `202` with `event_id` |
+| GET | `/api/notification/v1/deliveries` | `tenant_admin`: recent e-mail deliveries of the caller's tenant (`sent` / `failed`) |
 
 ## 8. Events (outbox)
 

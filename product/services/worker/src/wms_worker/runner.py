@@ -7,8 +7,8 @@ import logging
 import time
 
 from wms_common.db import Database
+from wms_common.kafka import Publisher
 
-from .publisher import Publisher
 from .relay import pending_stats, purge_published, relay_schema
 from .settings import Settings
 

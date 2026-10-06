@@ -21,8 +21,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.db import Database
+from wms_common.kafka import Publisher, PublishError
 
-from .publisher import Publisher, PublishError
 from .settings import Settings
 
 logger = logging.getLogger(__name__)

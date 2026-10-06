@@ -13,7 +13,7 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 | `wms.inventory.events` | svc-inventory (outbox) | workflow, notification | sku id + facility id | 6 | 7 d |
 | `wms.workflow.events` | svc-workflow (outbox) | inventory (posts transfer legs), notification | document id (transfer id keeps its events ordered) | 3 | 7 d |
 | `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
-| `wms.notification.commands` | any service (outbox) | svc-notification | recipient/tenant | 3 | 3 d |
+| `wms.notification.commands` | any service (outbox) | svc-notification (group `wms.notification.commands`) | aggregate id | 3 | 3 d |
 | `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |
 
 ## Transfer events (planned, P2-F04)
@@ -36,6 +36,15 @@ Transfers are a conversation between workflow and inventory over Kafka; neither 
 - **Consumer groups:** `wms.<service>.<purpose>`, e.g. `wms.notification.inventory-events`.
 - **Failures:** after bounded retries, publish the original message plus error context to `wms.dead-letter` and alert.
 - **Schema changes:** additive only within a `schema_version`; breaking changes get a new event type version.
+
+## Commands
+
+- `notification.send_email` on `wms.notification.commands`: `{to: [address] (1-20), template, locale (en|hi|ar), params}`. Templates live in `svc-notification` (`test_email` today). The consumer sends over SMTP (Mailpit in dev; credentials from OpenBao `smtp`), and writes a row to `notification.deliveries` (`sent`, or `failed` once dead-lettered). An invalid command is dead-lettered immediately, a failing one after 5 attempts.
+
+## Consuming (library: `wms_common.consumer`)
+
+- Each consuming service owns an `inbox (consumer, event_id)` table. The handler runs in the same DB transaction as the inbox insert, so a redelivered event is skipped and database effects never apply twice. Offsets are committed only after handling, skipping or dead-lettering.
+- Handlers raise `Unprocessable` when retrying cannot help.
 
 ## Adding a topic
 

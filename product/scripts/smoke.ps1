@@ -121,6 +121,30 @@ try {
     cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"DELETE FROM platform.outbox WHERE id='$eventId'`" 2>&1" | Out-Null
 } finally { Pop-Location }
 
+Write-Host '== e-mail path (outbox -> worker -> Kafka -> notification -> Mailpit)'
+# A send_email command is written to notification.outbox like the API would; the whole chain must deliver it.
+$mailUi = "http://localhost:$((Get-Content $EnvFile | Where-Object { $_ -match '^MAILPIT_UI_PORT=' }) -replace '^[^=]+=', '')"
+$mailEvent = [guid]::NewGuid().ToString()
+$subjectMark = "smoke-$($mailEvent.Substring(0, 8))"
+$envelope = @{ event_id = $mailEvent; event_type = 'notification.send_email'; occurred_at = (Get-Date).ToUniversalTime().ToString('o'); tenant_id = '00000000-0000-4000-8000-000000000001'; actor = 'smoke'; schema_version = 1; payload = @{ to = @('smoke@example.com'); template = 'test_email'; locale = 'en'; params = @{ product = $subjectMark } } } | ConvertTo-Json -Depth 6 -Compress
+$mailInsert = "INSERT INTO notification.outbox (id,tenant_id,topic,key,event_type,aggregate_type,aggregate_id,payload,occurred_at) VALUES ('$mailEvent','00000000-0000-4000-8000-000000000001','wms.notification.commands','smoke','notification.send_email','email','smoke',`$j`$$($envelope)`$j`$::jsonb,now())"
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+    cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"$($mailInsert -replace '"', '\"')`" 2>&1" | Out-Null
+    $delivered = $false
+    for ($i = 0; $i -lt 30 -and -not $delivered; $i++) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $found = Invoke-RestMethod "$mailUi/api/v1/search?query=$subjectMark" -TimeoutSec 3
+            $delivered = [int]$found.messages_count -ge 1
+        } catch { }
+    }
+    Check 'the test e-mail reaches Mailpit' $delivered
+    $logged = cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -t -A -c `"SELECT status FROM notification.deliveries WHERE event_id='$mailEvent'`" 2>&1"
+    Check 'the delivery is logged as sent' (($logged -join '') -match 'sent')
+    cmd /c "$compose exec -T postgres psql -U $pgUser -d wms -q -c `"DELETE FROM notification.deliveries WHERE event_id='$mailEvent'; DELETE FROM notification.outbox WHERE id='$mailEvent'; DELETE FROM notification.inbox WHERE event_id='$mailEvent'`" 2>&1" | Out-Null
+} finally { Pop-Location }
+
 Write-Host '== gateway exposure'
 Check '/healthz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/healthz" }) -eq 404)
 Check '/api/<svc>/v1/../../readyz not routed' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base/api/platform/v1/../../readyz" }) -eq 404)

@@ -572,6 +572,8 @@ services:
       <<: *svc-deps
       migrate-notification:
         condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
     volumes: *approle-notification
     healthcheck: *svc-healthcheck
     networks: [backend]

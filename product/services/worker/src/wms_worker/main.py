@@ -12,16 +12,16 @@ import contextlib
 from fastapi import FastAPI
 from wms_common.app import create_app
 from wms_common.context import AppContext
+from wms_common.kafka import KafkaPublisher, Publisher
 
 from . import __version__
-from .publisher import KafkaPublisher, Publisher
 from .runner import RelayRunner
 from .settings import Settings
 
 
 def create(settings: Settings | None = None, publisher: Publisher | None = None) -> FastAPI:
     settings = settings or Settings()
-    kafka: Publisher = publisher or KafkaPublisher(settings.kafka_bootstrap_servers)
+    kafka: Publisher = publisher or KafkaPublisher(settings.kafka_bootstrap_servers, client_id="wms-worker")
     state: dict[str, asyncio.Task[None] | RelayRunner] = {}
 
     async def on_startup(ctx: AppContext) -> None:

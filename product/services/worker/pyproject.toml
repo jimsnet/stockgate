@@ -7,8 +7,7 @@ packages = [{ include = "wms_worker", from = "src" }]
 
 [tool.poetry.dependencies]
 python = "^3.12"
-wms-common = { path = "../../packages/wms-common" }
-aiokafka = "^0.12"
+wms-common = { path = "../../packages/wms-common", extras = ["kafka"] }
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
@@ -42,7 +41,3 @@ ignore = ["S101"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-
-[[tool.mypy.overrides]]
-module = ["aiokafka", "aiokafka.*"]
-ignore_missing_imports = true

@@ -2454,6 +2454,7 @@ files = []
 develop = false
 
 [package.dependencies]
+aiokafka = {version = "^0.12", optional = true}
 alembic = "^1.14"
 fastapi = ">=0.115,<1.0"
 httpx = ">=0.27"
@@ -2469,6 +2470,9 @@ pydantic-settings = "^2.7"
 pyjwt = {version = "^2.9", extras = ["crypto"]}
 sqlalchemy = {version = "^2.0.36", extras = ["asyncio"]}
 uvicorn = {version = ">=0.32", extras = ["standard"]}
+
+[package.extras]
+kafka = ["aiokafka (>=0.12,<0.13)"]
 
 [package.source]
 type = "directory"
@@ -2591,4 +2595,4 @@ dev = ["pytest", "setuptools"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "11f1a9e2fe1dca28b4f338006a082b3a633e4b79bb4fc3256ba44db97390bed5"
+content-hash = "c8413acbaf557c463bca656b202898c6307090311242fbc7ab6cac047cf5512b"
