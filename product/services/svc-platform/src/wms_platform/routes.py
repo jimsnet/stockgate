@@ -41,6 +41,8 @@ class TenantResponse(BaseModel):
     default_locale: str
     default_timezone: str
     created_at: datetime
+    # Prefix of the QR payloads printed on labels (fixed at provisioning); signed-in users only.
+    qr_uri_scheme: str | None
 
 
 @router.get("/me", summary="Profile of the signed-in user (from the verified token)")
@@ -60,8 +62,9 @@ async def get_my_tenant(principal: CurrentPrincipal, session: Session) -> Tenant
         (
             await session.execute(
                 text(
-                    "SELECT id, code, name, status, default_locale, default_timezone, created_at "
-                    "FROM platform.tenants WHERE id = :tenant_id"
+                    "SELECT t.id, t.code, t.name, t.status, t.default_locale, t.default_timezone, "
+                    "t.created_at, b.qr_uri_scheme FROM platform.tenants t "
+                    "LEFT JOIN platform.tenant_branding b ON b.tenant_id = t.id WHERE t.id = :tenant_id"
                 ),
                 {"tenant_id": principal.tenant_id},
             )

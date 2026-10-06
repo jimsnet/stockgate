@@ -18,7 +18,7 @@ def keys() -> Keys:
 
 @pytest.fixture
 async def app(keys: Keys) -> AsyncIterator[FastAPI]:
-    settings = make_settings(Settings)
+    settings = make_settings(Settings, consumer_enabled=False)
     assert isinstance(settings, Settings)
     application = create(settings)
     http = install_test_context(application, settings, keys)

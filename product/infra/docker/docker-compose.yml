@@ -586,6 +586,8 @@ services:
       <<: *svc-deps
       migrate-qr:
         condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
     volumes: *approle-qr
     healthcheck: *svc-healthcheck
     networks: [backend]

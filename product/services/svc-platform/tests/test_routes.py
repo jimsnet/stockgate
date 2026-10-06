@@ -46,6 +46,7 @@ TENANT_ROW: dict[str, Any] = {
     "default_locale": "en",
     "default_timezone": "UTC",
     "created_at": datetime(2026, 10, 6, tzinfo=UTC),
+    "qr_uri_scheme": "wms://",
 }
 
 
@@ -110,7 +111,7 @@ async def test_my_tenant_is_scoped_by_the_token_tenant(
 ) -> None:
     response = await client.get("/api/platform/v1/tenants/me", headers=bearer(keys))
     assert response.status_code == 200
-    assert response.json()["code"] == "acme"
+    assert (response.json()["code"], response.json()["qr_uri_scheme"]) == ("acme", "wms://")
     assert session.params == [{"tenant_id": UUID(TENANT)}]
 
 
