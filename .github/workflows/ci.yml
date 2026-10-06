@@ -102,6 +102,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: docker compose --env-file .env.example -f infra/docker/docker-compose.yml build ${{ matrix.image }}
+      - name: No readable source of our code in the image (ADR-017)
+        run: sh scripts/verify-image-protection.sh wms/${{ matrix.image }}:dev
       # Gate: fixed HIGH/CRITICAL vulnerabilities in the image fail the build (P1-Q02).
       - name: Scan
         uses: aquasecurity/trivy-action@0.28.0

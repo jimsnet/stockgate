@@ -1,4 +1,4 @@
-# 12 — Non-Functional Requirements
+# 12 â€” Non-Functional Requirements
 
 Product SLOs and quality attributes for cloud and on-prem deployments. Targets apply to **Release 1** unless noted.
 
@@ -7,11 +7,11 @@ Product SLOs and quality attributes for cloud and on-prem deployments. Targets a
 | Scenario | Target |
 |----------|--------|
 | Bootstrap + authenticated first paint | p95 < 2.5s (broadband) |
-| Balance list (≤ 10k lots, filtered/paginated) | p95 < 400 ms |
+| Balance list (â‰¤ 10k lots, filtered/paginated) | p95 < 400 ms |
 | Allocation preview (single SKU) | p95 < 250 ms |
-| Post receipt (≤ 100 lines) | p95 < 800 ms |
-| Issue fulfill (≤ 50 allocation lines) | p95 < 800 ms |
-| Concurrent operators per tenant | ≥ 100 |
+| Post receipt (â‰¤ 100 lines) | p95 < 800 ms |
+| Issue fulfill (â‰¤ 50 allocation lines) | p95 < 800 ms |
+| Concurrent operators per tenant | â‰¥ 100 |
 | Gateway overhead | p95 < 20 ms added latency |
 
 Horizontal scale of stateless APIs; Postgres sized and indexed per [data model](05-data-model.md).
@@ -21,14 +21,14 @@ Horizontal scale of stateless APIs; Postgres sized and indexed per [data model](
 - All stock-mutating APIs are **idempotent** (`Idempotency-Key`).
 - Ledger and balance projections update in one inventory transaction (no silent drift).
 - Automated tests prove: no double-post, tenant isolation, FEFO/FIFO ordering.
-- RPO ≤ 15 minutes with PITR (prod); RTO ≤ 1 hour for single-site restore (runbook-tested).
+- RPO â‰¤ 15 minutes with PITR (prod); RTO â‰¤ 1 hour for single-site restore (runbook-tested).
 - Failed dependencies surface via readiness probes; gateway stops routing unhealthy instances.
 
 ## 3. Availability
 
 | Tier | Expectation |
 |------|-------------|
-| Production Compose/K8s | ≥ 2 replicas of each API; Postgres primary (+ standby recommended) |
+| Production Compose/K8s | â‰¥ 2 replicas of each API; Postgres primary (+ standby recommended) |
 | Keycloak | HA mode for multi-node prod; documented single-node risk for small sites |
 | Monthly availability objective | 99.5% API (excl. planned maintenance) for standard tier |
 
@@ -39,7 +39,8 @@ See [Auth & Security](07-auth-and-security.md).
 - TLS everywhere outside local `dev`.
 - Encryption at rest for Postgres and object storage volumes.
 - Dependency and container CVE scanning in CI; critical CVEs block release.
-- Secrets only via **OpenBao**—never in images or git for production.
+- Secrets only via **OpenBao**â€”never in images or git for production.
+- Released images contain compiled code only, no readable source ([ADR-017](../adr/017-no-readable-code-in-images.md)); verified per image in CI and before saving release tarballs.
 - Security regression tests: anonymous, wrong-tenant, missing facility scope.
 
 ## 5. Observability
@@ -48,7 +49,7 @@ See [Auth & Security](07-auth-and-security.md).
 - When disabled, structured logs + health probes remain mandatory.
 - Structured JSON logs: `request_id`, `trace_id` (if enabled), `tenant_id`, `actor_sub`.
 - RED metrics per route when telemetry on; business metrics for posts/shortages.
-- Trace inventory post path across gateway → workflow → inventory → Kafka produce.
+- Trace inventory post path across gateway â†’ workflow â†’ inventory â†’ Kafka produce.
 - Alerting: error rate, saturation, replica count, Kafka consumer lag, migration failure, OpenBao seal status.
 - Dashboards shipped under `obs` profile / Helm values.
 

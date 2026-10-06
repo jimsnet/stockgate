@@ -174,6 +174,7 @@ Readiness: DB required; Kafka required for worker/notification; Redis only if `R
 
 ## 9. Security hardening checklist
 
+- [x] Released images contain compiled code only, no readable source ([ADR-017](../adr/017-no-readable-code-in-images.md))
 - [x] Non-root containers  
 - [ ] OpenBao sealed/auto-unseal policy documented (open decision, see runbook); [x] audit device enabled (prod overlay)  
 - [ ] Kafka internal-only; ACL/SASL in prod  

@@ -18,5 +18,6 @@
 | [014](014-per-service-db-roles-and-keycloak-path.md) | Per-service DB roles; Keycloak under `/auth` | Accepted |
 | [015](015-web-bff-session.md) | Web app as BFF; tokens stay on the server | Accepted |
 | [016](016-branded-keycloak-login-theme.md) | Branded Keycloak login theme (no custom credential form) | Accepted |
+| [017](017-no-readable-code-in-images.md) | Released images contain no readable source of our code | Accepted |
 
 Product stance: decisions optimize for a **shippable production system**. Add new ADRs as numbered files; supersede rather than rewrite history.

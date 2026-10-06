@@ -470,7 +470,7 @@ services:
   # Creates the initial tenant + branding + host mappings from SEED_* (never overwrites existing rows).
   seed-platform:
     <<: *py-build-platform
-    command: ["python", "-m", "wms_platform.seed"]
+    command: ["python", "-c", "from wms_platform.seed import run; run()"]
     environment:
       <<: *svc-env-platform
       DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:?set DEFAULT_TENANT_ID}

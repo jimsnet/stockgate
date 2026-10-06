@@ -97,5 +97,13 @@ async def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
+def run() -> None:
+    """Entry point of the one-shot job (``python -c "from wms_platform.seed import run; run()"``).
+
+    Released images contain compiled modules only, which ``python -m`` cannot execute.
+    """
     sys.exit(asyncio.run(main()))
+
+
+if __name__ == "__main__":
+    run()
