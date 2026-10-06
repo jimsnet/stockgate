@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: product
+
+jobs:
+  python:
+    name: Python (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - packages/wms-common
+          - services/svc-platform
+          - services/svc-catalog
+          - services/svc-inventory
+          - services/svc-workflow
+          - services/svc-qr
+          - services/svc-notification
+          - services/worker
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # Integration tests create a throw-away database per run (wms_common.testing_pg)
+      TEST_DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==2.2.1
+      - name: Format, lint, types, tests
+        run: sh scripts/check.sh ${{ matrix.project }}
+
+  web:
+    name: Web (lint, types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: product/apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: product/apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  compose:
+    name: Compose files are valid
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate base and dev stacks against .env.example
+        run: |
+          docker compose --env-file .env.example -f infra/docker/docker-compose.yml config -q
+          docker compose --env-file .env.example -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.dev.yml config -q
+
+  images:
+    name: Image ${{ matrix.image }} (build + vulnerability scan)
+    needs: [python, web]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [svc-platform, svc-catalog, svc-inventory, svc-workflow, svc-qr, svc-notification, worker, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker compose --env-file .env.example -f infra/docker/docker-compose.yml build ${{ matrix.image }}
+      # Gate: fixed HIGH/CRITICAL vulnerabilities in the image fail the build (P1-Q02).
+      - name: Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: wms/${{ matrix.image }}:dev
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          vuln-type: os,library

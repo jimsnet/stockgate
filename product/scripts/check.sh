@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/../$1"
 poetry install -q
-ruff format --check .
-ruff check .
-mypy src
-pytest -q
+poetry run ruff format --check .
+poetry run ruff check .
+poetry run mypy src
+poetry run pytest -q
