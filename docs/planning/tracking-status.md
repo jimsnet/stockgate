@@ -1,7 +1,7 @@
 # Tracking status
 
 **Last updated:** 2026-10-06  
-**Current phase:** Phase 2 — Release 1 (catalog master data done; branding, inventory and workflows next)  
+**Current phase:** Phase 2 — Release 1 (catalog master data and branding API done; Settings UI, inventory and workflows next)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01, P2-C02, P2-C05. Scope includes camera + offline scan |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01, P2-C02, P2-C03 (API), P2-C05. Next: P2-C04 Settings UI. Scope includes camera + offline scan |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -110,6 +110,13 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-06 (branding API and logo upload)
+
+- **P2-C03 done (API):** `PATCH /branding` (names, support URL, whole theme, default language and time zone; `version` + optional `If-Match`; `platform.branding_updated` event), `PUT|DELETE /branding/assets/{logo|favicon}` (raw image body; PNG/JPEG/WebP, favicon also ICO; max 2 MiB; re-encoded to PNG with Pillow, which drops metadata and appended payloads; SVG refused), and the public `GET /assets/<kind>-<hash>.png` (content-addressed, cached for a year, sandboxed). Storage: SeaweedFS bucket `wms-branding` through a small S3 client in `wms_common.objectstore` (SigV4 checked against the AWS test vector and live SeaweedFS), configuration from OpenBao `wms/<env>/s3`; without it uploads answer `503` and everything else keeps working. Migration `0003` adds `version` and `updated_by`. The PATCH/ETag helpers moved from the catalog into `wms_common.patching` for reuse.
+- Tests: platform 78 (real Postgres + in-memory object store, incl. image edge cases), wms-common 72 (+1 live S3, skipped without credentials), catalog 39. Smoke checks the asset route and that a service account cannot change branding. The rebuilt image passes the protection check and Pillow works in the compiled build.
+- **For the owner:** (1) `qr_uri_scheme` is not editable after provisioning, because changing it would make printed labels unreadable unless svc-qr keeps a legacy-prefix list; (2) SVG logos are refused (security and label printing); (3) default language and time zone are edited through the branding API although they live on the tenant record.
+- **Known limits:** if the database write fails after the image was stored, the unreferenced object stays in the bucket (no clean-up job yet); an upload is checked end to end in the browser with the Settings UI (P2-C04).
 
 ### 2026-10-06 (catalog: facilities, stores, items)
 

@@ -42,11 +42,13 @@ platform.tenant_branding (
   tenant_id UUID PK REFERENCES platform.tenants(id),
   product_name TEXT NOT NULL,
   company_name TEXT NOT NULL,
-  logo_object_key TEXT,
+  logo_object_key TEXT,           -- 'tenants/<tenant>/logo-<hash>.png' in bucket wms-branding
   favicon_object_key TEXT,
   theme_json JSONB NOT NULL,      -- CSS variables / tokens
-  qr_uri_scheme TEXT NOT NULL,    -- e.g. 'tenant://'
+  qr_uri_scheme TEXT NOT NULL,    -- e.g. 'tenant://'; fixed at provisioning
   support_url TEXT,
+  version INT NOT NULL DEFAULT 1, -- optimistic concurrency (ETag / If-Match)
+  updated_by TEXT,
   updated_at TIMESTAMPTZ NOT NULL
 );
 

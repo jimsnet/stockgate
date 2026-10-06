@@ -77,7 +77,7 @@
       document.title = document.title.replace(document.body.getAttribute("data-fallback-name") || "\u0000", branding.product_name);
     }
 
-    // Same-origin paths only (logo upload lands with the asset route); anything else is ignored.
+    // Same-origin paths only (the platform asset route); anything else is ignored.
     var logo = branding.logo_url;
     if (typeof logo === "string" && /^\/[^/\\]/.test(logo)) {
       var mark = document.querySelector(".wms-mark");

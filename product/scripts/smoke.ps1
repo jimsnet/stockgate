@@ -45,6 +45,12 @@ foreach ($svc in $Services) {
         Check 'GET /me with token' ($me.roles -contains 'service_worker')
         $boot = Invoke-RestMethod "$url/bootstrap"
         Check 'GET /bootstrap is public and has a product name' ([bool]$boot.branding.product_name)
+        if ($boot.branding.logo_url) {
+            Check 'current logo is served' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$Base$($boot.branding.logo_url)" }) -eq 200)
+        }
+        Check 'unknown asset -> 404' ((StatusOf { Invoke-WebRequest -UseBasicParsing "$url/assets/logo-$('0' * 32).png" }) -eq 404)
+        $edit = StatusOf { Invoke-RestMethod -Method Patch "$url/branding" -Headers $auth -ContentType 'application/json' -Body '{"company_name":"x"}' }
+        Check 'service account cannot change branding' ($edit -eq 403)
     }
     else {
         $info = Invoke-RestMethod "$url/info" -Headers $auth

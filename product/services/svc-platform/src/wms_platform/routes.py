@@ -7,25 +7,18 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import text
-from wms_common.auth import Principal
-from wms_common.context import CurrentPrincipal, Session, require_roles
+from wms_common.context import CurrentPrincipal, Session
 from wms_common.errors import NotFound
 
-from .branding import (
-    TENANT_CODE_RE,
-    BrandingRecord,
-    branding_for_tenant,
-    normalize_host,
-    resolve_public_branding,
-)
+from .assets import asset_url
+from .branding import TENANT_CODE_RE, BrandingRecord, normalize_host, resolve_public_branding
 from .locales import SUPPORTED_LOCALES, LocaleInfo
 
 router = APIRouter(tags=["platform"])
 
-ASSET_BASE = "/api/platform/v1/assets"
 BOOTSTRAP_MAX_AGE_S = 60
 
 
@@ -102,10 +95,6 @@ class BootstrapResponse(BaseModel):
     version: str
 
 
-def _asset_url(kind: str, key: str | None) -> str | None:
-    return f"{ASSET_BASE}/{kind}" if key else None
-
-
 def _bootstrap_body(record: BrandingRecord) -> BootstrapResponse:
     return BootstrapResponse(
         tenant_code=record.tenant_code,
@@ -114,8 +103,8 @@ def _bootstrap_body(record: BrandingRecord) -> BootstrapResponse:
         branding=PublicBranding(
             product_name=record.product_name,
             company_name=record.company_name,
-            logo_url=_asset_url("logo", record.logo_object_key),
-            favicon_url=_asset_url("favicon", record.favicon_object_key),
+            logo_url=asset_url(record.logo_object_key),
+            favicon_url=asset_url(record.favicon_object_key),
             support_url=record.support_url,
             theme=record.theme.to_json(),
         ),
@@ -152,43 +141,3 @@ async def get_bootstrap(
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
-
-
-# --- admin read ----------------------------------------------------------------------------------
-
-
-class BrandingResponse(BaseModel):
-    tenant_code: str
-    product_name: str
-    company_name: str
-    logo_url: str | None
-    favicon_url: str | None
-    support_url: str | None
-    qr_uri_scheme: str
-    theme: dict[str, Any]
-    default_locale: str
-    default_timezone: str
-    updated_at: datetime
-
-
-AdminOnly = Annotated[Principal, Depends(require_roles("tenant_admin", "platform_admin"))]
-
-
-@router.get("/branding", summary="Full branding record of the caller's tenant (admin)")
-async def get_branding(principal: AdminOnly, session: Session) -> BrandingResponse:
-    record = await branding_for_tenant(session, principal.tenant_id)
-    if record is None:
-        raise NotFound("This tenant has not been provisioned yet", code="TENANT_NOT_PROVISIONED")
-    return BrandingResponse(
-        tenant_code=record.tenant_code,
-        product_name=record.product_name,
-        company_name=record.company_name,
-        logo_url=_asset_url("logo", record.logo_object_key),
-        favicon_url=_asset_url("favicon", record.favicon_object_key),
-        support_url=record.support_url,
-        qr_uri_scheme=record.qr_uri_scheme,
-        theme=record.theme.to_json(),
-        default_locale=record.default_locale,
-        default_timezone=record.default_timezone,
-        updated_at=record.updated_at,
-    )

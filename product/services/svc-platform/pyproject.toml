@@ -8,6 +8,7 @@ packages = [{ include = "wms_platform", from = "src" }]
 [tool.poetry.dependencies]
 python = "^3.12"
 wms-common = { path = "../../packages/wms-common" }
+pillow = "^12.3.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"

@@ -18,7 +18,7 @@ All customer-visible brand elements are **configuration**.
 | `support_url` | Optional help link |
 | `theme` | Token map (see below) |
 
-Stored in `platform.tenant_branding`; assets in SeaweedFS/S3-compatible storage.
+Stored in `platform.tenant_branding`; assets in SeaweedFS/S3-compatible storage (bucket `wms-branding`, credentials from OpenBao `wms/<env>/s3`). Uploads are re-encoded as PNG and served from content-hashed, immutable URLs; SVG is not accepted. Default language and time zone live on `platform.tenants` but are edited with the same `PATCH /branding`. API details: [06 §2](06-api-design.md#2-platform-apis-svc-platform).
 
 ## 3. Theme tokens
 
@@ -91,8 +91,8 @@ Production may keep or change these via Settings → Branding. UI falls back to 
 
 Settings → Branding:
 
-- Text fields for names / scheme
-- Image upload with preview
+- Text fields for names (the QR scheme is shown read-only: printed labels depend on it)
+- Image upload with preview and remove
 - Theme editor (color pickers bound to tokens)
 - Live preview panel
 - Save → `platform.branding_updated` event → clients refetch

@@ -34,7 +34,9 @@
 |--------|------|------|---------|
 | GET | `/api/platform/v1/bootstrap` | Public* | Product name, logo URL, theme tokens, locales |
 | GET | `/api/platform/v1/tenants/me` | User | Current tenant profile |
-| GET/PUT | `/api/platform/v1/branding` | Admin | Read/update branding |
+| GET/PATCH | `/api/platform/v1/branding` | Admin | Read/change names, support URL, theme, default language and time zone |
+| PUT/DELETE | `/api/platform/v1/branding/assets/{logo\|favicon}` | Admin | Upload (raw image body) or remove the logo/favicon |
+| GET | `/api/platform/v1/assets/{logo\|favicon}-<hash>.png` | Public* | The current logo/favicon of the host's tenant |
 | GET/PUT | `/api/platform/v1/feature-flags` | Admin | Flags |
 
 \*Public. Tenant resolution order: `?tenant=<code>`, else the first `X-Forwarded-Host`/`Host` value (lower-cased, port stripped) looked up in `platform.tenant_hosts`, else the only active tenant on a single-tenant install. With several tenants and an unmapped host the answer is `404 TENANT_NOT_FOUND` (it never guesses). Suspended tenants are not served.
@@ -55,9 +57,23 @@
 }
 ```
 
-Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are `/api/platform/v1/assets/{logo|favicon}` and only present once an asset exists (upload and the asset route are P2-C03).
+Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are `null` until an image is uploaded.
 
-`GET /branding` (roles `tenant_admin` or `platform_admin`) returns the full record including `qr_uri_scheme`, scoped to the caller's tenant.
+**Branding administration** (roles `tenant_admin` or `platform_admin`, always the caller's tenant). Every response is the full record (`BrandingResponse`, includes `qr_uri_scheme` and `version`) with `ETag: "<version>"`; writes accept an optional `If-Match` (`412 VERSION_MISMATCH` when stale), bump `version`, record `updated_by` and emit `platform.branding_updated` (`{tenant_code, version, changed[]}`) in the same transaction.
+
+- `PATCH /branding` (unknown fields `422`): `product_name`, `company_name` (1–200 chars), `support_url` (`http`/`https`, `null` clears), `theme` (**replaces** the whole theme; validated as below), `default_locale` (`en`/`hi`/`ar`), `default_timezone` (IANA name). `qr_uri_scheme` is fixed at provisioning (printed labels carry it). An empty body changes nothing.
+- `PUT /branding/assets/{kind}`: the request body is the image file itself with an `image/*` content type (no multipart). Logo: PNG, JPEG or WebP; favicon: PNG, ICO or WebP. Max 2 MiB, source sides 16–4096 px. The image is decoded and **re-encoded as PNG** (drops metadata and anything appended to the file), fitted to 1024×256 (logo) or 256×256 and padded square (favicon), never upscaled. SVG is refused (it can carry script; labels need raster). Uploading the same pixels again is a no-op. The replaced object is deleted after the commit.
+- `DELETE /branding/assets/{kind}`: removes the image (no-op when there is none).
+
+| Code | Status | When |
+|------|--------|------|
+| `IMAGE_TOO_LARGE` | 413 | Body over 2 MiB |
+| `UNSUPPORTED_IMAGE_TYPE` | 415 | Not `image/*`, not decodable, or a format not accepted for this kind (`extras.accepted`) |
+| `INVALID_IMAGE` | 422 | Empty or corrupt file |
+| `IMAGE_DIMENSIONS` | 422 | A side below 16 or above 4096 px |
+| `OBJECT_STORE_UNAVAILABLE` | 503 | Object storage not configured or not reachable (the rest of branding still works) |
+
+**Assets** are content-addressed: stored at `tenants/<tenant>/<kind>-<hash>.png` in the `wms-branding` bucket and served at `/api/platform/v1/assets/<kind>-<hash>.png` with `Cache-Control: public, max-age=31536000, immutable`, `Content-Security-Policy: default-src 'none'; sandbox` and `Vary: Host, X-Forwarded-Host`. The tenant is resolved like bootstrap; any name other than that tenant's current file is `404 ASSET_NOT_FOUND`, so a new upload means a new URL and old URLs stop working.
 
 **Theme values are validated** (colors as hex/rgb[a]/hsl[a], lengths as px/rem/em, font lists without `;{}()` and with balanced quotes, no unknown keys). Clients must apply tokens with `style.setProperty`, never by concatenating CSS text. A stored theme that fails validation is replaced by the default theme and logged as an error.
 

@@ -34,6 +34,7 @@ class BrandingRecord:
     qr_uri_scheme: str
     support_url: str | None
     updated_at: datetime
+    version: int
 
 
 def normalize_host(raw: str | None) -> str | None:
@@ -50,7 +51,7 @@ def normalize_host(raw: str | None) -> str | None:
 _SELECT = """
     SELECT t.id AS tenant_id, t.code AS tenant_code, t.default_locale, t.default_timezone,
            b.product_name, b.company_name, b.logo_object_key, b.favicon_object_key,
-           b.theme_json, b.qr_uri_scheme, b.support_url, b.updated_at
+           b.theme_json, b.qr_uri_scheme, b.support_url, b.updated_at, b.version
     FROM platform.tenants t
     JOIN platform.tenant_branding b ON b.tenant_id = t.id
 """
@@ -76,12 +77,16 @@ def _record(row: dict[str, Any]) -> BrandingRecord:
         qr_uri_scheme=row["qr_uri_scheme"],
         support_url=row["support_url"],
         updated_at=row["updated_at"],
+        version=row["version"],
     )
 
 
-async def branding_for_tenant(session: AsyncSession, tenant_id: UUID) -> BrandingRecord | None:
+async def branding_for_tenant(
+    session: AsyncSession, tenant_id: UUID, *, for_update: bool = False
+) -> BrandingRecord | None:
+    lock = " FOR UPDATE OF b" if for_update else ""
     result = await session.execute(
-        text(_SELECT + " WHERE t.id = :tenant_id AND t.status = 'active'"), {"tenant_id": tenant_id}
+        text(_SELECT + " WHERE t.id = :tenant_id AND t.status = 'active'" + lock), {"tenant_id": tenant_id}
     )
     row = result.mappings().first()
     return _record(dict(row)) if row else None
