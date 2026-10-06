@@ -64,20 +64,24 @@ function Get-Page([string]$path, [string]$cookie = '', [string]$method = 'GET') 
         Location = if ($response.Headers.Location) { $response.Headers.Location.ToString() } else { '' }
     }
 }
-$login = Get-Page '/login'
+$login = Get-Page '/login?signed_out=1'
 Check 'GET /login renders with the tenant product name' ($login.Status -eq 200 -and $login.Body -match ('<title>[^<]*' + [regex]::Escape($boot.branding.product_name)))
 Check 'CSP header uses a nonce and no unsafe-inline scripts' (($login.Headers.GetValues('Content-Security-Policy') -join ' ') -match "script-src 'self' 'nonce-" )
 Check 'login page is English/LTR by default' ($login.Body -match '<html lang="en" dir="ltr">')
-$arabic = Get-Page '/login' 'wms_locale=ar'
+$arabic = Get-Page '/login?signed_out=1' 'wms_locale=ar'
 Check 'Arabic cookie -> lang=ar dir=rtl (RTL smoke)' ($arabic.Body -match '<html lang="ar" dir="rtl">')
-$hindi = Get-Page '/login' 'wms_locale=hi'
+$hindi = Get-Page '/login?signed_out=1' 'wms_locale=hi'
 Check 'Hindi cookie -> lang=hi' ($hindi.Body -match '<html lang="hi" dir="ltr">')
-$bogus = Get-Page '/login' 'wms_locale=xx'
+$bogus = Get-Page '/login?signed_out=1' 'wms_locale=xx'
 Check 'unknown locale falls back to the tenant default' ($bogus.Body -match '<html lang="en"')
 $app = Get-Page '/app/overview'
 Check 'signed-out /app/* redirects to /login with return_to' ($app.Status -eq 307 -and $app.Location -like '/login?return_to=*')
 $start = Get-Page '/bff/login?return_to=/app/qc'
 Check '/bff/login redirects to Keycloak with PKCE + state' ($start.Status -eq 302 -and $start.Location -match '/auth/realms/wms/protocol/openid-connect/auth\?' -and $start.Location -match 'code_challenge_method=S256' -and $start.Location -match 'state=')
+Check '/login with nothing to say goes straight to the sign-in flow' ((Get-Page '/login?return_to=/app/qc').Location -like '/bff/login?return_to=*')
+$kc = Invoke-WebRequest -UseBasicParsing -Uri $start.Location
+Check 'Keycloak sign-in uses the branded wms theme' ($kc.Content -match 'class="wms-page"' -and $kc.Content -match '/login/wms/css/wms.css' -and $kc.Content -match 'wms-brand-name')
+Check 'theme assets are served (css, js)' ((StatusOf { Invoke-WebRequest -UseBasicParsing ($Base + ([regex]::Match($kc.Content, '/auth/resources/[^"]+/login/wms/css/wms.css').Value)) }) -eq 200)
 Check 'flow cookie is HttpOnly and scoped to /bff' (($start.Headers.GetValues('Set-Cookie') -join ';') -match 'wms_flow=.*Path=/bff.*HttpOnly')
 $evil = Get-Page '/bff/login?return_to=https://evil.example/'
 Check 'open redirect via return_to is not possible' ($evil.Location -notmatch 'evil\.example')

@@ -11,10 +11,21 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 | `wms.platform.events` | svc-platform (outbox) | notification, others | tenant/branding id | 3 | 7 d |
 | `wms.catalog.events` | svc-catalog (outbox) | inventory (read models) | sku id | 3 | 7 d |
 | `wms.inventory.events` | svc-inventory (outbox) | workflow, notification | sku id + facility id | 6 | 7 d |
-| `wms.workflow.events` | svc-workflow (outbox) | inventory, notification | document id | 3 | 7 d |
+| `wms.workflow.events` | svc-workflow (outbox) | inventory (posts transfer legs), notification | document id (transfer id keeps its events ordered) | 3 | 7 d |
 | `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
 | `wms.notification.commands` | any service (outbox) | svc-notification | recipient/tenant | 3 | 3 d |
 | `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |
+
+## Transfer events (planned, P2-F04)
+
+Transfers are a conversation between workflow and inventory over Kafka; neither calls the other directly and no source/destination is hard-coded (tenant **transfer routes** are data).
+
+| Event | Topic | Producer | Reaction |
+|-------|-------|----------|----------|
+| `workflow.transfer_ship_requested` | `wms.workflow.events` | workflow | inventory checks availability, posts `transfer_out` |
+| `inventory.transfer_shipped` / `inventory.transfer_rejected` | `wms.inventory.events` | inventory | workflow moves to `in_transit` / `failed` |
+| `workflow.transfer_receive_requested` | `wms.workflow.events` | workflow | inventory posts `transfer_in` |
+| `inventory.transfer_received` | `wms.inventory.events` | inventory | workflow marks `received` |
 
 ## Conventions
 

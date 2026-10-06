@@ -32,6 +32,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
       : "login_failed"
     : null;
   const signedOut = first(params.signed_out) === "1";
+
+  // Nothing to tell the user (no error, not just signed out): go straight to the branded sign-in page
+  // instead of showing a screen whose only content is a button.
+  if (!error && !signedOut) redirect(`/bff/login?return_to=${encodeURIComponent(returnTo)}`);
+
   const product = data.branding.productName;
 
   return (

@@ -98,10 +98,16 @@ Allocation (FEFO/FIFO) and department issues may only pick **QC-cleared availabl
 
 ### J4 — Transfer (scan-supported)
 
-1. Create transfer WH-A → WH-B (or scan → **Mark transferred** on ship).  
-2. Ship → in-transit (QC clearance preserved unless policy says otherwise).  
-3. Destination scan → **Mark received** at B.  
-4. If `re_qc_on_transfer`, stock returns to pending QC at B.
+A transfer changes **where** stock is, **who holds it**, or both:
+
+- *Relocation*: rack A1 → rack B3 in the same warehouse, or warehouse A → warehouse B, same owner.  
+- *Custody hand-over*: storehouse → production-store, production-store ⇄ production-floor, stockyard/storehouse → archive store (archived stock leaves "available").  
+- *Both*: e.g. storehouse in building 1 → production-floor in building 2.
+
+1. Create transfer from (location, store) to (location, store) with a reason (or scan → **Mark transferred**).  
+2. The transfer must match a tenant-configured **transfer route** (no hard-coded source/destination pairs).  
+3. Ship → in transit; the receiving party scans **Mark received** at the destination (always two steps, even rack to rack).  
+4. QC clearance is preserved; if the route has `re_qc`, stock returns to pending QC at the destination.
 
 ### J5 — Scan operations hub
 
@@ -153,7 +159,7 @@ Admin updates product name/logo/colors; operator switches `en` / `hi` / `ar` (RT
 - **Quality check gate** — only QC-passed stock becomes available for department consumption
 - On-hand / pending QC / reserved / available visibility
 - Consumption: draft → approval → FEFO/FIFO over QC-cleared stock → fulfill (UI or scan)
-- Inter-warehouse transfer (ship → in-transit → receive), scan-supported
+- Transfers: relocation (rack to rack, warehouse to warehouse), custody hand-over between stores/departments (storehouse, production-store, production-floor, stockyard, archive) and combinations; tenant-configurable routes; always ship → in-transit → receive; scan-supported; stages exchanged between services over Kafka
 - QR: block codes and per-item suffix codes (`{base}-1`…`{base}-N`); scan actions for received / transferred / QC / consumed
 - Dashboard from live aggregates
 - Settings: branding, locale defaults, facility admin basics

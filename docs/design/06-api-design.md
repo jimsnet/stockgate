@@ -120,6 +120,13 @@ Each pick is a lot, an expiry group, or a serial unit (by SKU `tracking_mode`); 
 | GET | `/api/inventory/v1/packs/{id}` | Pack with its units / expiry groups |
 | GET | `/api/inventory/v1/expiry-groups` | Groups by SKU/facility/expiry (near-expiry views) |
 
+### Stores (catalog)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET/POST | `/api/catalog/v1/stores` | List / create stores (custody units) |
+| PATCH | `/api/catalog/v1/stores/{id}` | Rename, set `allocatable`, link a department, deactivate |
+
 ### Supplier QR profiles (platform/catalog)
 
 | Method | Path | Purpose |
@@ -157,9 +164,10 @@ For `serialized_item` SKUs use `units: [{ "expiry_at": "..." }, …]` (or `defau
 | POST | `/api/workflows/v1/issues/{id}/submit` | Submit for approval |
 | POST | `/api/workflows/v1/issues/{id}/approve` | Supervisor approve |
 | POST | `/api/workflows/v1/issues/{id}/fulfill` | Post consumption |
-| POST | `/api/workflows/v1/transfers` | Create transfer |
-| POST | `/api/workflows/v1/transfers/{id}/ship` | Ship |
-| POST | `/api/workflows/v1/transfers/{id}/receive` | Receive |
+| POST | `/api/workflows/v1/transfers` | Create transfer: `from {facility_id, store_id}` → `to {facility_id, store_id}`, lines, `reason`; must match an enabled transfer route; response includes derived `kind` |
+| POST | `/api/workflows/v1/transfers/{id}/ship` | Ship: returns `202`, status `shipping`, then `in_transit` once inventory confirms |
+| POST | `/api/workflows/v1/transfers/{id}/receive` | Receive: returns `202`, status `receiving`, then `received` |
+| GET/POST/PATCH | `/api/workflows/v1/transfer-routes` | Tenant-configurable allowed routes (source/destination selectors, approval role, re-QC) |
 | POST | `/api/workflows/v1/cycle-counts` | Start count |
 | POST | `/api/workflows/v1/cycle-counts/{id}/complete` | Complete + variances |
 
@@ -224,8 +232,11 @@ App may expose:
 | `inventory.qc_passed` | QC cleared stock to available |
 | `inventory.qc_failed` | QC rejected stock |
 | `inventory.stock_consumed` | Issue fulfilled / scan consumed |
-| `inventory.transfer_shipped` | Transfer shipped / scan transferred |
-| `inventory.transfer_received` | Transfer received |
+| `workflow.transfer_ship_requested` | User/scan shipped a transfer (inventory posts transfer_out) |
+| `inventory.transfer_shipped` | Inventory posted the out leg; transfer is in transit |
+| `inventory.transfer_rejected` | Inventory refused (e.g. insufficient available stock) |
+| `workflow.transfer_receive_requested` | Destination confirmed receipt (inventory posts transfer_in) |
+| `inventory.transfer_received` | Inventory posted the in leg; transfer complete |
 | `inventory.adjusted` | Cycle count adjustment |
 | `platform.branding_updated` | Branding change |
 

@@ -92,9 +92,9 @@
       "emptyBody": "Issued material will be listed here once it has been recorded."
     },
     "transfers": {
-      "description": "Move stock between locations and facilities.",
+      "description": "Move stock to another location, or hand it over to another store or department.",
       "emptyTitle": "No transfers yet",
-      "emptyBody": "Transfers between locations and facilities will be listed here."
+      "emptyBody": "Moves between racks, warehouses, stores and departments will be listed here."
     },
     "facilities": {
       "description": "Facilities, zones and storage locations.",

@@ -193,6 +193,20 @@ SKU `tracking_mode` drives behaviour:
 - **Q4 = D:** Consumption requires selecting a **Department**; optional text for WO/PO/reference.  
 - **Q11 = A:** Repo = Poetry (Python) + pnpm (Next.js) + Makefile/`just`.
 
+## Transfers are broader than inter-warehouse (owner clarification, 2026-10-06)
+
+Owner: transfers are not only between warehouses. They also cover moving stock **within one warehouse** (rack to rack, same ownership) and **handing over ownership/custody** between departments or stores (storehouse → production-store, storehouse → production-floor, production-store ⇄ production-floor, stockyard/storehouse → archived store).
+
+Design consequence (see [domain model](../design/04-domain-model.md) §2.2, §2.4, §3.4): location (**Facility**) and custody (**Store**) are separate dimensions; stock sits at `(facility, store)`; transfer *kind* (`relocation` | `custody` | `relocation_custody`) is derived from what changes. Stock issues draw from the store(s) of the requesting department.
+
+Decided by owner on 2026-10-06 (supersedes the "proposed" wording):
+
+| # | Decision |
+|---|----------|
+| Q24 | **Yes, separate Store entity**, stock keyed by (location, store). Stores, store kinds and the allowed **transfer routes** are **tenant-configurable data**, not code. Workflow and inventory are loosely coupled: they cooperate through Kafka events (`wms.workflow.events` / `wms.inventory.events`), so no service hard-codes sources or destinations |
+| Q25 | **Always two-step** (ship then receive), for every kind including rack-to-rack |
+| Q26 | **Archive = non-allocatable store, reversible** by a supervisor with a reason |
+| Login | **Branded Keycloak login theme** (same look as the app, tenant brand, en/hi/ar + RTL) instead of the plain Keycloak page; see ADR-016 |
 ## Next step
 
 1. Sign the review checklist in [`../README.md`](../README.md).  

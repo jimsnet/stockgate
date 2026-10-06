@@ -316,6 +316,8 @@ services:
       WMS_WORKER_CLIENT_SECRET: ${WMS_WORKER_CLIENT_SECRET}
     volumes:
       - ../keycloak/realm:/opt/keycloak/data/import:ro
+      # Branded login pages (theme "wms"); see infra/keycloak/themes/wms
+      - ../keycloak/themes/wms:/opt/keycloak/themes/wms:ro
     depends_on:
       postgres:
         condition: service_healthy

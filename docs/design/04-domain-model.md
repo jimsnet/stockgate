@@ -5,7 +5,7 @@
 | Context | Responsibility |
 |---------|----------------|
 | **Platform** | Tenant, branding, locale, feature flags |
-| **Catalog** | Facilities, SKUs, UoM, categories, QR/QC policies |
+| **Catalog** | Facilities (physical locations), **Stores** (custody/ownership units), SKUs, UoM, categories, QR/QC policies |
 | **Inventory** | Stock balances, lots, serials/packs, reservations, allocation, ledger, QC hold |
 | **Workflow** | Documents: receipt, QC inspection, issue, transfer, cycle count |
 | **Identity** | Users, roles, warehouse scopes (Keycloak + app profile) |
@@ -27,7 +27,14 @@ Key, tenant override, enabled bool.
 ### 2.2 Catalog
 
 **Facility**  
-Id, tenant_id, code, name, type (`site` | `warehouse` | `zone` | `bin`), parent_id, timezone, status.
+Id, tenant_id, code, name, type (`site` | `warehouse` | `zone` | `rack` | `bin`), parent_id, timezone, status.  
+A Facility answers **where** stock physically is. Any node of the tree can hold stock (a rack or bin is a valid location).
+
+**Store** (custody / ownership unit)  
+Id, tenant_id, code, name, `kind` (tenant-defined code, seeded with `storehouse`, `production_store`, `production_floor`, `stockyard`, `archive`), `department_id?`, `allocatable` (bool; false for archive-like stores), status.  
+Kinds and the stores themselves are **tenant configuration**, not code. Moving stock back out of a non-allocatable (archive) store is allowed for a supervisor with a mandatory reason (decision Q26).  
+A Store answers **who holds / is accountable for** the stock. The same physical rack can hold stock of different stores, and one store can span several locations. Examples: storehouse → production-store, production-store ⇄ production-floor, stockyard/storehouse → archived store.  
+Stock is always held at a position **(facility, store)**; every tenant has a default store so single-owner deployments never have to think about stores.
 
 **Sku**  
 Id, tenant_id, sku_code, name, description, category,  
@@ -84,13 +91,13 @@ Example: pack of 50 = 30 expiring 2027-03-01 + 15 expiring 2027-06-01 + 5 expiri
 Id, tenant_id, sku_id, facility_id, lot_id/serial_id/pack_id, quantity, reason_ref (issue_id), expires_at, status.
 
 **StockLedgerEntry** (immutable)  
-Id, tenant_id, occurred_at, sku_id, facility_id, lot_id?, serial_id?, pack_id?,  
+Id, tenant_id, occurred_at, sku_id, facility_id, **store_id**, lot_id?, serial_id?, pack_id?,  
 direction (`in`|`out`), quantity,  
 kind (`receipt`|`qc_pass`|`qc_fail`|`consumption`|`return`|`transfer_out`|`transfer_in`|`adjustment`|`reserve`|`release`),  
 document_type, document_id, actor_user_id, idempotency_key (unique per tenant), correlation_id, metadata JSON.
 
 **BalanceProjection**  
-tenant_id, sku_id, facility_id →  
+tenant_id, sku_id, facility_id, **store_id** →  
 on_hand, pending_qc, qc_failed, reserved, **available**, in_transit, quarantined.  
 Updated in same TX as ledger write.
 
@@ -123,8 +130,24 @@ Lines: sku, requested_qty, fulfilled_qty.
 Allocations: only QC-passed lots/serials/packs.
 
 **TransferOrder**  
-Status (`draft`|`shipped`|`in_transit`|`received`|`cancelled`), from_facility, to_facility, lines.  
-On receive: if `re_qc_on_transfer`, stock returns to pending_qc at destination.
+Status (`draft`|`shipped`|`in_transit`|`received`|`cancelled`), lines,  
+`from_facility_id`, `to_facility_id`, `from_store_id`, `to_store_id`, `route_id`, reason.  
+**Kind is derived** from what changes (the user never picks it):
+
+| Kind | Location | Store | Typical example |
+|------|----------|-------|-----------------|
+| `relocation` | changes | same | Rack A1 → rack B3 in the same warehouse; warehouse X → warehouse Y of the same owner |
+| `custody` | same | changes | Storehouse hands stock to the production store without moving it; production-floor returns surplus to production-store |
+| `relocation_custody` | changes | changes | Storehouse → production-floor; stockyard → archive store in another building |
+
+A transfer to a Store with `allocatable=false` (archive) is a custody transfer that also removes the stock from availability.  
+Every transfer is **two-step** (decision Q25), whatever its kind: ship → in transit → receive. A rack-to-rack move is the same flow with a short in-transit time; the receiving side always confirms.  
+Statuses: `draft` → `shipping` (ship requested, waiting for inventory to confirm) → `in_transit` → `receiving` → `received`; side exits `cancelled` (draft only) and `failed` (inventory refused, e.g. insufficient available stock). The `shipping` and `receiving` states exist because the posting is done by the inventory service reacting to Kafka events (see §3.4), not by a synchronous call.  
+On receive: if `re_qc_on_transfer` and the route says `re_qc`, stock returns to pending_qc at the destination; otherwise QC state is carried over.
+
+**TransferRoute** (tenant configuration; replaces any hard-coded from/to rules)  
+Id, tenant_id, code, name, source selector `{store_kind? | store_id? | facility_id?}`, destination selector (same shape), `requires_approval_role?`, `re_qc` (bool), `allow_reverse` (bool), `enabled`.  
+A transfer can only be created along an enabled route that matches its source and destination, so the system ships with *no* fixed pairs: a tenant defines "storehouse → production_store", "production_floor ⇄ production_store", "* → archive" etc., or a catch-all route for rack-to-rack inside a warehouse. Seed routes are provided as editable templates, not code.
 
 **CycleCountSession**  
 Status, facility scope, lines counted vs system qty, variance adjustments (approved).
@@ -185,15 +208,29 @@ Create issue (draft) → allocation preview (QC-cleared available only)
   → reserve → ledger OUT → update lots/serials/packs
 ```
 
-### 3.4 Transfer
+### 3.4 Transfer (relocation, custody hand-over, or both)
 
 ```text
-Create transfer → ship (UI or scan "Mark transferred")
-  → ledger transfer_out; status in_transit
-Receive at destination (scan "Mark received")
-  → ledger transfer_in
-  → if re_qc_on_transfer: pending_qc at destination; else keep qc passed
+workflow  create transfer (from facility+store → to facility+store, reason)
+          → matched against enabled TransferRoute (else rejected: no route)
+          → kind derived: relocation | custody | relocation_custody
+workflow  ship (UI or scan "Mark transferred")  → status shipping
+          → outbox event workflow.transfer_ship_requested   (topic wms.workflow.events)
+inventory consumes it → checks availability, posts ledger transfer_out
+          → outbox event inventory.transfer_shipped  (or inventory.transfer_rejected)
+workflow consumes it → in_transit  (or failed)
+workflow  receive (scan "Mark received")        → status receiving
+          → outbox event workflow.transfer_receive_requested
+inventory consumes it → posts ledger transfer_in (to destination store/facility)
+          → outbox event inventory.transfer_received
+workflow consumes it → received
+  → re-QC only if the route says so; to a non-allocatable store (archive): stock stays
+    on-hand but leaves "available"
 ```
+
+Workflow and inventory never call each other directly for transfers; they only exchange events, and no service contains a hard-coded source/destination list. Handlers are idempotent (event id), so redelivery cannot post a leg twice.
+
+Allocation (FEFO/FIFO) for an issue is scoped to the **store(s)** the requesting department may draw from; a production-floor issue draws from the production-floor store, not from the storehouse.
 
 ### 3.5 QR scan actions
 
@@ -237,13 +274,17 @@ Constraints:
 5b. Units/groups in one pack may have independent QC outcomes (partial pass/fail) and independent expiry.  
 6. Item codes in a set are `{base}-1` … `{base}-N` with unique QR each.  
 7. Cross-tenant references are forbidden.  
-8. Facility parent chain stays within one tenant and forms a tree.
+8. Facility parent chain stays within one tenant and forms a tree.  
+9. Stock position is `(facility, store)`; a transfer must change at least one of them, and source and destination are in the same tenant.  
+10. A transfer never creates or destroys stock: out and in legs net to zero per SKU, and QC state, expiry and unit identity (QR) are preserved.
 
 ## 6. Ubiquitous language
 
 | Term | Meaning |
 |------|---------|
-| Facility | Any node in location hierarchy |
+| Facility | Any node in the physical location hierarchy (site, warehouse, zone, rack, bin) |
+| Store | Custody/ownership unit that holds stock (storehouse, production-store, production-floor, stockyard, archive) |
+| Relocation / custody transfer | Moves stock to another location / to another store (or both) |
 | On-hand | Physically present quantity |
 | Pending QC | Received but not cleared for department use |
 | Available | QC-cleared on-hand minus reserved |

@@ -190,6 +190,7 @@ inventory.ledger_entries (
   occurred_at TIMESTAMPTZ NOT NULL,
   sku_id UUID NOT NULL,
   facility_id UUID NOT NULL,
+  store_id UUID NOT NULL,          -- custody unit holding the stock (default store if the tenant has one owner)
   lot_id UUID NULL,
   serial_item_id UUID NULL,
   pack_id UUID NULL,
@@ -217,8 +218,12 @@ workflow.inbound_receipt_lines (... sku_id, qty, lot_code, expiry_at, ...);
 workflow.stock_issues (... status, strategy, cost_object, ...);
 workflow.stock_issue_lines (... requested_qty, fulfilled_qty, ...);
 workflow.stock_issue_allocations (... lot_id/serial_id, qty, ...);
-workflow.transfer_orders (... from_facility_id, to_facility_id, status, ...);
+workflow.transfer_orders (... from_facility_id, to_facility_id, from_store_id, to_store_id,
+  route_id, kind, reason, status, ...);   -- CHECK (from_facility_id <> to_facility_id OR from_store_id <> to_store_id)
 workflow.transfer_lines (...);
+workflow.transfer_routes (id, tenant_id, code, name, src_selector JSONB, dst_selector JSONB,
+  requires_approval_role, re_qc BOOL, allow_reverse BOOL, enabled BOOL);
+catalog.stores (id, tenant_id, code, name, kind, department_id, allocatable BOOL, status);
 workflow.cycle_count_sessions (...);
 workflow.cycle_count_lines (...);
 ```

@@ -110,6 +110,11 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 
 ## 7. Weekly notes
 
+### 2026-10-06 (login page, transfer model)
+
+- **Login:** branded Keycloak login theme `wms` ([ADR-016](../adr/016-branded-keycloak-login-theme.md)): same look as the app, tenant brand and colours from the public bootstrap, en/hi/ar with RTL, applies to sign-in, reset/update password, OTP and required actions. `/login` forwards straight to it unless there is an error or sign-out notice. Smoke: +2 checks. Existing realm updated with `kcadm`; fresh installs via realm JSON.  
+- **Transfers (owner clarification):** transfers cover rack-to-rack moves in one warehouse, custody hand-over between departments/stores (storehouse, production-store, production-floor, stockyard, archive) and combinations. Decided: separate tenant-configurable **Store** entity, stock keyed by (location, store); tenant-configurable **transfer routes** (no hard-coded source/destination); **always two-step** ship/receive, with workflow and inventory cooperating through Kafka events; **archive** = non-allocatable store, reversible by supervisor with reason. Docs updated (domain, data model, API, vision, tasks P2-C05/P2-F04, topics); web copy updated in en/hi/ar.
+
 ### 2026-10-06 (web app)
 
 - **P1-W01–W07 done + verified** in `product/apps/web` (Next.js 15 App Router, React 19, TypeScript strict, next-intl). 176 unit/component tests, ESLint (including a rule that bans colour literals outside the theme module), `tsc --noEmit` and the production build pass in the pinned Node 22 container (`scripts\web.ps1 run check`, `run build`); 16 new gateway-level smoke steps pass in `scripts\smoke.ps1`.

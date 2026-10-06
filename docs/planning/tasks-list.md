@@ -84,6 +84,7 @@ Stable task IDs. Status is maintained in [tracking-status.md](tracking-status.md
 |----|------|--------|---------|
 | P2-C01 | Facilities CRUD + tree API | WS-Domain | P1-S03 |
 | P2-C02 | SKU + UoM + QC/QR policy fields | WS-Domain | P1-S03 |
+| P2-C05 | Stores (custody units): CRUD, default store, `allocatable` flag, department link | WS-Domain | P1-S03 |
 | P2-C03 | Branding update API + SeaweedFS upload | WS-Platform | P1-S09, P1-I10 |
 | P2-C04 | Settings UI: branding, locale, facilities | WS-Web | P2-C01, P2-C03 |
 
@@ -92,7 +93,7 @@ Stable task IDs. Status is maintained in [tracking-status.md](tracking-status.md
 | ID | Task | Stream | Depends |
 |----|------|--------|---------|
 | P2-D01 | Lots / packs / serials schema + migrations | WS-Domain | P1-S04 |
-| P2-D02 | Ledger + balances (pending_qc, available, reserved) | WS-Domain | P2-D01 |
+| P2-D02 | Ledger + balances keyed by (facility, store) (pending_qc, available, reserved) | WS-Domain | P2-D01 |
 | P2-D03 | Idempotent post transaction command API | WS-Domain | P2-D02 |
 | P2-D04 | FEFO/FIFO allocation preview | WS-Domain | P2-D02 |
 | P2-D05 | Reservations | WS-Domain | P2-D04 |
@@ -106,7 +107,7 @@ Stable task IDs. Status is maintained in [tracking-status.md](tracking-status.md
 | P2-F01 | Inbound receipt draft/post + scan received | WS-Domain | P2-D03, P2-D07 |
 | P2-F02 | Quality inspection queue + complete | WS-Domain | P2-D06, P2-F01 |
 | P2-F03 | Stock issue draft/allocate/approve/fulfill | WS-Domain | P2-D04, P2-D05, P2-D06 |
-| P2-F04 | Transfer ship/receive + re-QC policy | WS-Domain | P2-D03 |
+| P2-F04 | Transfers: relocation, custody hand-over (incl. archive store), tenant transfer routes, two-step ship/receive over Kafka events (workflow <-> inventory), re-QC policy | WS-Domain | P2-D03, P2-C05, P1-S07 |
 | P2-F05 | Outbox writer + worker → Kafka | WS-Domain | P1-S07, P2-F01 |
 | P2-F06 | Notification consumer (approval/QC events as scoped) | WS-Domain | P2-F05, P1-S10 |
 

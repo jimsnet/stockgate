@@ -1,6 +1,7 @@
 {
     "realm":  "wms",
     "displayName":  "Warehouse Management",
+    "loginTheme":  "wms",
     "enabled":  true,
     "sslRequired":  "external",
     "registrationAllowed":  false,
