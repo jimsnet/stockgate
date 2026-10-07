@@ -1549,6 +1549,10 @@
     "first": "First page",
     "previous": "Previous page",
     "next": "Next page",
-    "last": "Last page"
+    "last": "Last page",
+    "filterAndSort": "Filter and sort",
+    "removeFilter": "Remove the {column} filter",
+    "clear": "Clear",
+    "done": "Done"
   }
 }

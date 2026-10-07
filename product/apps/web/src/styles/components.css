@@ -381,8 +381,9 @@ textarea.input {
   }
 }
 
-/* Sorting and filtering in the header. On phones the header row stays hidden and the filter row becomes a
-   panel above the cards; from 768px it is a second header row under the column names. */
+/* Sorting and filtering in the header. Each column has a sort button and a filter button opening a pop-up;
+   active filters show as chips in a row under the headers. On phones the header row stays hidden and a
+   "Filter and sort" button opens every filter as a panel above the cards. */
 .data-table thead.has-tools {
   position: static;
   inline-size: auto;
@@ -393,32 +394,125 @@ textarea.input {
 .data-table thead.has-tools .head-row {
   display: none;
 }
-.data-table .filter-row {
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  background: var(--color-muted);
+.data-table .table-tools {
+  display: block;
+  padding: 0;
+  margin: 0 0 var(--space-2);
+  border: 0;
+  background: none;
 }
-.data-table .filter-row td {
-  grid-template-columns: 1fr;
-  gap: var(--space-1);
+.data-table .table-tools td {
+  display: block;
+  padding: 0;
 }
-.data-table .filter-row td:empty,
-.data-table .filter-row .filter-spacer {
-  display: none;
-}
-.data-table .filter-row .filter-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-2);
-}
-.data-table .filter-row .filter-tools::before {
+.data-table .table-tools td::before {
   content: none;
 }
-.sort-mobile {
-  display: grid;
+.table-tools-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tools-toggle {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-1);
-  font-weight: 600;
-  font-size: 0.875rem;
+}
+.tools-panel {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  margin-block-start: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.tools-panel .field:has(.filter-dates) {
+  grid-column: 1 / -1;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  padding: 0.125rem 0.125rem 0.125rem var(--space-2);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+}
+.filter-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-chip .chip-remove {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.filter-chip .chip-remove:hover {
+  background: color-mix(in srgb, var(--color-foreground) 12%, transparent);
+}
+.th-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.filter-button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: color-mix(in srgb, var(--color-foreground) 40%, var(--color-surface));
+  cursor: pointer;
+}
+.filter-button:hover,
+.filter-button[aria-expanded="true"] {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--color-foreground) 10%, transparent);
+}
+.filter-button.is-active {
+  color: var(--color-primary);
+}
+.filter-button.is-active svg {
+  fill: currentColor;
+}
+.filter-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  inline-size: min(18rem, calc(100vw - 1rem));
+  padding: var(--space-3);
+  gap: var(--space-2);
+  font-weight: 400;
+  color: var(--color-foreground);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px color-mix(in srgb, #000 30%, transparent);
+}
+.filter-pop:popover-open {
+  display: grid;
+}
+.filter-pop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 .filter-input {
   inline-size: 100%;
@@ -477,36 +571,20 @@ textarea.input {
   .data-table thead.has-tools .head-row {
     display: table-row;
   }
-  .data-table .filter-row td {
-    display: table-cell;
-    padding-block: 0 var(--space-2);
-    background: var(--color-muted);
-  }
-  .data-table .filter-row td:empty,
-  .data-table .filter-row .filter-spacer {
-    display: table-cell;
-  }
-  .data-table thead.has-tools .head-row th {
-    border-block-end: 0;
-  }
-  .data-table .filter-row .filter-tools {
-    display: table-cell;
-    text-align: end;
-    vertical-align: middle;
-  }
-  .sort-mobile {
+  .data-table .table-tools {
     display: none;
   }
-  .filter-input {
-    min-inline-size: 5rem;
+  .data-table .table-tools.is-filtered {
+    display: table-row;
   }
-  .filter-dates {
-    flex-direction: column;
-    min-inline-size: 7.75rem;
+  .data-table .table-tools td {
+    display: table-cell;
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-muted);
   }
-  .filter-dates .filter-input {
-    padding-inline: var(--space-1);
-    font-size: 0.8125rem;
+  .tools-toggle,
+  .tools-panel {
+    display: none;
   }
   .table-scroll {
     overflow-x: auto;

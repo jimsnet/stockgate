@@ -33,6 +33,7 @@ const PATHS: Record<string, string> = {
   logout: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11",
   sort: "M8 9l4-4 4 4M8 15l4 4 4-4",
   "sort-asc": "M8 11l4-4 4 4",
+  filter: "M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z",
   "sort-desc": "M8 13l4 4 4-4",
   "page-first": "M17 6l-6 6 6 6M7 6v12",
   "page-previous": "m15 6-6 6 6 6",

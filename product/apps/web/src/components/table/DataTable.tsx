@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "../Icon";
 
 export type ColumnFilter =
@@ -93,8 +93,9 @@ export function useTableQuery({
 export type TableQuery = ReturnType<typeof useTableQuery>;
 
 /**
- * Column headers with sort buttons, and a filter row under them. On phones (cards, no header row) the filters
- * and a sort choice stay reachable as a stacked panel.
+ * Column headers with a sort button and a filter button that opens the column's filter in a pop-up. Active
+ * filters show as removable chips under the headers. On phones (cards, no header row) one button opens every
+ * filter and a sort choice as a panel.
  */
 export function TableHead({
   columns,
@@ -111,67 +112,190 @@ export function TableHead({
 }) {
   const t = useTranslations("table");
   const sortable = columns.filter((c) => c.sort);
-  const hasFilters = columns.some((c) => c.filter);
+  const hasTools = sortable.length > 0 || columns.some((c) => c.filter);
+  const active = columns.filter((c) => c.filter && (query.inputs[c.key] ?? "").trim() !== "");
+  const [panel, setPanel] = useState(false);
   const sortId = useId();
+  const panelId = useId();
+  const span = columns.length + (lead !== undefined ? 1 : 0) + (trail !== undefined ? 1 : 0);
   return (
-    <thead className={hasFilters || sortable.length > 0 ? "table-head has-tools" : "table-head"}>
+    <thead className={hasTools ? "table-head has-tools" : "table-head"}>
       <tr className="head-row">
         {lead !== undefined ? <th scope="col">{lead}</th> : null}
         {columns.map((c) => {
           const state = query.sort === c.key ? "ascending" : query.sort === `-${c.key}` ? "descending" : undefined;
           return (
             <th key={c.key} scope="col" aria-sort={state}>
-              {c.sort ? (
-                <button type="button" className="sort-button" onClick={() => query.toggleSort(c.key)} aria-label={t("sortBy", { column: c.label })}>
-                  <span>{c.label}</span>
-                  <span className={`sort-icon${state ? " is-active" : ""}`} aria-hidden="true">
-                    <Icon name={state === "descending" ? "sort-desc" : state === "ascending" ? "sort-asc" : "sort"} size={16} />
-                  </span>
-                </button>
-              ) : (
-                c.label
-              )}
+              <span className="th-tools">
+                {c.sort ? (
+                  <button type="button" className="sort-button" onClick={() => query.toggleSort(c.key)} aria-label={t("sortBy", { column: c.label })}>
+                    <span>{c.label}</span>
+                    <span className={`sort-icon${state ? " is-active" : ""}`} aria-hidden="true">
+                      <Icon name={state === "descending" ? "sort-desc" : state === "ascending" ? "sort-asc" : "sort"} size={16} />
+                    </span>
+                  </button>
+                ) : (
+                  c.label
+                )}
+                {c.filter ? <FilterPopover column={c} filter={c.filter} query={query} /> : null}
+              </span>
             </th>
           );
         })}
         {trail !== undefined ? <th scope="col">{trail}</th> : null}
       </tr>
-      {hasFilters || sortable.length > 0 ? (
-        <tr className="filter-row">
-          {lead !== undefined ? <td className="filter-spacer" /> : null}
-          {columns.map((c) => (
-            <td key={c.key} data-label={c.label}>
-              {c.filter ? <FilterInput column={c} filter={c.filter} query={query} /> : null}
-            </td>
-          ))}
-          {trail !== undefined || sortable.length > 0 ? (
-            <td className="filter-tools">
-              {sortable.length > 0 ? (
-                <label className="sort-mobile" htmlFor={sortId}>
-                  <span>{t("sort")}</span>
-                  <select id={sortId} className="select" value={query.sort} onChange={(e) => query.setSort(e.target.value)}>
-                    <option value="">{t("defaultOrder")}</option>
-                    {sortable.flatMap((c) => [
-                      <option key={c.key} value={c.key}>
-                        {t("ascendingBy", { column: c.label })}
-                      </option>,
-                      <option key={`-${c.key}`} value={`-${c.key}`}>
-                        {t("descendingBy", { column: c.label })}
-                      </option>,
-                    ])}
-                  </select>
-                </label>
-              ) : null}
-              {query.filtered ? (
+      {hasTools ? (
+        <tr className={`table-tools${active.length > 0 ? " is-filtered" : ""}`}>
+          <td colSpan={span}>
+            <div className="table-tools-bar">
+              <button
+                type="button"
+                className="button button-secondary button-small tools-toggle"
+                aria-expanded={panel}
+                aria-controls={panelId}
+                onClick={() => setPanel((p) => !p)}
+              >
+                <Icon name="filter" size={16} />
+                {t("filterAndSort")}
+                {active.length > 0 ? <span className="count-pill">{active.length}</span> : null}
+              </button>
+              {active.map((c) => (
+                <span key={c.key} className="filter-chip">
+                  <span>
+                    {c.label}: <strong>{shown(c, query.inputs[c.key] ?? "")}</strong>
+                  </span>
+                  <button type="button" className="chip-remove" aria-label={t("removeFilter", { column: c.label })} onClick={() => query.setFilter(c.key, "")}>
+                    <Icon name="close" size={14} />
+                  </button>
+                </span>
+              ))}
+              {active.length > 1 ? (
                 <button type="button" className="button button-secondary button-small" onClick={query.clear}>
                   {t("clearFilters")}
                 </button>
               ) : null}
-            </td>
-          ) : null}
+            </div>
+            {panel ? (
+              <div id={panelId} className="tools-panel">
+                {columns
+                  .filter((c) => c.filter)
+                  .map((c) => (
+                    <div key={c.key} className="field">
+                      <span className="field-label">{c.label}</span>
+                      <FilterInput column={c} filter={c.filter!} query={query} />
+                    </div>
+                  ))}
+                {sortable.length > 0 ? (
+                  <label className="field" htmlFor={sortId}>
+                    <span className="field-label">{t("sort")}</span>
+                    <select id={sortId} className="select filter-input" value={query.sort} onChange={(e) => query.setSort(e.target.value)}>
+                      <option value="">{t("defaultOrder")}</option>
+                      {sortable.flatMap((c) => [
+                        <option key={c.key} value={c.key}>
+                          {t("ascendingBy", { column: c.label })}
+                        </option>,
+                        <option key={`-${c.key}`} value={`-${c.key}`}>
+                          {t("descendingBy", { column: c.label })}
+                        </option>,
+                      ])}
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+          </td>
         </tr>
       ) : null}
     </thead>
+  );
+}
+
+/** A filter's value as people read it: the option's name, or a date range. */
+function shown(column: HeadColumn, value: string): string {
+  const filter = column.filter;
+  if (filter?.kind === "select") return filter.options.find((o) => o.value === value)?.label ?? value;
+  if (filter?.kind === "date" && value.includes("..")) {
+    const [from = "", to = ""] = value.split("..");
+    return from === to ? from : `${from || "…"} – ${to || "…"}`;
+  }
+  return value.trim();
+}
+
+/** The funnel button in a column header and the pop-up it opens (in the top layer, so no scroll box clips it). */
+function FilterPopover({ column, filter, query }: { column: HeadColumn; filter: ColumnFilter; query: TableQuery }) {
+  const t = useTranslations("table");
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const on = (query.inputs[column.key] ?? "").trim() !== "";
+
+  const place = useCallback(() => {
+    const b = button.current?.getBoundingClientRect();
+    const p = pop.current;
+    if (!b || !p) return;
+    const width = p.offsetWidth;
+    const start = document.dir === "rtl" ? b.right - width : b.left;
+    p.style.top = `${Math.round(b.bottom + 4)}px`;
+    p.style.left = `${Math.round(Math.min(Math.max(8, start), window.innerWidth - width - 8))}px`;
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
+
+  const hide = () => pop.current?.hidePopover?.();
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={`filter-button${on ? " is-active" : ""}`}
+        popoverTarget={id}
+        aria-label={t("filterBy", { column: column.label })}
+        title={t("filterBy", { column: column.label })}
+        aria-expanded={open}
+      >
+        <Icon name="filter" size={14} />
+      </button>
+      <div
+        ref={pop}
+        id={id}
+        popover="auto"
+        className="filter-pop"
+        onToggle={(e) => {
+          const isOpen = (e.nativeEvent as ToggleEvent).newState === "open";
+          setOpen(isOpen);
+          if (!isOpen) return;
+          place();
+          pop.current?.querySelector<HTMLElement>("input, select")?.focus();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+            e.preventDefault();
+            hide();
+          }
+        }}
+      >
+        <span className="field-label">{t("filterBy", { column: column.label })}</span>
+        <FilterInput column={column} filter={filter} query={query} />
+        {filter.kind === "number" ? <span className="field-hint">{t("numberHint")}</span> : null}
+        <span className="filter-pop-actions">
+          <button type="button" className="button button-secondary button-small" disabled={!on} onClick={() => query.setFilter(column.key, "")}>
+            {t("clear")}
+          </button>
+          <button type="button" className="button button-primary button-small" onClick={hide}>
+            {t("done")}
+          </button>
+        </span>
+      </div>
+    </>
   );
 }
 
