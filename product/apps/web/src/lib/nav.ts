@@ -20,11 +20,13 @@ export type ModuleId =
   | "facilities"
   | "scan"
   | "print"
+  | "supplierInsights"
+  | "skuInsights"
   | "operations"
   | "settings";
 
 /** Sidebar sections; labels are `nav.groups.<id>`, except "home", which has no heading. */
-export type NavGroup = "home" | "stock" | "tools" | "masters" | "admin";
+export type NavGroup = "home" | "stock" | "tools" | "masters" | "insights" | "admin";
 
 export interface ModuleDef {
   id: ModuleId;
@@ -38,10 +40,11 @@ export interface ModuleDef {
 }
 
 const ADMINS: readonly Role[] = ["platform_admin", "tenant_admin"];
+const ANALYSTS: readonly Role[] = [...ADMINS, "supervisor", "viewer"];
 
 /**
  * Order follows docs/mySpecs/UI_Specs.md section 2.2: the stock flow (receive, inspect, hold, move,
- * consume), then the scan and label tools, the master data and administration. Visibility here is a
+ * consume), then the scan and label tools, the master data, insights and administration. Visibility here is a
  * convenience: every service enforces roles itself. Direct URLs are also checked (see canAccess) so a
  * hidden page is not reachable by typing it in.
  */
@@ -57,6 +60,8 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "items", href: "/app/items", icon: "items", group: "masters", roles: null },
   { id: "suppliers", href: "/app/suppliers", icon: "suppliers", group: "masters", roles: null },
   { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
+  { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
+  { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },
   { id: "operations", href: "/app/operations", icon: "sliders", group: "admin", roles: ADMINS },
   { id: "settings", href: "/app/settings", icon: "settings", group: "admin", roles: ADMINS },
 ];

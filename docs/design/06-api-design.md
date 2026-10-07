@@ -171,6 +171,8 @@ All reads are open to every tenant role and filtered to the caller's facility sc
 | POST | `/api/inventory/v1/allocations/preview` | FEFO/FIFO preview (no write) |
 | POST | `/api/inventory/v1/transactions` | The one command API that changes stock |
 | GET | `/api/inventory/v1/transactions/{id}` | The stored result of a transaction |
+| GET | `/api/inventory/v1/insights/skus/summary` | SKU trends from the ledger. `bucket` = `day` \| `week` \| `month` (weeks start on Monday, UTC), `from`/`to` (default the last 90 days), `facility_id`, `sku_id`. `totals`: SKUs in stock / moved / idle / waiting for QC, batches expiring within 30 days and expired, and counts of receipts, uses, QC rejections, transfers and corrections. `trend`: those counts per period; with `sku_id` also the quantities and the stock level at the end of each period (`RANGE_INVALID`, `RANGE_TOO_LONG` above 400 periods) |
+| GET | `/api/inventory/v1/insights/skus` | One row per SKU: `on_hand`, `available`, `pending_qc`, and for the range `received`, `consumed`, `rejected`, `reject_rate`, `net_change`, `daily_use`, `days_of_cover` (on hand ÷ daily use), `last_movement`, `trend` (stock level per period). Same range parameters; `sort`, `filter`, paging |
 
 Not built yet: `/dashboard` (aggregates for the overview page).
 
@@ -337,6 +339,8 @@ may be repeated (up to 50); each means that facility and everything below it.
 | POST | `/issues/{id}/cancel` | `draft`/`submitted` → `cancelled`; `approved` (supervisor) → `releasing → cancelled` |
 | PUT | `/issues/{id}/wastage` | Operator, `If-Match`: once something was issued (`partially_fulfilled`, `fulfilled`, `closed`), record or correct how much was really wasted, `{lines: [{line_no, wasted_quantity, notes?}]}`. No stock moves (the issued quantity already includes it); every change is kept in `issue_wastage_records` (`UNKNOWN_LINE`, `WASTAGE_TOO_LARGE` when above what was issued) |
 | GET | `/reports/wastage` | Expected against actual wastage. `group` = `material` (per SKU) \| `product` (per recipe output) \| `line` (each issued request line); `facility_id`, `from`/`to` (date last issued); `sort`, `filter`, paging. Expected = recipe wastage × issued ÷ requested. Lines with nothing recorded count in `unrecorded` and are left out of `variance` and `rate` |
+| GET | `/insights/suppliers/summary` | Supplier trends from posted receipts (by the day they were posted) and the decided lines of their completed inspections. `bucket` = `day` \| `week` \| `month`, `from`/`to` (default the last 90 days), `facility_id`, `supplier_id`. `totals` (suppliers, receipts, lines, SKUs, inspected and rejected lines, `pass_rate`), `trend` per period, top 10 rejection `reasons`; with `supplier_id` also `skus` (received, inspected, failed, `reject_rate`). A line counts as rejected when any of it failed (`RANGE_INVALID`, `RANGE_TOO_LONG`) |
+| GET | `/insights/suppliers` | One row per supplier that delivered in the range: receipts, `share` of all receipts, lines, SKUs, inspected, rejected, `pass_rate`, `delivery_days` (average days between delivery days, empty until two different days), first and last delivery, `trend` (receipts per period). Same range parameters; `sort`, `filter`, paging |
 | GET / POST | `/transfer-routes` | List (templates are created on first use) / add a route |
 | GET / PUT | `/transfer-routes/{id}` | Read / replace (open transfers keep the controls they were created with) |
 | POST / GET | `/transfers` | Create a draft (`from_facility_id`, `from_store_id`, `to_facility_id`, `to_store_id`, `reason`, lines `{sku_id, stock_item_id?, qc_status, quantity}`); the route and `kind` are chosen here / list (`status`, `awaiting_approval=true` = drafts whose route needs an approval, `facility_id` = either end, `q`) |
@@ -362,7 +366,7 @@ issues whose hold ran out: `releasing`, then `expired` when nothing was issued, 
 `APPROVAL_NOT_REQUIRED`, `SELF_APPROVAL`, `QC_BY_OTHER_USER`, `REASON_REQUIRED`, `ROLE_NOT_ALLOWED`,
 `DUPLICATE_SKU`, `NOTHING_RESERVED`, `NOTHING_PICKED`, `NOTHING_CONFIRMED`, `NO_HOLD_LIMIT`,
 `UNDECIDED_LINES`, `UNDECIDED_COUNT_CHANGED`, `DECISION_TOTAL_MISMATCH`, `LINE_NOT_FOUND`,
-`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `UNKNOWN_LINE`, `WASTAGE_TOO_LARGE`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
+`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `UNKNOWN_LINE`, `WASTAGE_TOO_LARGE`, `RANGE_INVALID`, `RANGE_TOO_LONG`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
 store is not in workflow's copy of the catalog yet), `*_INACTIVE`, `VERSION_MISMATCH`. Inventory's refusals
 arrive in `last_error.code` with inventory's codes.
 

@@ -11,6 +11,7 @@ from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
 from . import __version__
+from .insights import router as insights_router
 from .inspections import router as inspections_router
 from .inventory_events import INVENTORY_TOPIC, inventory_handlers
 from .issues import router as issues_router
@@ -75,6 +76,7 @@ def create(
             transfers_router,
             scans_router,
             wastage_router,
+            insights_router,
         ],
         on_startup=on_startup,
         on_shutdown=on_shutdown,

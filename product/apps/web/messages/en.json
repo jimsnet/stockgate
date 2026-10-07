@@ -55,8 +55,11 @@
       "stock": "Stock movement",
       "tools": "Scanning and labels",
       "masters": "Master data",
-      "admin": "Administration"
-    }
+      "admin": "Administration",
+      "insights": "Insights"
+    },
+    "supplierInsights": "Supplier insights",
+    "skuInsights": "SKU insights"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -146,6 +149,16 @@
       "description": "How stock moves through the organisation: approvals and controls, code numbering, departments and store kinds.",
       "emptyTitle": "Operations settings",
       "emptyBody": "Approvals, departments and store kinds are managed here."
+    },
+    "supplierInsights": {
+      "description": "How often each supplier delivers, what they bring and how much of it passes quality control, over time.",
+      "emptyTitle": "No deliveries yet",
+      "emptyBody": "Supplier trends appear here once receipts have been posted."
+    },
+    "skuInsights": {
+      "description": "How stock of each product comes in, is used and how long it will last, over time.",
+      "emptyTitle": "No stock movements yet",
+      "emptyBody": "Product trends appear here once stock has been received or used."
     }
   },
   "empty": {
@@ -1201,7 +1214,9 @@
       "OUTPUT_PENDING": "The last output is still being recorded. Try again in a moment.",
       "PREFIX_DUPLICATE": "Two stages cannot use the same prefix. Give each stage its own.",
       "WASTAGE_TOO_LARGE": "More is recorded as wasted than was issued on that line.",
-      "UNKNOWN_LINE": "That line is not on this request, or it was entered twice."
+      "UNKNOWN_LINE": "That line is not on this request, or it was entered twice.",
+      "RANGE_INVALID": "The start date is after the end date.",
+      "RANGE_TOO_LONG": "That range has too many periods. Choose weeks or months, or a shorter range."
     },
     "recipes": {
       "list": "Recipes",
@@ -1369,6 +1384,91 @@
       "notes": "Notes",
       "emptyTitle": "Nothing issued in this period",
       "emptyBody": "Wastage appears here once consumption requests have issued material. Change the dates or the facility scope to see more."
+    },
+    "insights": {
+      "range": "Range",
+      "presets": {
+        "30d": "Last 30 days",
+        "90d": "Last 90 days",
+        "12m": "Last 12 months"
+      },
+      "from": "From",
+      "to": "To",
+      "bucket": "Group by",
+      "buckets": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "period": "Period",
+      "showing": "Showing",
+      "trend": "Trend",
+      "sku": "SKU",
+      "received": "Received",
+      "consumed": "Used",
+      "rejected": "Rejected",
+      "rejectRate": "Rejected %",
+      "onHand": "On hand",
+      "available": "Available",
+      "dailyUse": "Use per day",
+      "daysOfCover": "Lasts for",
+      "netChange": "Net change",
+      "lastMovement": "Last movement",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "suppliers": {
+        "title": "Supplier insights",
+        "hint": "Posted receipts by the day they were posted, and the decisions of their completed inspections. A line counts as rejected when any of it failed. Choose a supplier in the table to see only their deliveries.",
+        "all": "All suppliers",
+        "suppliers": "Suppliers delivering",
+        "receipts": "Receipts",
+        "lines": "Lines received",
+        "skus": "SKUs received",
+        "inspected": "Lines inspected",
+        "rejectedOf": "{count, plural, one {# with rejects} other {# with rejects}}",
+        "passRate": "Pass rate",
+        "emptyTitle": "No deliveries in this range",
+        "emptyBody": "Choose a longer range, or check the facility scope at the top of the page.",
+        "trendTitle": "Deliveries and quality",
+        "rejectedLines": "Lines with rejects",
+        "reasonsTitle": "Why stock was rejected",
+        "noRejections": "Nothing was rejected in this range.",
+        "noReason": "No reason given",
+        "skusTitle": "What this supplier delivered",
+        "inspectedQty": "Inspected",
+        "lastReceived": "Last delivery",
+        "supplier": "Supplier",
+        "share": "Share of receipts",
+        "deliveryDays": "Delivers every",
+        "notInspected": "Not inspected",
+        "focus": "Show only {code}",
+        "rankingTitle": "Suppliers"
+      },
+      "skus": {
+        "title": "SKU insights",
+        "hint": "Every stock movement in your facilities. Stock levels include stock waiting for QC and stock that failed it. Choose a SKU in the table to follow it in its own unit.",
+        "inStock": "SKUs in stock",
+        "moved": "SKUs received or used",
+        "idle": "Idle SKUs",
+        "idleHint": "In stock, nothing received or used",
+        "pendingQc": "SKUs waiting for QC",
+        "expiringSoon": "Expiring within 30 days",
+        "expired": "Expired",
+        "stockItems": "Batches, groups and units",
+        "emptyTitle": "No stock movements in this range",
+        "emptyBody": "Choose a longer range, or check the facility scope at the top of the page.",
+        "trendTitle": "Stock movements",
+        "trendHint": "Number of receipts, uses, transfers, QC rejections and corrections per period, across all SKUs.",
+        "receipts": "Receipts",
+        "consumptions": "Uses",
+        "transfers": "Transfers",
+        "rejections": "QC rejections",
+        "adjustments": "Corrections",
+        "oneTitle": "In and out:",
+        "close": "Close",
+        "focus": "Show the trend of {code}",
+        "notUsed": "Not used",
+        "rankingTitle": "SKUs"
+      }
     }
   },
   "scan": {

@@ -6,10 +6,11 @@ const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 describe("navigation", () => {
   it("lists modules in business workflow order, each section in one block", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
-      "overview", "inbound", "qc", "inventory", "transfers", "consumption", "scan", "print", "items", "suppliers", "facilities", "operations", "settings",
+      "overview", "inbound", "qc", "inventory", "transfers", "consumption", "scan", "print", "items", "suppliers", "facilities",
+      "supplierInsights", "skuInsights", "operations", "settings",
     ]);
     const groups = MODULES.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
-    expect(groups).toEqual(["home", "stock", "tools", "masters", "admin"]);
+    expect(groups).toEqual(["home", "stock", "tools", "masters", "insights", "admin"]);
   });
 
   it("shows admins everything", () => {
@@ -33,8 +34,15 @@ describe("navigation", () => {
   });
 
   it("gives a viewer read-only pages only", () => {
-    expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "suppliers", "facilities"]);
-    expect(visibleModules(["viewer"]).map((m) => m.group)).toEqual(["home", "stock", "masters", "masters", "masters"]);
+    expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "suppliers", "facilities", "supplierInsights", "skuInsights"]);
+    expect(visibleModules(["viewer"]).map((m) => m.group)).toEqual(["home", "stock", "masters", "masters", "masters", "insights", "insights"]);
+  });
+
+  it("offers insights to those who plan, and supplier quality to inspectors", () => {
+    expect(ids(["supervisor"])).toEqual(expect.arrayContaining(["supplierInsights", "skuInsights"]));
+    expect(ids(["quality_inspector"])).toContain("supplierInsights");
+    expect(ids(["quality_inspector"])).not.toContain("skuInsights");
+    expect(ids(["operator"])).not.toContain("supplierInsights");
   });
 
   it("shows nothing to a service account or a user without any known role", () => {
