@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +44,25 @@ describe("NavList", () => {
     pathname = "/app/inventory/items/42";
     render(<NavList items={items} label="Main navigation" />);
     expect(screen.getByRole("link", { name: "Inventory" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("lists sections under their headings and keeps a section without a heading flat", () => {
+    render(
+      <NavList
+        label="Main navigation"
+        items={[
+          { id: "overview", href: "/app/overview", icon: "overview", label: "Overview", group: "home" },
+          { id: "inbound", href: "/app/inbound", icon: "inbound", label: "Inbound", group: "stock", groupLabel: "Stock movement" },
+          { id: "inventory", href: "/app/inventory", icon: "inventory", label: "Inventory", group: "stock", groupLabel: "Stock movement" },
+          { id: "settings", href: "/app/settings", icon: "settings", label: "Settings", group: "admin", groupLabel: "Administration" },
+        ]}
+      />,
+    );
+    const stock = screen.getByRole("list", { name: "Stock movement" });
+    expect(within(stock).getAllByRole("link").map((a) => a.textContent)).toEqual(["Inbound", "Inventory"]);
+    expect(within(screen.getByRole("list", { name: "Administration" })).getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByText("Stock movement")).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Overview", "Inbound", "Inventory", "Settings"]);
   });
 
   it("gives icon-only (rail) links an accessible name", () => {

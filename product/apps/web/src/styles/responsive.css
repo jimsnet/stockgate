@@ -28,8 +28,14 @@
     display: flex;
     padding-inline: var(--space-2);
   }
-  .nav-label {
+  .nav-label,
+  .nav-group-label {
     display: none;
+  }
+  .nav-group {
+    margin-block-start: var(--space-2);
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--color-border);
   }
   .nav-link {
     justify-content: center;
@@ -55,6 +61,14 @@
   }
   .shell:not([data-nav-collapsed="true"]) .nav-label {
     display: inline;
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-group-label {
+    display: block;
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-group {
+    margin-block-start: var(--space-3);
+    padding-block-start: 0;
+    border-block-start: 0;
   }
   .shell:not([data-nav-collapsed="true"]) .nav-link {
     justify-content: flex-start;

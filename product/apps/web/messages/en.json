@@ -50,7 +50,13 @@
     "scan": "Scan",
     "print": "Print",
     "settings": "Settings",
-    "operations": "Operations settings"
+    "operations": "Operations settings",
+    "groups": {
+      "stock": "Stock movement",
+      "tools": "Scanning and labels",
+      "masters": "Master data",
+      "admin": "Administration"
+    }
   },
   "shell": {
     "scopeLabel": "Facility scope",

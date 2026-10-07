@@ -24,6 +24,8 @@ export async function Shell({ user, children }: { user: SessionUser; children: R
     href: m.href,
     icon: m.icon,
     label: t(`nav.${m.id}`),
+    group: m.group,
+    groupLabel: m.group === "home" ? undefined : t(`nav.groups.${m.group}`),
   }));
   const isAdmin = user.roles.some((r) => ADMIN_ROLES.includes(r));
 

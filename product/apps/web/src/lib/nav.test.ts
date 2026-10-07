@@ -4,10 +4,12 @@ import { MODULES, canAccess, canApprove, canEditItems, canInspect, canOperate, h
 const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 
 describe("navigation", () => {
-  it("lists modules in the specified order", () => {
+  it("lists modules in business workflow order, each section in one block", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
-      "overview", "inventory", "items", "suppliers", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "operations", "settings",
+      "overview", "inbound", "qc", "inventory", "transfers", "consumption", "scan", "print", "items", "suppliers", "facilities", "operations", "settings",
     ]);
+    const groups = MODULES.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
+    expect(groups).toEqual(["home", "stock", "tools", "masters", "admin"]);
   });
 
   it("shows admins everything", () => {
@@ -32,6 +34,7 @@ describe("navigation", () => {
 
   it("gives a viewer read-only pages only", () => {
     expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "suppliers", "facilities"]);
+    expect(visibleModules(["viewer"]).map((m) => m.group)).toEqual(["home", "stock", "masters", "masters", "masters"]);
   });
 
   it("shows nothing to a service account or a user without any known role", () => {

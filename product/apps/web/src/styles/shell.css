@@ -135,6 +135,19 @@
   display: grid;
   gap: var(--space-1);
 }
+.nav-group {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-3);
+}
+.nav-group-label {
+  padding-inline: var(--space-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-foreground) 65%, var(--color-surface));
+}
 .nav-link {
   display: flex;
   align-items: center;

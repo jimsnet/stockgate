@@ -23,10 +23,14 @@ export type ModuleId =
   | "operations"
   | "settings";
 
+/** Sidebar sections; labels are `nav.groups.<id>`, except "home", which has no heading. */
+export type NavGroup = "home" | "stock" | "tools" | "masters" | "admin";
+
 export interface ModuleDef {
   id: ModuleId;
   href: string;
   icon: string;
+  group: NavGroup;
   /** null = every signed-in user with a UI role */
   roles: readonly Role[] | null;
   /** module offered from this module's empty state */
@@ -36,24 +40,25 @@ export interface ModuleDef {
 const ADMINS: readonly Role[] = ["platform_admin", "tenant_admin"];
 
 /**
- * Order follows docs/mySpecs/UI_Specs.md section 2.2. Visibility here is a convenience: every service
- * enforces roles itself. Direct URLs are also checked (see canAccess) so a hidden page is not reachable
- * by typing it in.
+ * Order follows docs/mySpecs/UI_Specs.md section 2.2: the stock flow (receive, inspect, hold, move,
+ * consume), then the scan and label tools, the master data and administration. Visibility here is a
+ * convenience: every service enforces roles itself. Direct URLs are also checked (see canAccess) so a
+ * hidden page is not reachable by typing it in.
  */
 export const MODULES: readonly ModuleDef[] = [
-  { id: "overview", href: "/app/overview", icon: "overview", roles: null, next: "inbound" },
-  { id: "inventory", href: "/app/inventory", icon: "inventory", roles: null, next: "inbound" },
-  { id: "items", href: "/app/items", icon: "items", roles: null },
-  { id: "suppliers", href: "/app/suppliers", icon: "suppliers", roles: null },
-  { id: "inbound", href: "/app/inbound", icon: "inbound", roles: [...ADMINS, "supervisor", "operator"] },
-  { id: "qc", href: "/app/qc", icon: "qc", roles: [...ADMINS, "supervisor", "quality_inspector"], next: "inventory" },
-  { id: "consumption", href: "/app/consumption", icon: "consumption", roles: [...ADMINS, "supervisor", "operator"] },
-  { id: "transfers", href: "/app/transfers", icon: "transfers", roles: [...ADMINS, "supervisor", "operator"] },
-  { id: "facilities", href: "/app/facilities", icon: "facilities", roles: [...ADMINS, "supervisor", "viewer"] },
-  { id: "scan", href: "/app/scan", icon: "scan", roles: [...ADMINS, "supervisor", "quality_inspector", "operator"] },
-  { id: "print", href: "/app/print", icon: "print", roles: [...ADMINS, "supervisor", "operator"] },
-  { id: "operations", href: "/app/operations", icon: "sliders", roles: ADMINS },
-  { id: "settings", href: "/app/settings", icon: "settings", roles: ADMINS },
+  { id: "overview", href: "/app/overview", icon: "overview", group: "home", roles: null, next: "inbound" },
+  { id: "inbound", href: "/app/inbound", icon: "inbound", group: "stock", roles: [...ADMINS, "supervisor", "operator"] },
+  { id: "qc", href: "/app/qc", icon: "qc", group: "stock", roles: [...ADMINS, "supervisor", "quality_inspector"], next: "inventory" },
+  { id: "inventory", href: "/app/inventory", icon: "inventory", group: "stock", roles: null, next: "inbound" },
+  { id: "transfers", href: "/app/transfers", icon: "transfers", group: "stock", roles: [...ADMINS, "supervisor", "operator"] },
+  { id: "consumption", href: "/app/consumption", icon: "consumption", group: "stock", roles: [...ADMINS, "supervisor", "operator"] },
+  { id: "scan", href: "/app/scan", icon: "scan", group: "tools", roles: [...ADMINS, "supervisor", "quality_inspector", "operator"] },
+  { id: "print", href: "/app/print", icon: "print", group: "tools", roles: [...ADMINS, "supervisor", "operator"] },
+  { id: "items", href: "/app/items", icon: "items", group: "masters", roles: null },
+  { id: "suppliers", href: "/app/suppliers", icon: "suppliers", group: "masters", roles: null },
+  { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
+  { id: "operations", href: "/app/operations", icon: "sliders", group: "admin", roles: ADMINS },
+  { id: "settings", href: "/app/settings", icon: "settings", group: "admin", roles: ADMINS },
 ];
 
 /** Tenant configuration (facilities, stores, units, departments) is an administrator task. */
