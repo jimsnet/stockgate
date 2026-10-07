@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import Conflict, Forbidden, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
@@ -361,6 +362,25 @@ async def _decide(
 # --- endpoints ---------------------------------------------------------------------------------------
 
 
+_LINE_COUNT = (
+    "(SELECT count(*) FROM workflow.inspection_lines l "
+    "WHERE l.tenant_id = x.tenant_id AND l.inspection_id = x.id)"
+)
+_DECIDED_COUNT = (
+    "(SELECT count(*) FROM workflow.inspection_lines l WHERE l.tenant_id = x.tenant_id "
+    "AND l.inspection_id = x.id AND l.passed_quantity IS NOT NULL)"
+)
+_COLUMNS = {
+    "number": Col("x.number"),
+    "status": Col("x.status", "exact"),
+    "source": Col("x.source_number"),
+    "facility": Col("f.code"),
+    # lines decided so far
+    "progress": Col(_DECIDED_COUNT, "number"),
+    "created": Col("x.created_at", "date"),
+}
+
+
 @router.get("/inspections", summary="QC inspections; status=open is the QC queue")
 async def list_inspections(
     principal: Reader,
@@ -372,11 +392,14 @@ async def list_inspections(
     code: Annotated[
         str | None, Query(max_length=100, description="Stock code on a line (a pack code finds its units)")
     ] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[InspectionSummary]:
     params: dict[str, Any] = {"t": principal.tenant_id}
     where = ["x.tenant_id = :t", scope_sql(principal, "f.path", params)]
+    where += filters_sql(_COLUMNS, filters, params)
     for column, value in (("status", status), ("source_id", source_id)):
         if value is not None:
             where.append(f"x.{column} = :{column}")
@@ -401,12 +424,9 @@ async def list_inspections(
     rows = (
         await session.execute(
             text(
-                "SELECT x.*, f.code AS facility_code, "  # noqa: S608
-                "(SELECT count(*) FROM workflow.inspection_lines l WHERE l.tenant_id = x.tenant_id "
-                "AND l.inspection_id = x.id) AS line_count, "
-                "(SELECT count(*) FROM workflow.inspection_lines l WHERE l.tenant_id = x.tenant_id "
-                "AND l.inspection_id = x.id AND l.passed_quantity IS NOT NULL) AS decided_count "
-                f"{body} ORDER BY x.created_at, x.number LIMIT :_l OFFSET :_o"
+                f"SELECT x.*, f.code AS facility_code, {_LINE_COUNT} AS line_count, "  # noqa: S608
+                f"{_DECIDED_COUNT} AS decided_count "
+                f"{body} ORDER BY {order_sql(_COLUMNS, sort, 'x.created_at, x.number')} LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
         )
@@ -425,6 +445,21 @@ async def get_inspection(
     return _respond(response, await _out(session, await visible(session, principal, inspection_id)))
 
 
+_LINE_COLUMNS = {
+    "line": Col("l.line_no", "number"),
+    "code": Col("l.code"),
+    "sku": Col("s.sku_code"),
+    "quantity": Col("l.quantity", "number"),
+    "passed": Col("l.passed_quantity", "number"),
+    "failed": Col("l.failed_quantity", "number"),
+    "result": Col(
+        "CASE WHEN l.passed_quantity IS NULL THEN 'pending' WHEN l.failed_quantity = 0 THEN 'passed' "
+        "WHEN l.passed_quantity = 0 THEN 'failed' ELSE 'partial' END",
+        "exact",
+    ),
+}
+
+
 @router.get("/inspections/{inspection_id}/lines", summary="Page through an inspection's lines")
 async def list_lines(
     inspection_id: UUID,
@@ -435,12 +470,14 @@ async def list_lines(
     stock_item_id: Annotated[
         list[UUID] | None, Query(max_length=200, description="Only the lines of these stock items")
     ] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 100,
     offset: OffsetQuery = 0,
 ) -> Page[InspectionLineOut]:
     row = await visible(session, principal, inspection_id)
-    where = ""
     params: dict[str, Any] = {"t": row["tenant_id"], "i": row["id"]}
+    where = "".join(f" AND {c}" for c in filters_sql(_LINE_COLUMNS, filters, params))
     if decided is not None:
         where += " AND l.passed_quantity IS " + ("NOT NULL" if decided else "NULL")
     if q:
@@ -452,14 +489,16 @@ async def list_lines(
     total = (
         await session.execute(
             text(
-                "SELECT count(*) FROM workflow.inspection_lines l "  # noqa: S608
-                f"WHERE l.tenant_id = :t AND l.inspection_id = :i{where}"
+                f"SELECT count(*) FROM ({_LINES}{where}) q"  # noqa: S608
             ),
             params,
         )
     ).scalar_one()
     rows = await session.execute(
-        text(f"{_LINES}{where} ORDER BY l.line_no LIMIT :_l OFFSET :_o"),
+        text(
+            f"{_LINES}{where} "  # noqa: S608
+            f"ORDER BY {order_sql(_LINE_COLUMNS, sort, 'l.line_no')} LIMIT :_l OFFSET :_o"
+        ),
         {**params, "_l": limit, "_o": offset},
     )
     items = [InspectionLineOut.model_validate(dict(r)) for r in rows.mappings()]

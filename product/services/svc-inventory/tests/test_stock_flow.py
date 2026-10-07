@@ -235,6 +235,23 @@ async def test_adjustments_need_a_reason_and_cannot_dip_into_reserved_stock(env:
     assert twice.json()["code"] == "SERIAL_QUANTITY"
 
 
+async def test_balances_and_stock_sort_and_filter_by_column(env: Env) -> None:
+    await env.receive(NUT, "1", facility=WH1)
+    await env.receive(NUT, "2", facility=WH2)
+    rows = (await env.get("/balances", sort="-on_hand")).json()["items"]
+    assert [r["facility_code"] for r in rows] == ["WH-02", "WH-01"]
+    rows = (await env.get("/balances", filter=["on_hand:<2", "place:wh-01"])).json()["items"]
+    assert [r["facility_code"] for r in rows] == ["WH-01"]
+    stock = (await env.get("/stock", sort="-quantity")).json()["items"]
+    assert [s["quantity"] for s in stock] == ["2.000000", "1.000000"]
+    qc = stock[0]["qc_status"]
+    assert (await env.get("/stock", filter=[f"qc:{qc}"])).json()["total"] == 2
+    today = TODAY.isoformat()
+    received = await env.get("/stock", filter=[f"received:{today}..{today}", "place:WH-02"])
+    assert received.json()["total"] == 1
+    assert (await env.get("/stock", filter=["quantity:lots"])).json()["code"] == "FILTER_INVALID"
+
+
 async def test_reads_respect_facility_scope_and_tenant(env: Env) -> None:
     await env.receive(NUT, "1", facility=WH1)
     await env.receive(NUT, "2", facility=WH2)

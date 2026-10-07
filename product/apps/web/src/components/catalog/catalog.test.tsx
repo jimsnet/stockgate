@@ -37,7 +37,7 @@ function json(body: unknown, status = 200): Response {
 
 function withIntl(ui: React.ReactNode) {
   return render(
-    <NextIntlClientProvider locale="en" messages={{ catalog: en.catalog }}>
+    <NextIntlClientProvider locale="en" messages={{ table: en.table, catalog: en.catalog }}>
       {ui}
     </NextIntlClientProvider>,
   );
@@ -242,7 +242,7 @@ describe("built-in names", () => {
     const renamed = { ...EA, id: "u2", code: "KG", name: "Kilo (bulk)" };
     vi.stubGlobal("fetch", vi.fn(async () => json({ items: [EA, renamed], total: 2, limit: 50, offset: 0 })));
     render(
-      <NextIntlClientProvider locale="hi" messages={{ catalog: hi.catalog }}>
+      <NextIntlClientProvider locale="hi" messages={{ table: hi.table, catalog: hi.catalog }}>
         <UnitsView canWrite={false} />
       </NextIntlClientProvider>,
     );

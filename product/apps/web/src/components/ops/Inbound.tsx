@@ -15,7 +15,7 @@ import { ReceiptScan } from "./ReceiptScan";
 import { ReceivedStock } from "./ReceivedStock";
 import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
 import type { Receipt } from "./types";
-import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
+import { ConfirmButton, ErrorBanner, StatusCell, Facts, facilityOption, Loading, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/receipts";
 
@@ -35,12 +35,12 @@ export function ReceiptsList({ canWrite }: { canWrite: boolean }) {
       number={(r) => r.number}
       columns={[
         { key: "number", label: tc("number"), render: (r) => r.number },
-        { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
+        { key: "status", label: tc("status"), render: (r) => <StatusCell status={r.status} /> },
         { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
         { key: "supplier", label: t("supplier"), render: (r) => (r.supplier_code ? <span className="code">{r.supplier_code}</span> : "—") },
         { key: "ref", label: t("sourceRef"), render: (r) => r.source_ref ?? "—" },
-        { key: "lines", label: tc("lines"), render: (r) => r.line_count },
-        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
+        { key: "lines", label: tc("lines"), render: (r) => r.line_count, filter: { kind: "number" } },
+        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at), filter: { kind: "date" } },
       ]}
     />
   );
@@ -137,10 +137,10 @@ const isBlank = (l: Line) => !l.sku && !l.quantity.trim() && !l.supplier_code.tr
 function QcOutcome({ requiresQc }: { requiresQc: boolean }) {
   const t = useTranslations("ops.inbound");
   return (
-    <p className="line-wide qc-outcome">
-      <span className={`badge badge-${requiresQc ? "warning" : "ok"}`}>{requiresQc ? t("qcPendingBadge") : t("qcReadyBadge")}</span>
-      <span className="field-hint">{requiresQc ? t("qcPendingHint") : t("qcReadyHint")}</span>
-    </p>
+    <span className={`badge badge-${requiresQc ? "warning" : "ok"} has-tip`} data-tip={requiresQc ? t("qcPendingHint") : t("qcReadyHint")}>
+      {requiresQc ? t("qcPendingBadge") : t("qcReadyBadge")}
+      <span className="visually-hidden">: {requiresQc ? t("qcPendingHint") : t("qcReadyHint")}</span>
+    </span>
   );
 }
 
@@ -240,7 +240,11 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
       {dirty && receipt ? <p className="field-hint">{td("saveFirst")}</p> : null}
       <form className="doc-form" onSubmit={(e) => void save(e)}>
         <ErrorBanner error={saveError} />
-        <div className="form-grid">
+        <section className="form-card" aria-labelledby="delivery-title">
+        <h3 id="delivery-title" className="section-title">
+          {t("delivery")}
+        </h3>
+        <div className="form-grid form-grid-3">
           <Picker
             label={t("facility")}
             value={draft.facility}
@@ -266,8 +270,9 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
             onChange={(store_id) => setDraft((d) => ({ ...d, store_id }))}
           />
           <TextField label={t("sourceRef")} hint={t("sourceRefHint")} value={draft.source_ref} max={200} onChange={(source_ref) => setDraft((d) => ({ ...d, source_ref }))} />
-          <TextField label={t("notes")} value={draft.notes} max={2000} onChange={(notes) => setDraft((d) => ({ ...d, notes }))} />
+          <TextField label={t("notes")} value={draft.notes} max={2000} className="span-2" onChange={(notes) => setDraft((d) => ({ ...d, notes }))} />
         </div>
+        </section>
         <ReceiptScan
           supplierId={draft.supplier?.id ?? null}
           lines={draft.lines}
@@ -287,11 +292,11 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
           lines={draft.lines}
           blank={blankLine}
           onChange={(apply) => setDraft((d) => ({ ...d, lines: apply(d.lines) }))}
+          head={(line) => (line.info ? <QcOutcome requiresQc={line.info.requires_qc} /> : null)}
           extra={(line, set) => {
             const mode = line.info?.tracking_mode;
             return (
               <>
-                {line.info ? <QcOutcome requiresQc={line.info.requires_qc} /> : null}
                 {mode === "lot_quantity" ? (
                   <TextField label={t("lot")} value={line.lot_code} max={64} code onChange={(lot_code) => set({ lot_code })} />
                 ) : null}
@@ -357,7 +362,8 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
             );
           }}
         />
-        <div className="form-actions">
+        <div className="form-actions sticky-actions">
+          <span className="field-hint">{dirty ? td("unsaved") : td("allSaved")}</span>
           <button type="submit" className="button button-primary" disabled={saving || !dirty} aria-busy={saving || undefined}>
             {saving ? td("saving") : td("saveDraft")}
           </button>

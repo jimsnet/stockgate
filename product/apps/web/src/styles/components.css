@@ -381,12 +381,216 @@ textarea.input {
   }
 }
 
-.pager {
+/* Sorting and filtering in the header. On phones the header row stays hidden and the filter row becomes a
+   panel above the cards; from 768px it is a second header row under the column names. */
+.data-table thead.has-tools {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  overflow: visible;
+  clip-path: none;
+}
+.data-table thead.has-tools .head-row {
+  display: none;
+}
+.data-table .filter-row {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  background: var(--color-muted);
+}
+.data-table .filter-row td {
+  grid-template-columns: 1fr;
+  gap: var(--space-1);
+}
+.data-table .filter-row td:empty,
+.data-table .filter-row .filter-spacer {
+  display: none;
+}
+.data-table .filter-row .filter-tools {
   display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+.data-table .filter-row .filter-tools::before {
+  content: none;
+}
+.sort-mobile {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.filter-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.25rem;
+  padding-block: var(--space-1);
+  font-size: 0.875rem;
+}
+.filter-input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+.filter-dates {
+  display: flex;
+  gap: var(--space-1);
+}
+.filter-dates .filter-input {
+  flex: 1 1 0;
+}
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+.sort-button:hover {
+  color: var(--color-primary);
+}
+.sort-icon {
+  display: inline-flex;
+  color: color-mix(in srgb, var(--color-foreground) 40%, var(--color-surface));
+}
+.sort-icon.is-active {
+  color: var(--color-primary);
+}
+.data-table .no-matches td {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+}
+.data-table .no-matches td::before {
+  content: none;
+}
+
+@media (min-width: 768px) {
+  .data-table thead.has-tools .head-row {
+    display: table-row;
+  }
+  .data-table .filter-row td {
+    display: table-cell;
+    padding-block: 0 var(--space-2);
+    background: var(--color-muted);
+  }
+  .data-table .filter-row td:empty,
+  .data-table .filter-row .filter-spacer {
+    display: table-cell;
+  }
+  .data-table thead.has-tools .head-row th {
+    border-block-end: 0;
+  }
+  .data-table .filter-row .filter-tools {
+    display: table-cell;
+    text-align: end;
+    vertical-align: middle;
+  }
+  .sort-mobile {
+    display: none;
+  }
+  .filter-input {
+    min-inline-size: 5rem;
+  }
+  .filter-dates {
+    flex-direction: column;
+    min-inline-size: 7.75rem;
+  }
+  .filter-dates .filter-input {
+    padding-inline: var(--space-1);
+    font-size: 0.8125rem;
+  }
+  .table-scroll {
+    overflow-x: auto;
+    border-radius: var(--radius-lg);
+  }
+  .data-table .no-matches td {
+    display: table-cell;
+  }
+  .data-table .no-matches td > * + * {
+    margin-inline-start: var(--space-3);
+  }
+}
+
+/* A status as an icon; the word shows on hover/focus (.has-tip) and is the accessible name. */
+.status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 999px;
+  cursor: default;
+}
+.status-icon:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.status-ok {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+}
+.status-danger {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+}
+.status-warning {
+  color: color-mix(in srgb, var(--color-warning) 65%, var(--color-foreground));
+  background: color-mix(in srgb, var(--color-warning) 18%, var(--color-surface));
+}
+.status-primary {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+}
+.status-muted {
+  color: color-mix(in srgb, var(--color-foreground) 60%, var(--color-surface));
+  background: var(--color-muted);
+}
+.status-icon + .cell-meta {
+  margin-inline-start: var(--space-2);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   flex-wrap: wrap;
+  margin-block-start: var(--space-3);
+}
+.pager-size {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+}
+.pager-size .select {
+  inline-size: auto;
+  min-block-size: 2.25rem;
+  padding-block: var(--space-1);
+}
+.pager-info {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.pager-buttons {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.pager-button {
+  min-inline-size: 2.5rem;
+  padding-inline: var(--space-2);
+}
+[dir="rtl"] .pager-button .icon {
+  transform: scaleX(-1);
 }
 
 /* ---------- facility tree ---------- */

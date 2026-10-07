@@ -25,6 +25,27 @@ async def test_policy_defaults(env: Env) -> None:
     assert meds["base_uom_code"] == "BOX"
 
 
+async def test_lists_sort_and_filter_by_column(env: Env) -> None:
+    await sku(env, "AAA", name="Zinc washer")
+    await sku(env, "BBB", "serialized_item", name="Alpha router")
+
+    async def codes(**params: Any) -> list[str]:
+        response = await env.get("/skus", **params)
+        assert response.status_code == 200, response.text
+        return [s["sku_code"] for s in response.json()["items"]]
+
+    assert await codes(sort="-code") == ["BBB", "AAA"]
+    assert await codes(sort="name") == ["BBB", "AAA"]
+    assert await codes(filter=["name:zinc"]) == ["AAA"]
+    assert await codes(filter=["mode:serialized_item", "status:active"]) == ["BBB"]
+    assert await codes(filter=["qc:true", "uom:ea"], sort="code") == ["AAA", "BBB"]
+    assert (await env.get("/skus", filter=["nope:x"])).json()["code"] == "FILTER_INVALID"
+    assert (await env.get("/skus", sort="-nope")).json()["code"] == "SORT_INVALID"
+    for path in ("/uoms", "/departments", "/store-kinds", "/stores", "/suppliers"):
+        response = await env.get(path, sort="-status", filter=["code:zz-none"])
+        assert (response.status_code, response.json()["total"]) == (200, 0), path
+
+
 async def test_policy_combinations_are_validated(env: Env) -> None:
     base = {"name": "x", "base_uom_code": "EA"}
     bad = [

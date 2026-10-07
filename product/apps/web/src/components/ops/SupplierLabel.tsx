@@ -124,7 +124,7 @@ export function SupplierLabel({ lineKey, fields, supplierId, sameAs, canOverride
 
   return (
     <>
-      <div className="field field-row">
+      <div className="field line-span-4">
         <label htmlFor={`${lineKey}-scan`} className="field-label">
           {t("supplierScan")}
         </label>
@@ -159,6 +159,7 @@ export function SupplierLabel({ lineKey, fields, supplierId, sameAs, canOverride
         value={fields.supplier_code}
         max={200}
         code
+        className="line-span-2"
         onChange={(supplier_code) => set({ supplier_code, supplier_raw: "", override_reason: "", override_by: null })}
       />
       <div className="line-wide" aria-live="polite">

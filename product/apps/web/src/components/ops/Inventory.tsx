@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { Paged } from "@/lib/api";
 import { useFacilityFilter } from "../FacilityScope";
 import { IconButton } from "../IconButton";
 import { rowOpen, useRowHref } from "../rowOpen";
+import { StatusIcon } from "../StatusIcon";
+import { NoMatches, TableHead, useTableQuery, type HeadColumn } from "../table/DataTable";
 import { useDates, useLoad, usePlaces, useQty } from "./data";
 import { stockHref, useInventoryUrl, type InventoryState } from "./inventoryUrl";
 import { ItemQrDialog, useIdentity } from "./ItemQr";
@@ -17,6 +19,7 @@ import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, 
 
 const PAGE = 50;
 const NEAR_DAYS = 30;
+const QC_STATES = ["passed", "pending", "failed"] as const;
 
 type Filters = Pick<InventoryState, "facility" | "sku" | "store_id">;
 
@@ -99,30 +102,37 @@ function Balances({ filters }: { filters: Filters }) {
   const qty = useQty();
   const scope = useFacilityFilter();
   const rowHref = useRowHref();
-  const [offset, setOffset] = useState(0);
+  const columns = useMemo<HeadColumn[]>(
+    () => [
+      { key: "sku", label: t("sku"), sort: true, filter: { kind: "text" } },
+      { key: "place", label: t("place"), sort: true, filter: { kind: "text" } },
+      ...(
+        [
+          ["on_hand", "onHand"],
+          ["available", "available"],
+          ["reserved", "reserved"],
+          ["pending_qc", "pendingQc"],
+          ["qc_failed", "failedQc"],
+          ["expired", "expired"],
+        ] as const
+      ).map(([key, label]): HeadColumn => ({ key, label: t(label), sort: true, filter: { kind: "number" } })),
+    ],
+    [t],
+  );
   const key = JSON.stringify(common(filters, scope));
-  useEffect(() => setOffset(0), [key]);
-  const { data, error, reload } = useLoad<Paged<Balance>>("inventory/v1/balances", { ...common(filters, scope), limit: PAGE, offset });
+  const table = useTableQuery({ columns, pageSize: PAGE, resetKey: key });
+  const { data, error, reload } = useLoad<Paged<Balance>>("inventory/v1/balances", { ...common(filters, scope), ...table.params });
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return <Loading />;
-  if (data.items.length === 0) return <Empty title={t("emptyTitle")} body={t("emptyBody")} />;
+  if (data.total === 0 && !table.filtered) return <Empty title={t("emptyTitle")} body={t("emptyBody")} />;
   return (
     <>
+      <div className="table-scroll">
       <table className="data-table">
         <caption className="visually-hidden">{t("balances")}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("sku")}</th>
-            <th scope="col">{t("place")}</th>
-            <th scope="col">{t("onHand")}</th>
-            <th scope="col">{t("available")}</th>
-            <th scope="col">{t("reserved")}</th>
-            <th scope="col">{t("pendingQc")}</th>
-            <th scope="col">{t("failedQc")}</th>
-            <th scope="col">{t("expired")}</th>
-          </tr>
-        </thead>
+        <TableHead columns={columns} query={table} />
         <tbody>
+          {data.items.length === 0 ? <NoMatches span={columns.length} query={table} /> : null}
           {data.items.map((b) => {
             const batches = stockHref(batchesOf(b));
             return (
@@ -163,7 +173,8 @@ function Balances({ filters }: { filters: Filters }) {
           })}
         </tbody>
       </table>
-      <Pager total={data.total} offset={offset} size={PAGE} onChange={setOffset} />
+      </div>
+      <Pager total={data.total} offset={table.offset} size={table.size} onChange={table.setOffset} onSize={table.setSize} />
     </>
   );
 }
@@ -193,13 +204,40 @@ function Stock({
   const qty = useQty();
   const dates = useDates();
   const scope = useFacilityFilter();
-  const ids = { q: useId(), qc: useId(), kind: useId(), near: useId(), order: useId() };
+  const ids = { q: useId(), kind: useId(), near: useId() };
   const [q, setQ] = useState(code);
   const [kind, setKind] = useState("");
   const [near, setNear] = useState(false);
-  const [order, setOrder] = useState<"expiry" | "code" | "received">("expiry");
-  const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const columns = useMemo<HeadColumn[]>(
+    () => [
+      { key: "code", label: t("code"), sort: true },
+      { key: "sku", label: t("sku"), sort: true, filter: { kind: "text" } },
+      { key: "batch", label: t("batchUnit"), sort: true, filter: { kind: "text" } },
+      { key: "place", label: t("place"), sort: true, filter: { kind: "text" } },
+      { key: "source", label: t("source"), sort: true, filter: { kind: "text" } },
+      {
+        key: "qc",
+        label: t("qcStatus"),
+        sort: true,
+        filter: { kind: "select", options: QC_STATES.map((s) => ({ value: s, label: t(`qc.${s}`) })) },
+      },
+      { key: "quantity", label: t("quantity"), sort: true, filter: { kind: "number" } },
+      { key: "made", label: t("made"), sort: true, filter: { kind: "date" } },
+      { key: "expiry", label: t("expiry"), sort: true, filter: { kind: "date" } },
+      { key: "received", label: t("receivedAt"), sort: true, filter: { kind: "date" } },
+    ],
+    [t],
+  );
+  const key = JSON.stringify([common(filters, scope), code, kind, near]);
+  const table = useTableQuery({ columns, initialFilters: qc ? { qc } : {}, pageSize: PAGE, resetKey: key });
+  const { setFilter } = table;
+  const typedQc = table.inputs.qc ?? "";
+  useEffect(() => setFilter("qc", qc), [qc, setFilter]);
+  useEffect(() => {
+    if (typedQc !== qc) onQc(typedQc as InventoryState["qc"]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follow the column filter only
+  }, [typedQc]);
   const [qrItem, setQrItem] = useState<StockRow | null>(null);
   const identity = useIdentity();
 
@@ -210,18 +248,12 @@ function Stock({
     const timer = setTimeout(() => onCode(typed), 300);
     return () => clearTimeout(timer);
   }, [q, code, onCode]);
-  const key = JSON.stringify([common(filters, scope), code, qc, kind, near, order]);
-  useEffect(() => setOffset(0), [key]);
-
   const { data, error, reload } = useLoad<Paged<StockRow>>("inventory/v1/stock", {
     ...common(filters, scope),
     q: code,
-    qc_status: qc,
     kind,
     expires_before: near ? isoIn(NEAR_DAYS) : null,
-    order,
-    limit: PAGE,
-    offset,
+    ...table.params,
   });
   const soon = isoIn(NEAR_DAYS);
 
@@ -240,15 +272,6 @@ function Stock({
           <span className="visually-hidden">{t("searchCode")}</span>
           <input id={ids.q} type="search" className="input" placeholder={t("searchCode")} value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
-        <label className="field-inline" htmlFor={ids.qc}>
-          <span className="visually-hidden">{t("qcStatus")}</span>
-          <select id={ids.qc} className="select" value={qc} onChange={(e) => onQc(e.target.value as InventoryState["qc"])}>
-            <option value="">{t("anyQc")}</option>
-            <option value="passed">{t("qc.passed")}</option>
-            <option value="pending">{t("qc.pending")}</option>
-            <option value="failed">{t("qc.failed")}</option>
-          </select>
-        </label>
         <label className="field-inline" htmlFor={ids.kind}>
           <span className="visually-hidden">{t("kind")}</span>
           <select id={ids.kind} className="select" value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -256,14 +279,6 @@ function Stock({
             <option value="lot">{t("kinds.lot")}</option>
             <option value="expiry_group">{t("kinds.expiry_group")}</option>
             <option value="serial_item">{t("kinds.serial_item")}</option>
-          </select>
-        </label>
-        <label className="field-inline" htmlFor={ids.order}>
-          <span className="visually-hidden">{t("order")}</span>
-          <select id={ids.order} className="select" value={order} onChange={(e) => setOrder(e.target.value as typeof order)}>
-            <option value="expiry">{t("orders.expiry")}</option>
-            <option value="code">{t("orders.code")}</option>
-            <option value="received">{t("orders.received")}</option>
           </select>
         </label>
         <div className="field-check field-check-inline">
@@ -281,32 +296,16 @@ function Stock({
         <ErrorBanner error={error} onRetry={reload} />
       ) : !data ? (
         <Loading />
-      ) : data.items.length === 0 ? (
+      ) : data.total === 0 && !table.filtered && !code && !kind && !near ? (
         <Empty title={t("emptyTitle")} body={t("emptyBody")} />
       ) : (
         <>
+          <div className="table-scroll">
           <table className="data-table">
             <caption className="visually-hidden">{t("stock")}</caption>
-            <thead>
-              <tr>
-                {canPrint ? (
-                  <th scope="col">
-                    <span className="visually-hidden">{t("select")}</span>
-                  </th>
-                ) : null}
-                <th scope="col">{t("code")}</th>
-                <th scope="col">{t("sku")}</th>
-                <th scope="col">{t("batchUnit")}</th>
-                <th scope="col">{t("place")}</th>
-                <th scope="col">{t("source")}</th>
-                <th scope="col">{t("qcStatus")}</th>
-                <th scope="col">{t("quantity")}</th>
-                <th scope="col">{t("made")}</th>
-                <th scope="col">{t("expiry")}</th>
-                <th scope="col">{t("receivedAt")}</th>
-              </tr>
-            </thead>
+            <TableHead columns={columns} query={table} lead={canPrint ? <span className="visually-hidden">{t("select")}</span> : undefined} />
             <tbody>
+              {data.items.length === 0 ? <NoMatches span={columns.length + (canPrint ? 1 : 0)} query={table} /> : null}
               {data.items.map((s) => (
                 <tr key={s.holding_id} {...rowOpen(() => setQrItem(s))}>
                   {canPrint ? (
@@ -344,7 +343,7 @@ function Stock({
                     {s.source_type ? <DocLink type={s.source_type} id={s.source_id} number={s.source_number} /> : "—"}
                   </td>
                   <td data-label={t("qcStatus")}>
-                    <span className={`badge badge-${s.qc_status === "passed" ? "ok" : s.qc_status === "failed" ? "danger" : "primary"}`}>{t(`qc.${s.qc_status}`)}</span>
+                    <StatusIcon status={s.qc_status} label={t(`qc.${s.qc_status}`)} />
                     {s.qc_document_id ? (
                       <span className="cell-meta">
                         <DocLink type="quality_inspection" id={s.qc_document_id} number={s.qc_number} />
@@ -369,7 +368,8 @@ function Stock({
               ))}
             </tbody>
           </table>
-          <Pager total={data.total} offset={offset} size={PAGE} onChange={setOffset} />
+          </div>
+          <Pager total={data.total} offset={table.offset} size={table.size} onChange={table.setOffset} onSize={table.setSize} />
         </>
       )}
       <ItemQrDialog item={qrItem} canPrint={canPrint} onClose={() => setQrItem(null)} />

@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.context import Session
 from wms_common.errors import Conflict, NotFound, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 
 from .common import (
     Admin,
@@ -46,6 +47,20 @@ router = APIRouter(tags=["stores"])
 
 _STORE_TAKEN = "STORE_CODE_TAKEN"
 _KIND_TAKEN = "STORE_KIND_CODE_TAKEN"
+_KIND_COLUMNS = {
+    "code": Col("code"),
+    "name": Col("name"),
+    "alloc": Col("default_allocatable", "exact"),
+    "status": Col("status", "exact"),
+}
+_STORE_COLUMNS = {
+    "code": Col("code"),
+    "name": Col("name"),
+    "kind": Col("kind_code", "exact"),
+    "department": Col("department_id", "exact"),
+    "allocatable": Col("allocatable", "exact"),
+    "status": Col("status", "exact"),
+}
 
 
 # --- store kinds -----------------------------------------------------------------------------------
@@ -57,11 +72,13 @@ async def list_store_kinds(
     session: Session,
     q: TextQuery = None,
     status: StatusQuery = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 100,
     offset: OffsetQuery = 0,
 ) -> Page[StoreKindOut]:
-    where = ["tenant_id = :tenant"]
     params: dict[str, object] = {"tenant": principal.tenant_id}
+    where = ["tenant_id = :tenant", *filters_sql(_KIND_COLUMNS, filters, params)]
     if q:
         where.append("(code ILIKE :q ESCAPE '\\' OR name ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)
@@ -73,7 +90,7 @@ async def list_store_kinds(
         "SELECT * FROM catalog.store_kinds",
         " AND ".join(where),
         params,
-        order_sql="code",
+        order_sql=order_sql(_KIND_COLUMNS, sort, "code"),
         limit=limit,
         offset=offset,
     )
@@ -197,11 +214,13 @@ async def list_stores(
     kind_code: Annotated[str | None, Query(max_length=32)] = None,
     department_id: UUID | None = None,
     allocatable: bool | None = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 100,
     offset: OffsetQuery = 0,
 ) -> Page[StoreOut]:
-    where = ["tenant_id = :tenant"]
     params: dict[str, object] = {"tenant": principal.tenant_id}
+    where = ["tenant_id = :tenant", *filters_sql(_STORE_COLUMNS, filters, params)]
     if q:
         where.append("(code ILIKE :q ESCAPE '\\' OR name ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)
@@ -222,7 +241,7 @@ async def list_stores(
         "SELECT * FROM catalog.stores",
         " AND ".join(where),
         params,
-        order_sql="is_default DESC, code",
+        order_sql=order_sql(_STORE_COLUMNS, sort, "is_default DESC, code"),
         limit=limit,
         offset=offset,
     )

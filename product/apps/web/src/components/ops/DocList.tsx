@@ -2,17 +2,22 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Paged } from "@/lib/api";
 import { useFacilityFilter } from "../FacilityScope";
 import { useRowHref } from "../rowOpen";
+import { NoMatches, Pager, TableHead, useTableQuery, type ColumnFilter, type HeadColumn } from "../table/DataTable";
 import { useLoad } from "./data";
-import { Empty, ErrorBanner, Loading, Pager } from "./ui";
+import { Empty, ErrorBanner, Loading } from "./ui";
 
 export interface Column<T> {
+  /** also the service's column name for sorting and filtering */
   key: string;
   label: string;
   render: (row: T) => React.ReactNode;
+  /** how the column is filtered; text by default, `false` for none */
+  filter?: ColumnFilter | false;
+  sort?: false;
 }
 
 interface Props<T> {
@@ -32,7 +37,7 @@ interface Props<T> {
   query?: Record<string, string>;
 }
 
-/** Newest-first list of workflow documents: number search, status filter, paging; cards on phones. */
+/** Workflow documents: search, sortable and filterable columns, paging; cards on phones. */
 export function DocList<T extends { id: string }>({
   resource,
   label,
@@ -47,26 +52,41 @@ export function DocList<T extends { id: string }>({
   pageSize = 50,
   query: extra,
 }: Props<T>) {
-  const t = useTranslations("catalog.common");
   const ts = useTranslations("ops.status");
   const rowHref = useRowHref();
   const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState(initialStatus);
-  const [offset, setOffset] = useState(0);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(q.trim());
-      setOffset(0);
-    }, 300);
+    const timer = setTimeout(() => setSearch(q.trim()), 300);
     return () => clearTimeout(timer);
   }, [q]);
 
+  const head = useMemo<HeadColumn[]>(
+    () =>
+      columns.map((c) => ({
+        key: c.key,
+        label: c.label,
+        sort: c.sort !== false,
+        filter:
+          c.filter === false
+            ? undefined
+            : (c.filter ??
+              (c.key === "status"
+                ? { kind: "select", options: statuses.map((s) => ({ value: s, label: ts.has(s as never) ? ts(s as never) : s })) }
+                : { kind: "text" })),
+      })),
+    [columns, statuses, ts],
+  );
   const facilities = useFacilityFilter();
-  useEffect(() => setOffset(0), [facilities]);
-  const { data, error, reload } = useLoad<Paged<T>>(resource, { ...extra, q: query, status, facility_id: facilities, limit: pageSize, offset });
-  const filtered = query !== "" || status !== initialStatus || Object.values(extra ?? {}).some(Boolean);
+  const table = useTableQuery({
+    columns: head,
+    initialFilters: initialStatus ? { status: initialStatus } : {},
+    pageSize,
+    resetKey: JSON.stringify([search, facilities, extra]),
+  });
+  const { data, error, reload } = useLoad<Paged<T>>(resource, { ...extra, q: search, facility_id: facilities, ...table.params });
+  const narrowed = search !== "" || table.filtered || Object.values(extra ?? {}).some(Boolean);
 
   return (
     <section className="resource" aria-label={label}>
@@ -74,25 +94,6 @@ export function DocList<T extends { id: string }>({
         <label className="field-inline toolbar-search">
           <span className="visually-hidden">{searchLabel}</span>
           <input type="search" className="input" placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <label className="field-inline">
-          <span className="visually-hidden">{t("status")}</span>
-          <select
-            className="select"
-            aria-label={t("status")}
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">{t("statusAll")}</option>
-            {statuses.map((s) => (
-              <option key={s} value={s}>
-                {ts.has(s as never) ? ts(s as never) : s}
-              </option>
-            ))}
-          </select>
         </label>
         <div className="toolbar-spacer" />
         {create ? (
@@ -106,9 +107,9 @@ export function DocList<T extends { id: string }>({
         <ErrorBanner error={error} onRetry={reload} />
       ) : data === null ? (
         <Loading />
-      ) : data.items.length === 0 ? (
-        <Empty title={filtered ? t("noResults") : empty.title} body={filtered ? t("noResultsBody") : empty.body}>
-          {create && !filtered ? (
+      ) : data.total === 0 && !narrowed ? (
+        <Empty title={empty.title} body={empty.body}>
+          {create ? (
             <Link href={create.href} className="button button-primary">
               {create.label}
             </Link>
@@ -116,35 +117,34 @@ export function DocList<T extends { id: string }>({
         </Empty>
       ) : (
         <>
+          <div className="table-scroll">
           <table className="data-table">
-            <thead>
-              <tr>
-                {columns.map((c) => (
-                  <th key={c.key} scope="col">
-                    {c.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+            <caption className="visually-hidden">{label}</caption>
+            <TableHead columns={head} query={table} />
             <tbody>
-              {data.items.map((row) => (
-                <tr key={row.id} {...rowHref(href(row))}>
-                  {columns.map((c, n) => (
-                    <td key={c.key} data-label={c.label}>
-                      {n === 0 ? (
-                        <Link href={href(row)} className="link code">
-                          {number(row)}
-                        </Link>
-                      ) : (
-                        c.render(row)
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {data.items.length === 0 ? (
+                <NoMatches span={columns.length} query={table} />
+              ) : (
+                data.items.map((row) => (
+                  <tr key={row.id} {...rowHref(href(row))}>
+                    {columns.map((c, n) => (
+                      <td key={c.key} data-label={c.label}>
+                        {n === 0 ? (
+                          <Link href={href(row)} className="link code">
+                            {number(row)}
+                          </Link>
+                        ) : (
+                          c.render(row)
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
-          <Pager total={data.total} offset={offset} size={pageSize} onChange={setOffset} />
+          </div>
+          <Pager total={data.total} offset={table.offset} size={table.size} onChange={table.setOffset} onSize={table.setSize} />
         </>
       )}
     </section>

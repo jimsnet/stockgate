@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import Conflict, Forbidden, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
@@ -338,6 +339,17 @@ async def create_transfer(
     return _respond(response, await _out(session, row))
 
 
+_COLUMNS = {
+    "number": Col("x.number"),
+    "status": Col("x.status", "exact"),
+    "kind": Col("x.kind", "exact"),
+    "from": Col("concat_ws(' / ', ff.code, fs.code)"),
+    "to": Col("concat_ws(' / ', tf.code, ts.code)"),
+    "route": Col("r.code"),
+    "created": Col("x.created_at", "date"),
+}
+
+
 @router.get("/transfers", summary="Transfers, newest first (either end in your scope)")
 async def list_transfers(
     principal: Reader,
@@ -348,6 +360,8 @@ async def list_transfers(
     ] = False,
     facility_id: FacilityQuery = None,
     q: Annotated[str | None, Query(max_length=100, description="Transfer number")] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[TransferSummary]:
@@ -355,6 +369,7 @@ async def list_transfers(
     source = scope_sql(principal, "ff.path", params, "_src")
     destination = scope_sql(principal, "tf.path", params, "_dst")
     where = ["x.tenant_id = :t", f"({source} OR {destination})"]
+    where += filters_sql(_COLUMNS, filters, params)
     if status is not None:
         where.append("x.status = :status")
         params["status"] = status
@@ -370,6 +385,8 @@ async def list_transfers(
         "FROM workflow.transfers x "
         "JOIN workflow.facilities ff ON ff.tenant_id = x.tenant_id AND ff.id = x.from_facility_id "
         "JOIN workflow.facilities tf ON tf.tenant_id = x.tenant_id AND tf.id = x.to_facility_id "
+        "LEFT JOIN workflow.stores fs ON fs.tenant_id = x.tenant_id AND fs.id = x.from_store_id "
+        "LEFT JOIN workflow.stores ts ON ts.tenant_id = x.tenant_id AND ts.id = x.to_store_id "
         "LEFT JOIN workflow.transfer_routes r ON r.tenant_id = x.tenant_id AND r.id = x.route_id "
         f"WHERE {' AND '.join(where)}"
     )
@@ -378,7 +395,8 @@ async def list_transfers(
         await session.execute(
             text(
                 f"SELECT x.*, r.code AS route_code {body} "  # noqa: S608
-                "ORDER BY x.created_at DESC, x.number DESC LIMIT :_l OFFSET :_o"
+                f"ORDER BY {order_sql(_COLUMNS, sort, 'x.created_at DESC, x.number DESC')} "
+                "LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
         )

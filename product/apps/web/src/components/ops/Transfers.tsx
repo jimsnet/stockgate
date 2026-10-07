@@ -13,9 +13,10 @@ import { SkuLink, StockCodeLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import { TransferScan } from "./TransferScan";
 import type { Route, Transfer, WorkflowSettings } from "./types";
-import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
+import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, StoreSelect, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/transfers";
+const KINDS: Transfer["kind"][] = ["relocation", "custody", "relocation_custody"];
 
 export function TransfersList({ canWrite }: { canWrite: boolean }) {
   const t = useTranslations("ops.transfers");
@@ -34,8 +35,13 @@ export function TransfersList({ canWrite }: { canWrite: boolean }) {
       number={(r) => r.number}
       columns={[
         { key: "number", label: tc("number"), render: (r) => r.number },
-        { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
-        { key: "kind", label: t("kind"), render: (r) => t(`kinds.${r.kind}`) },
+        { key: "status", label: tc("status"), render: (r) => <StatusCell status={r.status} /> },
+        {
+          key: "kind",
+          label: t("kind"),
+          render: (r) => t(`kinds.${r.kind}`),
+          filter: { kind: "select", options: KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`) })) },
+        },
         {
           key: "from",
           label: t("from"),
@@ -55,7 +61,7 @@ export function TransfersList({ canWrite }: { canWrite: boolean }) {
           ),
         },
         { key: "route", label: t("route"), render: (r) => <span className="code">{r.route_code}</span> },
-        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
+        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at), filter: { kind: "date" } },
       ]}
     />
   );

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import NotFound
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 
 from .common import Catalog, LimitQuery, OffsetQuery, Page, Qty, Reader, Row, scope_sql, subtrees_sql
 from .models import ItemKind, QcStatus, SupplierCodeOut
@@ -108,6 +109,19 @@ class BalanceOut(BaseModel):
     available: Qty
 
 
+_PLACE = Col("concat_ws(' / ', f.code, st.code)")
+_BALANCE_COLUMNS = {
+    "sku": Col("concat_ws(' ', k.sku_code, k.name)"),
+    "place": _PLACE,
+    "on_hand": Col("b.on_hand", "number"),
+    "available": Col("b.available", "number"),
+    "reserved": Col("b.reserved", "number"),
+    "pending_qc": Col("b.pending_qc", "number"),
+    "qc_failed": Col("b.qc_failed", "number"),
+    "expired": Col("b.expired", "number"),
+}
+
+
 @router.get("/balances", summary="Quantities per SKU and position (facility, store)")
 async def list_balances(
     principal: Reader,
@@ -115,11 +129,13 @@ async def list_balances(
     sku_id: UUID | None = None,
     facility_id: FacilityQuery = None,
     store_id: UUID | None = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[BalanceOut]:
-    where: list[str] = []
     params: dict[str, Any] = {}
+    where = filters_sql(_BALANCE_COLUMNS, filters, params)
     await _common_filters(
         session,
         principal,
@@ -136,7 +152,13 @@ async def list_balances(
         "FROM inventory.balances b " + _JOINS.format(a="b")
     )
     total, rows = await _page(
-        session, select, where, params, order_sql="k.sku_code, f.path, st.code", limit=limit, offset=offset
+        session,
+        select,
+        where,
+        params,
+        order_sql=order_sql(_BALANCE_COLUMNS, sort, "k.sku_code, f.path, st.code"),
+        limit=limit,
+        offset=offset,
     )
     return Page[BalanceOut](
         items=[BalanceOut.model_validate(dict(r)) for r in rows], total=total, limit=limit, offset=offset
@@ -197,6 +219,20 @@ _QC = (
 )
 
 
+_STOCK_COLUMNS = {
+    "code": Col("i.code"),
+    "sku": Col("k.sku_code"),
+    "batch": Col("concat_ws(' ', p.code, sc.code)"),
+    "place": _PLACE,
+    "source": Col("src.document_number"),
+    "qc": Col("h.qc_status", "exact"),
+    "quantity": Col("h.quantity", "number"),
+    "made": Col("i.manufacture_date", "date"),
+    "expiry": Col("i.expiry_date", "date"),
+    "received": Col("i.received_at", "date"),
+}
+
+
 @router.get("/stock", summary="Stock on hand by lot, expiry group or serial unit")
 async def list_stock(
     principal: Reader,
@@ -212,11 +248,13 @@ async def list_stock(
         date | None, Query(description="Expiry date earlier than this (near expiry)")
     ] = None,
     order: Literal["expiry", "code", "received"] = "expiry",
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[StockOut]:
-    where: list[str] = ["h.quantity > 0"]
     params: dict[str, Any] = {}
+    where = ["h.quantity > 0", *filters_sql(_STOCK_COLUMNS, filters, params)]
     await _common_filters(
         session,
         principal,
@@ -264,7 +302,13 @@ async def list_stock(
         "received": "i.received_at, i.code, h.id",
     }
     total, rows = await _page(
-        session, select, where, params, order_sql=orders[order], limit=limit, offset=offset
+        session,
+        select,
+        where,
+        params,
+        order_sql=order_sql(_STOCK_COLUMNS, sort, orders[order]),
+        limit=limit,
+        offset=offset,
     )
     return Page[StockOut](
         items=[StockOut.model_validate(dict(r)) for r in rows], total=total, limit=limit, offset=offset

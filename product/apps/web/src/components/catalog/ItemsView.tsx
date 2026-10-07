@@ -7,7 +7,7 @@ import { IconButton } from "../IconButton";
 import { stockHref } from "../ops/inventoryUrl";
 import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
-import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
+import { ResourceManager, StatusBadge, yesNoFilter, type Column } from "./ResourceManager";
 import { SkuQrButton, SkuQrDialog, SkuQrPreview, useQrScheme } from "./SkuQr";
 import { ITEM_TYPES, SKU_PATTERN, TRACKING_MODES, type Sku, type Uom } from "./types";
 import { useActiveList } from "./useActiveList";
@@ -65,13 +65,18 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
           </span>
         ),
       },
-      { key: "type", label: t("itemType"), render: (r) => t(`types.${r.item_type}`) },
-      { key: "mode", label: t("trackingMode"), render: (r) => t(`modes.${r.tracking_mode}`) },
+      { key: "type", label: t("itemType"), render: (r) => t(`types.${r.item_type}`), filter: { kind: "select", options: types } },
+      { key: "mode", label: t("trackingMode"), render: (r) => t(`modes.${r.tracking_mode}`), filter: { kind: "select", options: modes } },
       { key: "uom", label: t("baseUom"), render: (r) => r.base_uom_code },
-      { key: "qc", label: t("requiresQc"), render: (r) => (r.requires_qc ? common("yes") : common("no")) },
+      {
+        key: "qc",
+        label: t("requiresQc"),
+        render: (r) => (r.requires_qc ? common("yes") : common("no")),
+        filter: yesNoFilter(common("yes"), common("no")),
+      },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t, common, router],
+    [t, common, router, types, modes],
   );
 
   const fields = useMemo<FieldDef[]>(
@@ -133,10 +138,6 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         requires_qc: r.requires_qc,
         re_qc_on_transfer: r.re_qc_on_transfer,
       })}
-      filters={[
-        { name: "item_type", label: t("allTypes"), options: types },
-        { name: "tracking_mode", label: t("allModes"), options: modes },
-      ]}
       text={{
         add: t("add"),
         createTitle: t("createTitle"),

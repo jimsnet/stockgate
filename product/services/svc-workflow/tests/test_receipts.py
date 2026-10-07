@@ -65,6 +65,9 @@ async def test_posting_a_receipt_asks_inventory_and_opens_an_inspection_for_pend
     assert [(line["stock_item_id"], line["quantity"]) for line in inspection["lines"]] == [
         (ITEM_A, "10.000000")
     ]
+    lines = f"/inspections/{receipt['inspection_id']}/lines"
+    assert ok(await env.get(lines, filter=["result:pending", "quantity:>=10"], sort="-sku"))["total"] == 1
+    assert ok(await env.get(lines, filter=["result:passed"]))["total"] == 0
     statuses = [e["payload"]["status"] for e in await env.outbox("workflow.document_status_changed")]
     assert statuses == ["draft", "posting", "posted", "open"]
 
@@ -114,6 +117,28 @@ async def test_receipt_validation(env: Env) -> None:
     assert ok(await env.get("/receipts", outside))["total"] == 0
     viewer = env.auth(["viewer"])
     assert (await env.post("/receipts", header(facility_id=WH2), viewer)).status_code == 403
+
+
+async def test_lists_sort_and_filter_by_column(env: Env) -> None:
+    first = await draft(env, source_ref="PO-7")
+    second = await draft(env, source_ref="PO-8", lines=[{"sku_id": BOLT, "quantity": "1"}] * 2)
+
+    def numbers(page: dict[str, object]) -> list[object]:
+        return [r["number"] for r in page["items"]]  # type: ignore[attr-defined]
+
+    assert numbers(ok(await env.get("/receipts", sort="number"))) == [first["number"], second["number"]]
+    assert numbers(ok(await env.get("/receipts", sort="-lines"))) == [second["number"], first["number"]]
+    assert numbers(ok(await env.get("/receipts", filter=["ref:po-8"]))) == [second["number"]]
+    both = ["lines:>=2", "status:draft", "created:2000-01-01..2999-12-31"]
+    assert numbers(ok(await env.get("/receipts", filter=both))) == [second["number"]]
+    assert ok(await env.get("/receipts", filter=["status:dra"]))["total"] == 0
+    bad = await env.get("/receipts", filter=["lines:many"])
+    assert (bad.status_code, bad.json()["code"]) == (422, "FILTER_INVALID")
+    assert (await env.get("/receipts", sort="secret")).json()["code"] == "SORT_INVALID"
+    assert ok(await env.get("/inspections", sort="-progress", filter=["source:rc"]))["total"] == 0
+    assert ok(await env.get("/issues", sort="makes", filter=["needed:2026-01-01"]))["total"] == 0
+    assert ok(await env.get("/transfers", sort="from", filter=["to:wh"]))["total"] == 0
+    assert ok(await env.get("/recipes", sort="-updated", filter=["makes:x"]))["total"] == 0
 
 
 async def test_every_receipt_has_an_active_supplier(env: Env) -> None:

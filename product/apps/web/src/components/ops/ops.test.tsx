@@ -45,7 +45,7 @@ vi.mock("next/navigation", async () => {
 function Harness({ initial }: { initial: LineBase[] }) {
   const [lines, setLines] = useState(initial);
   return (
-    <NextIntlClientProvider locale="en" messages={{ ops: en.ops, catalog: en.catalog }}>
+    <NextIntlClientProvider locale="en" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
       <LineEditor lines={lines} blank={() => ({ key: "new", sku: null, info: null, quantity: "" })} onChange={(apply) => setLines(apply)} />
       <output data-testid="state">{JSON.stringify(lines.map((l) => [l.quantity, l.info?.base_uom_code ?? null]))}</output>
     </NextIntlClientProvider>
@@ -70,7 +70,7 @@ function LabelHarness({ canOverride, supplier = "sup-1" }: { canOverride: boolea
   const [line, setLine] = useState<ScanFill & SupplierFields>({ supplier_code: "", supplier_raw: "", override_reason: "", override_by: null });
   const [supplierId, setSupplierId] = useState(supplier);
   return (
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
       <SupplierLabel
         lineKey="a"
         fields={line}
@@ -203,7 +203,7 @@ describe("TransferScan", () => {
     const [lines, setLines] = useState<ScannedTransferLine[]>([]);
     const [place, setPlace] = useState<{ id: string; store: string } | null>(from ? { id: from, store: "" } : null);
     return (
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, scan: en.scan }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, scan: en.scan }}>
         <TransferScan
           fromFacilityId={place?.id ?? null}
           fromStoreId={place?.store ?? ""}
@@ -290,7 +290,7 @@ describe("ReceiptView", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog, scan: en.scan }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog, scan: en.scan }}>
         <ReceiptView id="r1" canWrite canOverride={false} />
       </NextIntlClientProvider>,
     );
@@ -368,7 +368,7 @@ describe("ReceiptView", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog, scan: en.scan }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog, scan: en.scan }}>
         <ReceiptView id="r2" canWrite canOverride={false} />
       </NextIntlClientProvider>,
     );
@@ -401,7 +401,7 @@ describe("NumberingView", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
         <NumberingView />
       </NextIntlClientProvider>,
     );
@@ -474,7 +474,7 @@ describe("consumption from a recipe", () => {
   }
 
   const wrap = (node: React.ReactNode) => (
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
       {node}
     </NextIntlClientProvider>
   );
@@ -627,7 +627,7 @@ describe("inventory items", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
         <InventoryView canPrint />
       </NextIntlClientProvider>,
     );
@@ -679,7 +679,7 @@ describe("inventory items", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
         <InventoryView canPrint />
       </NextIntlClientProvider>,
     );
@@ -753,7 +753,7 @@ describe("inventory items", () => {
       }),
     );
     render(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ table: en.table, ops: en.ops, catalog: en.catalog }}>
         <InventoryView canPrint />
       </NextIntlClientProvider>,
     );

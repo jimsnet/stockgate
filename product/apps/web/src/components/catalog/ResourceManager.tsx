@@ -1,11 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { Icon } from "../Icon";
 import { IconButton } from "../IconButton";
 import { rowOpen } from "../rowOpen";
+import { StatusIcon } from "../StatusIcon";
+import { NoMatches, Pager, TableHead, useTableQuery, type ColumnFilter, type HeadColumn } from "../table/DataTable";
 import { FormDialog, useErrorMessage, type FieldDef, type FormValues, type Mode } from "./FormDialog";
 
 export interface Row {
@@ -15,15 +17,13 @@ export interface Row {
 }
 
 export interface Column<T> {
+  /** also the service's column name for sorting and filtering */
   key: string;
   label: string;
   render: (row: T) => React.ReactNode;
-}
-
-export interface Filter {
-  name: string;
-  label: string;
-  options: { value: string; label: string }[];
+  /** how the column is filtered; text by default, `false` for none */
+  filter?: ColumnFilter | false;
+  sort?: false;
 }
 
 export interface ResourceText {
@@ -45,7 +45,6 @@ interface Props<T extends Row> {
   /** form values for a new record */
   blank: FormValues;
   toForm: (row: T) => FormValues;
-  filters?: Filter[];
   /** whether a row may be (de)activated from the list (e.g. not the default store) */
   canToggle?: (row: T) => boolean;
   extraActions?: (row: T, run: (body: Record<string, unknown>) => Promise<void>) => React.ReactNode;
@@ -60,8 +59,8 @@ const DEBOUNCE_MS = 300;
 type DialogState = { mode: Mode; row: Row | null; initial: FormValues } | null;
 
 /**
- * List + search + status filter + paging + create/edit dialogs for one catalog resource. Shows a table on wide
- * screens and stacked cards on phones (same markup, see .data-table in src/styles/components.css).
+ * List + search + sortable, filterable columns + paging + create/edit dialogs for one catalog resource. Shows a
+ * table on wide screens and stacked cards on phones (same markup, see .data-table in src/styles/components.css).
  */
 export function ResourceManager<T extends Row>({
   resource,
@@ -71,7 +70,6 @@ export function ResourceManager<T extends Row>({
   canWrite,
   blank,
   toForm,
-  filters = [],
   canToggle,
   extraActions,
   pageSize = 50,
@@ -83,9 +81,6 @@ export function ResourceManager<T extends Row>({
   const message = useErrorMessage();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
-  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
-  const [offset, setOffset] = useState(0);
   const [data, setData] = useState<Paged<T> | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -94,18 +89,40 @@ export function ResourceManager<T extends Row>({
   const [dialog, setDialog] = useState<DialogState>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(q.trim());
-      setOffset(0);
-    }, DEBOUNCE_MS);
+    const timer = setTimeout(() => setQuery(q.trim()), DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [q]);
+
+  const head = useMemo<HeadColumn[]>(
+    () =>
+      columns.map((c) => ({
+        key: c.key,
+        label: c.label,
+        sort: c.sort !== false,
+        filter:
+          c.filter === false
+            ? undefined
+            : (c.filter ??
+              (c.key === "status"
+                ? {
+                    kind: "select",
+                    options: [
+                      { value: "active", label: t("active") },
+                      { value: "inactive", label: t("inactive") },
+                    ],
+                  }
+                : { kind: "text" })),
+      })),
+    [columns, t],
+  );
+  const table = useTableQuery({ columns: head, pageSize, resetKey: query });
+  const requestKey = JSON.stringify({ q: query, ...table.params });
 
   useEffect(() => {
     const controller = new AbortController();
     setLoadError(null);
     api<Paged<T>>(resource, {
-      query: { q: query, status, limit: pageSize, offset, ...filterValues },
+      query: JSON.parse(requestKey) as Record<string, string>,
       signal: controller.signal,
     })
       .then(setData)
@@ -114,10 +131,10 @@ export function ResourceManager<T extends Row>({
         setLoadError(error);
       });
     return () => controller.abort();
-  }, [resource, query, status, offset, filterValues, reloads, pageSize]);
+  }, [resource, requestKey, reloads]);
 
   const reload = useCallback(() => setReloads((n) => n + 1), []);
-  const filtered = query !== "" || status !== "" || Object.values(filterValues).some(Boolean);
+  const filtered = query !== "" || table.filtered;
 
   async function save(body: Record<string, unknown>) {
     if (!dialog) return;
@@ -156,43 +173,6 @@ export function ResourceManager<T extends Row>({
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <label className="field-inline">
-          <span className="visually-hidden">{t("status")}</span>
-          <select
-            className="select"
-            aria-label={t("status")}
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">{t("statusAll")}</option>
-            <option value="active">{t("active")}</option>
-            <option value="inactive">{t("inactive")}</option>
-          </select>
-        </label>
-        {filters.map((filter) => (
-          <label key={filter.name} className="field-inline">
-            <span className="visually-hidden">{filter.label}</span>
-            <select
-              className="select"
-              aria-label={filter.label}
-              value={filterValues[filter.name] ?? ""}
-              onChange={(e) => {
-                setFilterValues((prev) => ({ ...prev, [filter.name]: e.target.value }));
-                setOffset(0);
-              }}
-            >
-              <option value="">{filter.label}</option>
-              {filter.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
         <div className="toolbar-spacer" />
         {canWrite ? (
           <button type="button" className="button button-primary" onClick={() => setDialog({ mode: "create", row: null, initial: blank })}>
@@ -227,14 +207,14 @@ export function ResourceManager<T extends Row>({
         <p className="loading" role="status" aria-busy="true">
           {t("loading")}
         </p>
-      ) : data.items.length === 0 ? (
+      ) : data.total === 0 && !filtered ? (
         <div className="empty-state">
           <div className="empty-icon">
             <Icon name="empty" size={32} />
           </div>
-          <h2 className="empty-title">{filtered ? t("noResults") : text.emptyTitle}</h2>
-          <p className="empty-body">{filtered ? t("noResultsBody") : text.emptyBody}</p>
-          {canWrite && !filtered ? (
+          <h2 className="empty-title">{text.emptyTitle}</h2>
+          <p className="empty-body">{text.emptyBody}</p>
+          {canWrite ? (
             <button type="button" className="button button-primary" onClick={() => setDialog({ mode: "create", row: null, initial: blank })}>
               {text.add}
             </button>
@@ -242,22 +222,12 @@ export function ResourceManager<T extends Row>({
         </div>
       ) : (
         <>
+          <div className="table-scroll">
           <table className="data-table">
-            <thead>
-              <tr>
-                {columns.map((c) => (
-                  <th key={c.key} scope="col">
-                    {c.label}
-                  </th>
-                ))}
-                {canWrite ? (
-                  <th scope="col">
-                    <span className="visually-hidden">{t("actions")}</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
+            <caption className="visually-hidden">{text.listLabel}</caption>
+            <TableHead columns={head} query={table} trail={canWrite ? <span className="visually-hidden">{t("actions")}</span> : undefined} />
             <tbody>
+              {data.items.length === 0 ? <NoMatches span={columns.length + (canWrite ? 1 : 0)} query={table} /> : null}
               {data.items.map((row) => (
                 <tr
                   key={row.id}
@@ -286,7 +256,8 @@ export function ResourceManager<T extends Row>({
               ))}
             </tbody>
           </table>
-          <Pager total={data.total} offset={offset} size={pageSize} onChange={setOffset} />
+          </div>
+          <Pager total={data.total} offset={table.offset} size={table.size} onChange={table.setOffset} onSize={table.setSize} />
         </>
       )}
 
@@ -308,23 +279,19 @@ export function ResourceManager<T extends Row>({
   );
 }
 
-function Pager({ total, offset, size, onChange }: { total: number; offset: number; size: number; onChange: (n: number) => void }) {
-  const t = useTranslations("catalog.common");
-  if (total <= size) return null;
-  return (
-    <nav className="pager" aria-label={t("pages")}>
-      <button type="button" className="button button-secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - size))}>
-        {t("previous")}
-      </button>
-      <span>{t("pageInfo", { from: offset + 1, to: Math.min(offset + size, total), total })}</span>
-      <button type="button" className="button button-secondary" disabled={offset + size >= total} onClick={() => onChange(offset + size)}>
-        {t("next")}
-      </button>
-    </nav>
-  );
+/** A yes/no column's filter (the service compares "true"/"false"). */
+export function yesNoFilter(yes: string, no: string): ColumnFilter {
+  return {
+    kind: "select",
+    options: [
+      { value: "true", label: yes },
+      { value: "false", label: no },
+    ],
+  };
 }
 
+/** Active or inactive, as an icon with the word on hover. */
 export function StatusBadge({ status }: { status: string }) {
   const t = useTranslations("catalog.common");
-  return <span className={`badge badge-${status === "active" ? "ok" : "muted"}`}>{status === "active" ? t("active") : t("inactive")}</span>;
+  return <StatusIcon status={status} label={status === "active" ? t("active") : t("inactive")} />;
 }

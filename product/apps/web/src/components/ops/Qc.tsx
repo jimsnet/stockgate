@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { IconButton } from "../IconButton";
+import { StatusIcon } from "../StatusIcon";
+import { NoMatches, TableHead, useTableQuery, type HeadColumn } from "../table/DataTable";
 import { parseValue } from "../scan/parse";
 import { ScanInput } from "../scan/ScanInput";
 import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
@@ -13,10 +15,17 @@ import { DocList } from "./DocList";
 import { useIdentity } from "./ItemQr";
 import { DocLink, SkuLink, TraceLink } from "./StockLinks";
 import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type StockItemHit, type WorkflowSettings } from "./types";
-import { ConfirmButton, DocStatus, ErrorBanner, Facts, Loading, Pager } from "./ui";
+import { ConfirmButton, ErrorBanner, Facts, Loading, Pager, StatusCell } from "./ui";
 
 const BASE = "workflow/v1/inspections";
 const LINE_PAGE = 100;
+const RESULTS = ["pending", "passed", "failed", "partial"] as const;
+
+function resultOf(line: InspectionLine): (typeof RESULTS)[number] {
+  if (line.passed_quantity === null) return "pending";
+  if (Number(line.failed_quantity) === 0) return "passed";
+  return Number(line.passed_quantity) === 0 ? "failed" : "partial";
+}
 
 /** The stock code a scan stands for: a label's QR (``wms://item/P-1``) or a typed/1D code. */
 function scannedCode(raw: string): string | null {
@@ -92,11 +101,11 @@ export function InspectionsList() {
       number={(r) => r.number}
       columns={[
         { key: "number", label: tc("number"), render: (r) => r.number },
-        { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
+        { key: "status", label: tc("status"), render: (r) => <StatusCell status={r.status} /> },
         { key: "source", label: t("source"), render: (r) => <span className="code">{r.source_number}</span> },
         { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
-        { key: "progress", label: t("progress"), render: (r) => t("decidedOf", { decided: r.decided_count, total: r.line_count }) },
-        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
+        { key: "progress", label: t("progress"), render: (r) => t("decidedOf", { decided: r.decided_count, total: r.line_count }), filter: { kind: "number" } },
+        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at), filter: { kind: "date" } },
       ]}
     />
     </>
@@ -262,18 +271,35 @@ function Lines({
   const t = useTranslations("ops.qc");
   const tc = useTranslations("ops.cols");
   const qty = useQty();
-  const [decided, setDecided] = useState<"" | "true" | "false">("");
   const [q, setQ] = useState(initialCode);
   const [scanNote, setScanNote] = useState<string | null>(null);
-  const [offset, setOffset] = useState(0);
   const [failing, setFailing] = useState<InspectionLine | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [page, setPage] = useState<Paged<InspectionLine> | null>(null);
+  const columns = useMemo<HeadColumn[]>(
+    () => [
+      { key: "line", label: "#", sort: true, filter: { kind: "number" } },
+      { key: "code", label: tc("code"), sort: true, filter: { kind: "text" } },
+      { key: "sku", label: tc("sku"), sort: true, filter: { kind: "text" } },
+      {
+        key: "result",
+        label: t("result"),
+        sort: true,
+        filter: { kind: "select", options: RESULTS.map((r) => ({ value: r, label: t(`results.${r}`) })) },
+      },
+      { key: "quantity", label: tc("quantity"), sort: true, filter: { kind: "number" } },
+      { key: "passed", label: t("passed"), sort: true, filter: { kind: "number" } },
+      { key: "failed", label: t("failed"), sort: true, filter: { kind: "number" } },
+    ],
+    [t, tc],
+  );
+  const table = useTableQuery({ columns, pageSize: LINE_PAGE, resetKey: q.trim() });
+  const queryKey = JSON.stringify({ q: q.trim(), ...table.params });
 
   useEffect(() => {
     const controller = new AbortController();
     api<Paged<InspectionLine>>(`${BASE}/${doc.id}/lines`, {
-      query: { decided, q: q.trim(), limit: LINE_PAGE, offset },
+      query: JSON.parse(queryKey) as Record<string, string>,
       signal: controller.signal,
     })
       .then(setPage)
@@ -281,7 +307,7 @@ function Lines({
         if (!(failure instanceof DOMException)) setError(failure);
       });
     return () => controller.abort();
-  }, [doc.id, decided, q, offset, version]);
+  }, [doc.id, queryKey, version]);
 
   const identity = useIdentity();
   const { data: brought } = useLoad<Paged<StockItemHit>>("inventory/v1/stock-items", { document_id: doc.source_id, limit: 200 });
@@ -314,8 +340,7 @@ function Lines({
             setScanNote(code ? null : t("scanInvalid"));
             if (!code) return;
             setQ(code);
-            setDecided("");
-            setOffset(0);
+            table.setFilter("result", "");
           }}
         />
         {scanNote ? (
@@ -332,27 +357,8 @@ function Lines({
             className="input"
             placeholder={t("searchCode")}
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setOffset(0);
-            }}
+            onChange={(e) => setQ(e.target.value)}
           />
-        </label>
-        <label className="field-inline">
-          <span className="visually-hidden">{t("filter")}</span>
-          <select
-            className="select"
-            aria-label={t("filter")}
-            value={decided}
-            onChange={(e) => {
-              setDecided(e.target.value as typeof decided);
-              setOffset(0);
-            }}
-          >
-            <option value="">{t("allLines")}</option>
-            <option value="false">{t("toDecide")}</option>
-            <option value="true">{t("decided")}</option>
-          </select>
         </label>
       </div>
       <ErrorBanner error={error} />
@@ -360,23 +366,12 @@ function Lines({
         <Loading />
       ) : (
         <>
+          <div className="table-scroll">
           <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">#</th>
-                <th scope="col">{tc("code")}</th>
-                <th scope="col">{tc("sku")}</th>
-                <th scope="col">{tc("quantity")}</th>
-                <th scope="col">{t("passed")}</th>
-                <th scope="col">{t("failed")}</th>
-                {may ? (
-                  <th scope="col">
-                    <span className="visually-hidden">{tc("actions")}</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
+            <caption className="visually-hidden">{tc("lines")}</caption>
+            <TableHead columns={columns} query={table} trail={may ? <span className="visually-hidden">{tc("actions")}</span> : undefined} />
             <tbody>
+              {page.items.length === 0 ? <NoMatches span={columns.length + (may ? 1 : 0)} query={table} /> : null}
               {page.items.map((line) => (
                 <tr key={line.line_no}>
                   <td data-label="#">{line.line_no}</td>
@@ -389,6 +384,9 @@ function Lines({
                   </td>
                   <td data-label={tc("sku")}>
                     <SkuLink id={line.sku_id} code={line.sku_code} />
+                  </td>
+                  <td data-label={t("result")}>
+                    <StatusIcon status={resultOf(line)} label={t(`results.${resultOf(line)}`)} />
                   </td>
                   <td data-label={tc("quantity")}>{qty(line.quantity)}</td>
                   <td data-label={t("passed")}>{qty(line.passed_quantity)}</td>
@@ -406,7 +404,8 @@ function Lines({
               ))}
             </tbody>
           </table>
-          <Pager total={page.total} offset={offset} size={LINE_PAGE} onChange={setOffset} />
+          </div>
+          <Pager total={page.total} offset={table.offset} size={table.size} onChange={table.setOffset} onSize={table.setSize} />
         </>
       )}
       <FailDialog

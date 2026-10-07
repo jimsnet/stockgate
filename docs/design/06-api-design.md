@@ -11,8 +11,24 @@
 | Idempotency | Header `Idempotency-Key` on POST/PATCH that mutates stock |
 | Errors | RFC 7807 problem+json |
 | Pagination | `cursor` or `limit`/`offset` with `total` where cheap |
+| Sorting and column filters | Paged lists take `sort=key` (ascending) or `sort=-key` (descending) and repeated `filter=key:value` (see below) |
 | Time | ISO-8601 UTC |
 | I18n messages | Error `code` stable; client translates |
+
+**Sorting and column filters.** Every paged list that the web app shows as a table accepts `sort` and `filter`
+on the keys of its own columns (each endpoint keeps a fixed list, for example receipts: `number`, `status`,
+`facility`, `supplier`, `ref`, `lines`, `created`). Filters combine with AND and with the endpoint's other
+parameters, and apply before paging, so `total` counts the filtered rows. The value depends on the column:
+
+| Column kind | Value | Matches |
+|-------------|-------|---------|
+| text | any text | contains, case-insensitive (`%`/`_` taken literally) |
+| exact (status, kind, yes/no) | `posted`, `true` | equal |
+| number | `12`, `>12`, `>=12`, `<12`, `<=12`, `=12` | the comparison |
+| date | `2026-10-07` or `2026-10-01..2026-10-31` (either end may be empty) | that day or range, inclusive |
+
+An unknown key or an unreadable value is `422 FILTER_INVALID` / `422 SORT_INVALID`. Values are always bound
+parameters; keys map to whitelisted SQL expressions.
 
 ### Error shape
 

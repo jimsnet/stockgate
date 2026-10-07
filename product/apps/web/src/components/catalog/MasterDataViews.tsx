@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
-import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
+import { ResourceManager, StatusBadge, yesNoFilter, type Column } from "./ResourceManager";
 import { CODE_PATTERN, KIND_PATTERN, UOM_PATTERN, type Department, type StoreKind, type Uom } from "./types";
 
 const UOM_BLANK: FormValues = { code: "", name: "", decimal_places: "0" };
@@ -18,7 +18,7 @@ export function UnitsView({ canWrite }: { canWrite: boolean }) {
     () => [
       { key: "code", label: t("code"), render: (r) => <code className="code">{r.code}</code> },
       { key: "name", label: t("name"), render: (r) => displayName("units", r) },
-      { key: "decimals", label: t("decimals"), render: (r) => r.decimal_places },
+      { key: "decimals", label: t("decimals"), render: (r) => r.decimal_places, filter: { kind: "number" } },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
     [t, displayName],
@@ -96,7 +96,12 @@ export function StoreKindsView({ canWrite }: { canWrite: boolean }) {
     () => [
       { key: "code", label: t("code"), render: (r) => <code className="code">{r.code}</code> },
       { key: "name", label: t("name"), render: (r) => displayName("storeKinds", r) },
-      { key: "alloc", label: t("defaultAllocatable"), render: (r) => (r.default_allocatable ? common("yes") : common("no")) },
+      {
+        key: "alloc",
+        label: t("defaultAllocatable"),
+        render: (r) => (r.default_allocatable ? common("yes") : common("no")),
+        filter: yesNoFilter(common("yes"), common("no")),
+      },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
     [t, common, displayName],

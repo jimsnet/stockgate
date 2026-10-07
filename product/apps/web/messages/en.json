@@ -640,7 +640,9 @@
       "cancelBody": "The document is kept for the record but nothing more can be done with it.",
       "saveFirst": "You have unsaved changes. Save the draft before the next step.",
       "saving": "Saving…",
-      "saveDraft": "Save draft"
+      "saveDraft": "Save draft",
+      "unsaved": "Unsaved changes",
+      "allSaved": "All changes saved"
     },
     "lines": {
       "title": "Lines",
@@ -649,7 +651,8 @@
       "quantity": "Quantity",
       "removeLine": "Remove line {n}",
       "remove": "Remove",
-      "add": "Add line"
+      "add": "Add line",
+      "lineNo": "Line {n}"
     },
     "inbound": {
       "list": "Goods receipts",
@@ -714,7 +717,8 @@
       "noInspection": "No inspection needed",
       "awaitingQc": "Awaiting inspection",
       "released": "Released {qty}",
-      "rejected": "Rejected {qty}"
+      "rejected": "Rejected {qty}",
+      "delivery": "Delivery"
     },
     "qc": {
       "list": "Inspections",
@@ -739,13 +743,13 @@
       "passRemainingBody": "All {count} undecided lines pass in full.",
       "failRemaining": "Fail remaining ({count})",
       "scanFind": "Find by scanning a code",
-      "scanFindHint": "Scan or type the code on a lot, unit or pack label. If one open inspection has it, it opens.",
+      "scanFindHint": "Scan the QR on a label printed from this app, or type its code: a pack (e.g. PK-000004), an expiry group (PK-000004-G1), a unit (PK-000004-U3) or a lot / supplier batch number. If one open inspection has it, it opens. Supplier barcodes are not read here.",
       "scanNoneOpen": "No open inspection has {code}. Showing every inspection that ever had it.",
       "scanMany": "{count} open inspections have {code}. Showing them below.",
       "scanClear": "Show all",
       "scanInvalid": "That is not a stock code. Scan the QR on a lot, unit or pack label.",
       "scanLine": "Scan to find a line",
-      "scanLineHint": "Scan or type a label code to show its line here.",
+      "scanLineHint": "Scan the QR on a label printed from this app or type its code (pack, expiry group, unit or lot) to show its lines here.",
       "searchCode": "Search by code",
       "filter": "Show",
       "allLines": "All lines",
@@ -778,6 +782,13 @@
         "form": "On screen",
         "bulk": "All at once",
         "scan": "Scanned"
+      },
+      "result": "Result",
+      "results": {
+        "pending": "To decide",
+        "passed": "Passed",
+        "failed": "Rejected",
+        "partial": "Partly rejected"
       }
     },
     "issues": {
@@ -1347,8 +1358,8 @@
       "transfer_confirm": "Lists transfers on the way (Transfers, status In transit). Each scan confirms that a batch or unit has arrived; then receive the transfer on its page."
     },
     "howTitle": "How to use this page",
-    "how1": "Look up: scan or type any label code (batch, unit, pack, product, location or store) to see what it is, where its stock is, which documents use it and what you can do next.",
-    "how2": "Task: choose Start a task, pick the job and the document. From then on every scan does that job at once, so you can scan item after item without clicking.",
+    "how1": "Look up (default): scan or type any label code. You see what it is, where its stock is, the receipt and inspection it came from, the documents using it, and buttons for what you can do now (pass or fail QC, pick, confirm arrival, print).",
+    "how2": "Batch task (optional): when you have many items for one job, choose Batch task, pick the job and the document. Every scan then does that job at once.",
     "how3": "The document list shows only documents waiting for that job, read live from Quality control, Consumption or Transfers. If it says None waiting, create or approve the document there first.",
     "how4": "Use a handheld scanner (it types the code and presses Enter) or the device camera. In a task, scans made without a connection are kept and sent when you are back online.",
     "qcOptions": "Inspection options",
@@ -1425,7 +1436,19 @@
       "reserved": "reserved",
       "in_transit": "in transit"
     },
-    "contents": "Contents ({count})"
+    "contents": "Contents ({count})",
+    "mode": "Scan mode",
+    "modeLookup": "Look up",
+    "modeTask": "Batch task",
+    "modeLookupHint": "No task or document needed: scan any label (pack, batch, unit, product, location or store) to see what it is, where it is, where it came from and what you can do with it.",
+    "modeTaskHint": "Optional: pick one job (inspect, pick, add to a transfer, confirm arrival) and every scan does it at once, without a click per item. Works offline once started.",
+    "allStockOf": "All stock of {code}",
+    "product": "Product",
+    "name": "Name",
+    "packLabel": "Pack",
+    "unitLabel": "Unit no.",
+    "expiryLabel": "Expires",
+    "cameFrom": "Received / inspected in"
   },
   "print": {
     "codes": "Codes to print",
@@ -1469,11 +1492,63 @@
     "expires": "Exp. {date}",
     "history": "Earlier prints of {code}",
     "when": "When",
-    "reprint": "Reprint"
+    "reprint": "Reprint",
+    "codesCount": "{count} of {max}",
+    "addModes": {
+      "scan": "Scan",
+      "paste": "Type or paste",
+      "file": "From file",
+      "series": "Numbered"
+    },
+    "pasteLabel": "Codes (edit the list directly)",
+    "noCodes": "No codes yet. Scan labels, paste codes, import a file or add a numbered series.",
+    "removeCode": "Remove {code}",
+    "moreCodes": "+{count} more",
+    "clearCodes": "Clear all",
+    "settingsTitle": "Labels",
+    "layoutNames": {
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large",
+      "sheet": "A4 sheet"
+    },
+    "layoutSizes": {
+      "small": "38 × 25 mm",
+      "medium": "50 × 30 mm",
+      "large": "100 × 50 mm",
+      "sheet": "3 × 8 per page"
+    },
+    "fewer": "One copy fewer",
+    "more": "One copy more",
+    "reprintQuestion": "Printing labels again?",
+    "summary": "{codes, plural, one {1 code} other {# codes}} × {copies} = {total, plural, one {1 label} other {# labels}}"
   },
   "errorPage": {
     "title": "Something went wrong",
     "body": "The page could not be shown. Please try again. If it keeps happening, contact your administrator.",
     "retry": "Try again"
+  },
+  "table": {
+    "sortBy": "Sort by {column}",
+    "sort": "Sort",
+    "defaultOrder": "Default order",
+    "ascendingBy": "{column} (ascending)",
+    "descendingBy": "{column} (descending)",
+    "clearFilters": "Clear filters",
+    "filterBy": "Filter {column}",
+    "any": "All",
+    "from": "From",
+    "to": "To",
+    "numberHint": "A number, or a comparison such as >10, >=5, <3",
+    "numberPlaceholder": "e.g. >10",
+    "textPlaceholder": "Filter…",
+    "noMatches": "No rows match these filters.",
+    "pages": "Pages",
+    "pageSize": "Rows per page",
+    "pageInfo": "{from}–{to} of {total}",
+    "first": "First page",
+    "previous": "Previous page",
+    "next": "Next page",
+    "last": "Last page"
   }
 }

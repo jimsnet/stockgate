@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { Icon } from "../Icon";
 import { useDates, useLoad, useOpsError } from "../ops/data";
 import type { LabelBatch } from "../ops/types";
 import { ErrorBanner } from "../ops/ui";
@@ -13,6 +14,11 @@ import { QrSvg } from "./QrSvg";
 const LAYOUTS = ["small", "medium", "large", "sheet"] as const;
 type Layout = (typeof LAYOUTS)[number];
 const MAX = 500;
+/** codes shown as chips; the rest are counted */
+const CHIPS = 60;
+const ADD_MODES = ["scan", "paste", "file", "series"] as const;
+type AddMode = (typeof ADD_MODES)[number];
+const ADD_ICONS: Record<AddMode, string> = { scan: "scan", paste: "edit", file: "inbound", series: "sliders" };
 
 /** Page size per layout: label printers take one label per page; "sheet" is A4 with 3 × 8 labels. */
 const PAGE: Record<Layout, string> = {
@@ -69,6 +75,8 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
   const [batch, setBatch] = useState<LabelBatch | null>(null);
   const [printed, setPrinted] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [addMode, setAddMode] = useState<AddMode>("scan");
+  const [showReason, setShowReason] = useState(false);
   const { data: tenant } = useLoad<{ qr_uri_scheme: string | null }>("platform/v1/tenants/me");
   const scheme = tenant?.qr_uri_scheme ?? null;
   const values = split(text);
@@ -141,13 +149,63 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
   const reprintCodes = error instanceof ApiError && error.code === "REPRINT_REASON_REQUIRED" ? ((error.extras.codes as string[] | undefined) ?? []) : [];
   const unknown = error instanceof ApiError && error.code === "CODE_NOT_FOUND" ? ((error.extras.values as string[] | undefined) ?? []) : [];
 
+  const remove = (code: string) => {
+    setText(values.filter((v) => v !== code).join("\n"));
+    setBatch(null);
+  };
+  const total = values.length * copies;
+  const reasonOpen = showReason || reprintCodes.length > 0 || reason !== "";
+
   return (
     <div className="print">
-      <section className="settings-section no-print print-add" aria-labelledby="print-add-title">
-        <h2 id="print-add-title" className="section-title">
-          {t("addTitle")}
-        </h2>
-        <ScanInput label={t("scanAdd")} hint={t("scanAddHint")} onScan={scanned} />
+      <form className="print-grid no-print" onSubmit={(e) => void prepare(e)}>
+      <section className="settings-section print-codes" aria-labelledby="print-codes-title">
+        <div className="print-section-head">
+          <h2 id="print-codes-title" className="section-title">
+            <span className="step-no" aria-hidden="true">1</span> {t("codes")}
+          </h2>
+          <span className={`count-pill${values.length > MAX ? " is-over" : ""}`}>{t("codesCount", { count: values.length, max: MAX })}</span>
+        </div>
+        <div className="segmented print-tabs" role="tablist" aria-label={t("addTitle")}>
+          {ADD_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={addMode === m}
+              className={`button button-small ${addMode === m ? "button-primary" : "button-secondary"}`}
+              onClick={() => setAddMode(m)}
+            >
+              <Icon name={ADD_ICONS[m]} size={18} /> {t(`addModes.${m}`)}
+            </button>
+          ))}
+        </div>
+        <div className="print-add" role="tabpanel">
+        {addMode === "scan" ? <ScanInput label={t("scanAdd")} hint={t("scanAddHint")} onScan={scanned} /> : null}
+        {addMode === "paste" ? (
+        <div className="field">
+          <label htmlFor={ids.codes} className="field-label">
+            {t("pasteLabel")}
+          </label>
+          <textarea
+            id={ids.codes}
+            className="input input-code"
+            rows={6}
+            spellCheck={false}
+            value={text}
+            aria-describedby={`${ids.codes}-hint`}
+            aria-invalid={values.length > MAX || undefined}
+            onChange={(e) => {
+              setText(e.target.value);
+              setBatch(null);
+            }}
+          />
+          <p id={`${ids.codes}-hint`} className="field-hint">
+            {t("codesHint", { count: values.length, max: MAX })}
+          </p>
+        </div>
+        ) : null}
+        {addMode === "file" ? (
         <div className="field">
           <label htmlFor={ids.file} className="field-label">
             {t("importFile")}
@@ -168,9 +226,11 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
             {t("importHint")}
           </p>
         </div>
+        ) : null}
+        {addMode === "series" ? (
         <fieldset className="print-series">
-          <legend className="field-label">{t("seriesTitle")}</legend>
-          <div className="form-grid">
+          <legend className="visually-hidden">{t("seriesTitle")}</legend>
+          <div className="form-grid print-series-grid">
             <div className="field">
               <label htmlFor={ids.base} className="field-label">
                 {t("seriesBase")}
@@ -229,6 +289,8 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
             {t("seriesAdd", { count: seriesOk ? seriesCount : 0 })}
           </button>
         </fieldset>
+        ) : null}
+        </div>
         <div aria-live="polite" className="live">
           {addNote ? (
             <p className={`banner banner-${addNote.tone}`} role="status">
@@ -236,48 +298,60 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
             </p>
           ) : null}
         </div>
-      </section>
-      <form className="settings-section no-print" onSubmit={(e) => void prepare(e)}>
-        <div className="field">
-          <label htmlFor={ids.codes} className="field-label">
-            {t("codes")}
-            <span aria-hidden="true"> *</span>
-          </label>
-          <textarea
-            id={ids.codes}
-            className="input input-code"
-            rows={5}
-            required
-            spellCheck={false}
-            value={text}
-            aria-describedby={`${ids.codes}-hint`}
-            aria-invalid={values.length > MAX || undefined}
-            onChange={(e) => {
-              setText(e.target.value);
-              setBatch(null);
-            }}
-          />
-          <p id={`${ids.codes}-hint`} className="field-hint">
-            {t("codesHint", { count: values.length, max: MAX })}
-          </p>
-        </div>
-        <div className="form-grid">
-          <div className="field">
-            <label htmlFor={ids.layout} className="field-label">
-              {t("layout")}
-            </label>
-            <select id={ids.layout} className="select" value={layout} onChange={(e) => setLayout(e.target.value as Layout)}>
-              {LAYOUTS.map((l) => (
-                <option key={l} value={l}>
-                  {t(`layouts.${l}`)}
-                </option>
+        {values.length === 0 ? (
+          <p className="print-empty">{t("noCodes")}</p>
+        ) : (
+          <>
+            <ul className="code-chips" aria-label={t("codes")}>
+              {values.slice(0, CHIPS).map((code) => (
+                <li key={code} className="code-chip">
+                  <span className="code">{code}</span>
+                  <button type="button" className="chip-remove" aria-label={t("removeCode", { code })} title={t("removeCode", { code })} onClick={() => remove(code)}>
+                    <Icon name="close" size={14} />
+                  </button>
+                </li>
               ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor={ids.copies} className="field-label">
-              {t("copies")}
+              {values.length > CHIPS ? <li className="code-chip code-chip-more">{t("moreCodes", { count: values.length - CHIPS })}</li> : null}
+            </ul>
+            <button
+              type="button"
+              className="button button-secondary button-small print-clear"
+              onClick={() => {
+                setText("");
+                setBatch(null);
+              }}
+            >
+              <Icon name="trash" size={16} /> {t("clearCodes")}
+            </button>
+          </>
+        )}
+      </section>
+
+      <section className="settings-section print-settings" aria-labelledby="print-settings-title">
+        <h2 id="print-settings-title" className="section-title">
+          <span className="step-no" aria-hidden="true">2</span> {t("settingsTitle")}
+        </h2>
+        <fieldset className="layout-choices">
+          <legend className="field-label">{t("layout")}</legend>
+          {LAYOUTS.map((l) => (
+            <label key={l} className={`layout-choice${layout === l ? " is-selected" : ""}`}>
+              <input type="radio" name={ids.layout} value={l} checked={layout === l} onChange={() => setLayout(l)} className="visually-hidden" />
+              <span className={`layout-shape shape-${l}`} aria-hidden="true">
+                <span className="layout-qr" />
+              </span>
+              <span className="layout-name">{t(`layoutNames.${l}`)}</span>
+              <span className="cell-meta">{t(`layoutSizes.${l}`)}</span>
             </label>
+          ))}
+        </fieldset>
+        <div className="field print-copies">
+          <label htmlFor={ids.copies} className="field-label">
+            {t("copies")}
+          </label>
+          <span className="stepper">
+            <button type="button" className="button button-secondary" aria-label={t("fewer")} disabled={copies <= 1} onClick={() => setCopies((c) => Math.max(1, c - 1))}>
+              −
+            </button>
             <input
               id={ids.copies}
               type="number"
@@ -287,7 +361,13 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
               value={copies}
               onChange={(e) => setCopies(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
             />
-          </div>
+            <button type="button" className="button button-secondary" aria-label={t("more")} disabled={copies >= 20} onClick={() => setCopies((c) => Math.min(20, c + 1))}>
+              +
+            </button>
+          </span>
+        </div>
+        <details className="print-reason" open={reasonOpen} onToggle={(e) => setShowReason((e.target as HTMLDetailsElement).open)}>
+          <summary>{t("reprintQuestion")}</summary>
           <div className="field">
             <label htmlFor={ids.reason} className="field-label">
               {t("reason")}
@@ -308,7 +388,10 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
               {t("reasonHint")}
             </p>
           </div>
-        </div>
+        </details>
+        <p className="print-summary" aria-live="polite">
+          {t("summary", { codes: values.length, copies, total })}
+        </p>
         <div aria-live="polite" className="live">
           {error ? (
             <div className="banner banner-danger" role="alert">
@@ -338,16 +421,22 @@ export function PrintView({ initialCodes }: { initialCodes: string[] }) {
             </p>
           ) : null}
         </div>
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy || values.length === 0 || values.length > MAX} aria-busy={busy || undefined}>
+        <div className="form-actions print-actions">
+          <button
+            type="submit"
+            className={`button ${batch ? "button-secondary" : "button-primary"}`}
+            disabled={busy || values.length === 0 || values.length > MAX}
+            aria-busy={busy || undefined}
+          >
             {t("prepare")}
           </button>
           {batch ? (
             <button type="button" className="button button-primary" onClick={() => window.print()}>
-              {t("print", { count: batch.labels.length * batch.copies })}
+              <Icon name="print" size={18} /> {t("print", { count: batch.labels.length * batch.copies })}
             </button>
           ) : null}
         </div>
+      </section>
       </form>
 
       {batch && scheme === null ? <ErrorBanner error={new ApiError(0, "QR_SCHEME_UNKNOWN")} /> : null}

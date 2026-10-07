@@ -11,7 +11,7 @@ import { DocList } from "./DocList";
 import { SkuLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import type { Recipe } from "./types";
-import { DocStatus, ErrorBanner, Facts, Loading, Picker, skuOption, TextField, type Option } from "./ui";
+import { ErrorBanner, StatusCell, Facts, Loading, Picker, skuOption, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/recipes";
 const LIST = "/app/consumption/recipes";
@@ -49,9 +49,9 @@ export function RecipesList({ canEdit }: { canEdit: boolean }) {
               </span>
             ),
           },
-          { key: "lines", label: t("materials"), render: (r) => r.line_count },
-          { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
-          { key: "updated", label: t("updated"), render: (r) => dates.dateTime(r.updated_at) },
+          { key: "lines", label: t("materials"), render: (r) => r.line_count, filter: { kind: "number" } },
+          { key: "status", label: tc("status"), render: (r) => <StatusCell status={r.status} /> },
+          { key: "updated", label: t("updated"), render: (r) => dates.dateTime(r.updated_at), filter: { kind: "date" } },
         ]}
       />
     </>

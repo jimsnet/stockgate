@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.context import Session
 from wms_common.errors import Conflict, NotFound, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 
 from .common import (
     IfMatch,
@@ -40,6 +41,15 @@ _SELECT = (
     "SELECT s.*, u.code AS base_uom_code FROM catalog.skus s "
     "JOIN catalog.uoms u ON u.tenant_id = s.tenant_id AND u.id = s.base_uom_id"
 )
+_COLUMNS = {
+    "code": Col("s.sku_code"),
+    "name": Col("s.name"),
+    "type": Col("s.item_type", "exact"),
+    "mode": Col("s.tracking_mode", "exact"),
+    "uom": Col("u.code"),
+    "qc": Col("s.requires_qc", "exact"),
+    "status": Col("s.status", "exact"),
+}
 _TAKEN = "SKU_CODE_TAKEN"
 
 
@@ -75,11 +85,13 @@ async def list_skus(
     gtin: Annotated[
         str | None, Query(pattern=r"^[0-9]{8,14}$", description="Exact GTIN (8, 12, 13 or 14 digits)")
     ] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[SkuOut]:
-    where = ["s.tenant_id = :tenant"]
     params: dict[str, Any] = {"tenant": principal.tenant_id}
+    where = ["s.tenant_id = :tenant", *filters_sql(_COLUMNS, filters, params)]
     if q:
         where.append(
             "(s.sku_code ILIKE :q ESCAPE '\\' OR s.name ILIKE :q ESCAPE '\\' OR s.gtin ILIKE :q ESCAPE '\\')"
@@ -101,7 +113,13 @@ async def list_skus(
         where.append("s.category = :category")
         params["category"] = category
     total, rows = await count_and_rows(
-        session, _SELECT, " AND ".join(where), params, order_sql="s.sku_code", limit=limit, offset=offset
+        session,
+        _SELECT,
+        " AND ".join(where),
+        params,
+        order_sql=order_sql(_COLUMNS, sort, "s.sku_code"),
+        limit=limit,
+        offset=offset,
     )
     return Page[SkuOut](
         items=[SkuOut.model_validate(dict(r)) for r in rows], total=total, limit=limit, offset=offset

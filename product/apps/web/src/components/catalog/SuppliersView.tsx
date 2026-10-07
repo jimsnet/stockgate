@@ -39,7 +39,12 @@ export function SuppliersView({ canWrite }: { canWrite: boolean }) {
           </span>
         ),
       },
-      { key: "qr", label: t("qrProfile"), render: (r) => t(`parsers.${r.qr_profile.parser}`) },
+      {
+        key: "qr",
+        label: t("qrProfile"),
+        render: (r) => t(`parsers.${r.qr_profile.parser}`),
+        filter: { kind: "select", options: QR_PARSERS.map((p) => ({ value: p, label: t(`parsers.${p}`) })) },
+      },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
     [t],

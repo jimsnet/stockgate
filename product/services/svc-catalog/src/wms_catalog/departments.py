@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import text
 from wms_common.context import Session
 from wms_common.errors import Conflict, NotFound
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 
 from .common import (
     Admin,
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/departments", tags=["departments"])
 
 _SELECT = "SELECT * FROM catalog.departments"
 _TAKEN = "DEPARTMENT_CODE_TAKEN"
+_COLUMNS = {"code": Col("code"), "name": Col("name"), "status": Col("status", "exact")}
 
 
 @router.get("", summary="List departments")
@@ -40,11 +42,13 @@ async def list_departments(
     session: Session,
     q: TextQuery = None,
     status: StatusQuery = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[DepartmentOut]:
-    where = ["tenant_id = :tenant"]
     params: dict[str, object] = {"tenant": principal.tenant_id}
+    where = ["tenant_id = :tenant", *filters_sql(_COLUMNS, filters, params)]
     if q:
         where.append("(code ILIKE :q ESCAPE '\\' OR name ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)
@@ -52,7 +56,13 @@ async def list_departments(
         where.append("status = :status")
         params["status"] = status
     total, rows = await count_and_rows(
-        session, _SELECT, " AND ".join(where), params, order_sql="code", limit=limit, offset=offset
+        session,
+        _SELECT,
+        " AND ".join(where),
+        params,
+        order_sql=order_sql(_COLUMNS, sort, "code"),
+        limit=limit,
+        offset=offset,
     )
     items = [DepartmentOut.model_validate(dict(r)) for r in rows]
     return Page[DepartmentOut](items=items, total=total, limit=limit, offset=offset)

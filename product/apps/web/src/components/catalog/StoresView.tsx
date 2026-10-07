@@ -5,7 +5,7 @@ import { useCallback, useMemo } from "react";
 import { IconButton } from "../IconButton";
 import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues, Mode } from "./FormDialog";
-import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
+import { ResourceManager, StatusBadge, yesNoFilter, type Column } from "./ResourceManager";
 import { CODE_PATTERN, type Department, type Store, type StoreKind } from "./types";
 import { useActiveList } from "./useActiveList";
 
@@ -44,12 +44,22 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
         ),
       },
       { key: "name", label: t("name"), render: (r) => displayName("stores", r) },
-      { key: "kind", label: t("kind"), render: (r) => kindName(r.kind_code) },
-      { key: "department", label: t("department"), render: (r) => departmentName(r.department_id) },
-      { key: "allocatable", label: t("allocatable"), render: (r) => (r.allocatable ? common("yes") : common("no")) },
+      { key: "kind", label: t("kind"), render: (r) => kindName(r.kind_code), filter: { kind: "select", options: kindOptions } },
+      {
+        key: "department",
+        label: t("department"),
+        render: (r) => departmentName(r.department_id),
+        filter: { kind: "select", options: departments.map((d) => ({ value: d.id, label: d.name })) },
+      },
+      {
+        key: "allocatable",
+        label: t("allocatable"),
+        render: (r) => (r.allocatable ? common("yes") : common("no")),
+        filter: yesNoFilter(common("yes"), common("no")),
+      },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t, common, kindName, departmentName, displayName],
+    [t, common, kindName, departmentName, displayName, kindOptions, departments],
   );
 
   const fields = useMemo<FieldDef[]>(
@@ -95,7 +105,6 @@ export function StoresView({ canWrite }: { canWrite: boolean }) {
         department_id: r.department_id ?? "",
         allocatable: r.allocatable,
       })}
-      filters={[{ name: "kind_code", label: t("allKinds"), options: kindOptions }]}
       canToggle={(r) => !r.is_default}
       extraActions={(r, run) =>
         !r.is_default && r.status === "active" && r.allocatable ? (

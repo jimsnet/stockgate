@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { Icon } from "../Icon";
+import { StatusIcon } from "../StatusIcon";
+export { Pager } from "../table/DataTable";
 import { useOpsError } from "./data";
 import { WAITING } from "./types";
 
@@ -34,6 +36,12 @@ export function DocStatus({ status }: { status: string }) {
       {WAITING.has(status) ? "…" : null}
     </span>
   );
+}
+
+/** A document status in a table cell: an icon, the label on hover. */
+export function StatusCell({ status }: { status: string }) {
+  const t = useTranslations("ops.status");
+  return <StatusIcon status={status} label={t.has(status as never) ? t(status as never) : status} />;
 }
 
 export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -72,22 +80,6 @@ export function Empty({ title, body, children }: { title: string; body: string; 
       <p className="empty-body">{body}</p>
       {children}
     </div>
-  );
-}
-
-export function Pager({ total, offset, size, onChange }: { total: number; offset: number; size: number; onChange: (n: number) => void }) {
-  const t = useTranslations("catalog.common");
-  if (total <= size) return null;
-  return (
-    <nav className="pager" aria-label={t("pages")}>
-      <button type="button" className="button button-secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - size))}>
-        {t("previous")}
-      </button>
-      <span>{t("pageInfo", { from: offset + 1, to: Math.min(offset + size, total), total })}</span>
-      <button type="button" className="button button-secondary" disabled={offset + size >= total} onClick={() => onChange(offset + size)}>
-        {t("next")}
-      </button>
-    </nav>
   );
 }
 
@@ -183,13 +175,14 @@ interface PickerProps {
   required?: boolean;
   disabled?: boolean;
   hint?: string;
+  className?: string;
 }
 
 /**
  * Type-to-search select for long lists (SKUs, facilities). Arrow keys move, Enter picks, Escape closes; the
  * list is an ARIA listbox owned by the input (combobox pattern).
  */
-export function Picker({ label, value, onChange, resource, toOption, query, required, disabled, hint }: PickerProps) {
+export function Picker({ label, value, onChange, resource, toOption, query, required, disabled, hint, className }: PickerProps) {
   const id = useId();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -234,7 +227,7 @@ export function Picker({ label, value, onChange, resource, toOption, query, requ
   }
 
   return (
-    <div className="field picker">
+    <div className={`field picker${className ? ` ${className}` : ""}`}>
       <label htmlFor={id} className="field-label">
         {label}
         {required ? <span aria-hidden="true"> *</span> : null}
@@ -331,6 +324,7 @@ export function TextField({
   required,
   wide,
   type = "text",
+  className,
 }: {
   label: string;
   value: string;
@@ -342,10 +336,11 @@ export function TextField({
   /** a row of its own in a line card */
   wide?: boolean;
   type?: "text" | "date" | "number";
+  className?: string;
 }) {
   const id = useId();
   return (
-    <div className={wide ? "field field-row" : "field"}>
+    <div className={["field", wide ? "field-row" : "", className ?? ""].filter(Boolean).join(" ")}>
       <label htmlFor={id} className="field-label">
         {label}
         {required ? <span aria-hidden="true"> *</span> : null}

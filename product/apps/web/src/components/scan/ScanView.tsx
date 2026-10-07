@@ -4,8 +4,12 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, ApiError, type Paged } from "@/lib/api";
-import { isQuantity, newKey, useOpsError, useQty } from "../ops/data";
-import { QC_REASONS, type Resolved, type ResolvedAction, type ScanAction, type ScanResult } from "../ops/types";
+import { Icon } from "../Icon";
+import { isQuantity, newKey, useLoad, useOpsError, useQty } from "../ops/data";
+import { stockHref } from "../ops/inventoryUrl";
+import { DocLink, TraceButton } from "../ops/StockLinks";
+import { QC_REASONS, type Resolved, type ResolvedAction, type ScanAction, type ScanResult, type StockRow } from "../ops/types";
+import { StatusIcon } from "../StatusIcon";
 import { useCamera } from "./camera";
 import { parseValue } from "./parse";
 import * as queue from "./queue";
@@ -288,7 +292,7 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
         </p>
       ) : null}
 
-      <TaskBar task={task} onChange={setTask} canQc={canQc} canOperate={canOperate} />
+      <ModeBar task={task} onChange={setTask} canQc={canQc} canOperate={canOperate} />
 
       {task?.action === "qc" ? (
         <div className="toolbar toolbar-wrap" role="group" aria-label={t("qcOptions")}>
@@ -433,62 +437,92 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
           </ol>
         )}
       </section>
+      <HowTo />
     </div>
   );
 }
 
-function TaskBar({ task, onChange, canQc, canOperate }: { task: Task | null; onChange: (t: Task | null) => void; canQc: boolean; canOperate: boolean }) {
+/**
+ * Look up (the default) needs nothing chosen: any scan shows what the code is and offers what can be done.
+ * A batch task is optional, for scanning many items into one job without a click per item (and offline).
+ */
+function ModeBar({ task, onChange, canQc, canOperate }: { task: Task | null; onChange: (t: Task | null) => void; canQc: boolean; canOperate: boolean }) {
   const t = useTranslations("scan");
   const [choosing, setChoosing] = useState(false);
-  if (task) {
-    return (
-      <div className="banner banner-info scan-task" role="status">
-        <span>
-          <strong>{t(`tasks.${task.action}`)}</strong>
-          {task.id ? (
-            <>
-              {" · "}
-              <span className="code">{task.number ?? "…"}</span>
-            </>
-          ) : (
-            ` · ${t("anyInspection")}`
-          )}
-        </span>
-        <button type="button" className="button button-secondary button-small" onClick={() => onChange(null)}>
-          {t("endTask")}
-        </button>
-      </div>
-    );
-  }
-  return choosing ? (
-    <TaskPicker
-      canQc={canQc}
-      canOperate={canOperate}
-      onPick={(next) => {
-        setChoosing(false);
-        onChange(next);
-      }}
-      onCancel={() => setChoosing(false)}
-    />
-  ) : (
-    <>
-      <div className="toolbar">
-        <p className="field-hint">{t("lookupMode")}</p>
-        <div className="toolbar-spacer" />
-        <button type="button" className="button button-secondary" onClick={() => setChoosing(true)}>
-          {t("startTask")}
-        </button>
-      </div>
-      <details className="scan-how">
-        <summary>{t("howTitle")}</summary>
-        <ol>
-          <li>{t("how1")}</li>
-          <li>{t("how2")}</li>
-          <li>{t("how3")}</li>
-          <li>{t("how4")}</li>
-        </ol>
-      </details>
-    </>
+  const batch = task !== null || choosing;
+  const canTask = canQc || canOperate;
+  return (
+    <div className="scan-mode">
+      {canTask ? (
+        <div className="segmented" role="radiogroup" aria-label={t("mode")}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!batch}
+            className={`button button-small ${batch ? "button-secondary" : "button-primary"}`}
+            onClick={() => {
+              setChoosing(false);
+              onChange(null);
+            }}
+          >
+            <Icon name="scan" size={18} /> {t("modeLookup")}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={batch}
+            className={`button button-small ${batch ? "button-primary" : "button-secondary"}`}
+            onClick={() => setChoosing(true)}
+          >
+            <Icon name="check" size={18} /> {t("modeTask")}
+          </button>
+        </div>
+      ) : null}
+      <p className="field-hint">{batch ? t("modeTaskHint") : t("modeLookupHint")}</p>
+      {task ? (
+        <div className="banner banner-info scan-task" role="status">
+          <span>
+            <strong>{t(`tasks.${task.action}`)}</strong>
+            {task.id ? (
+              <>
+                {" · "}
+                <span className="code">{task.number ?? "…"}</span>
+              </>
+            ) : (
+              ` · ${t("anyInspection")}`
+            )}
+          </span>
+          <button type="button" className="button button-secondary button-small" onClick={() => onChange(null)}>
+            {t("endTask")}
+          </button>
+        </div>
+      ) : choosing ? (
+        <TaskPicker
+          canQc={canQc}
+          canOperate={canOperate}
+          onPick={(next) => {
+            setChoosing(false);
+            onChange(next);
+          }}
+          onCancel={() => setChoosing(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function HowTo() {
+  const t = useTranslations("scan");
+  return (
+    <details className="scan-how">
+      <summary>{t("howTitle")}</summary>
+      <ol>
+        <li>{t("how1")}</li>
+        <li>{t("how2")}</li>
+        <li>{t("how3")}</li>
+        <li>{t("how4")}</li>
+      </ol>
+    </details>
   );
 }
 
@@ -576,6 +610,25 @@ function TaskPicker({ canQc, canOperate, onPick, onCancel }: { canQc: boolean; c
   );
 }
 
+function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const k = key(item);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
 function ResolvedCard({
   r,
   busy,
@@ -590,21 +643,44 @@ function ResolvedCard({
   const t = useTranslations("scan");
   const qty = useQty();
   const [reason, setReason] = useState("");
-  const title = r.sku ? `${r.sku.code} · ${r.sku.name}` : (r.name ?? r.code);
   const qcAction = r.actions.find((a) => a.action === "qc");
+  const isStock = r.target === "item";
+  const { data: origin } = useLoad<Paged<StockRow>>(isStock ? "inventory/v1/stock" : null, { q: r.code, limit: 20 });
+  const mine = (origin?.items ?? []).filter((s) => s.code === r.code || s.pack_code === r.code);
+  const sources = uniqueBy(mine, (s) => `${s.source_id}-${s.qc_document_id}`).filter((s) => s.source_id || s.qc_document_id);
   return (
     <section className="settings-section resolved" aria-labelledby="resolved-title">
-      <h2 id="resolved-title" className="section-title">
-        <span className="code">{r.code}</span> <span className="badge badge-muted">{t(`kinds.${r.kind}` as never)}</span>
-      </h2>
-      <p>{title}</p>
-      {r.pack_code || r.expiry_date || r.unit_index ? (
-        <p className="cell-meta">
-          {[r.pack_code ? t("pack", { code: r.pack_code }) : null, r.unit_index ? t("unit", { n: r.unit_index }) : null, r.expiry_date ? t("expires", { date: r.expiry_date }) : null]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      ) : null}
+      <div className="resolved-head">
+        <h2 id="resolved-title" className="section-title">
+          <span className="code">{r.code}</span> <span className="badge badge-muted">{t(`kinds.${r.kind}` as never)}</span>
+        </h2>
+        <span className="row-actions">
+          {isStock && r.kind !== "pack" ? <TraceButton id={r.id} code={r.code} /> : null}
+          {r.sku ? (
+            <Link href={stockHref({ sku: { id: r.sku.id, label: r.sku.code } })} className="button button-secondary button-small">
+              {t("allStockOf", { code: r.sku.code })}
+            </Link>
+          ) : null}
+        </span>
+      </div>
+      <dl className="facts">
+        {r.sku ? <Fact label={t("product")}>{`${r.sku.code} · ${r.sku.name}`}</Fact> : r.name ? <Fact label={t("name")}>{r.name}</Fact> : null}
+        {r.pack_code ? <Fact label={t("packLabel")}>{r.pack_code}</Fact> : null}
+        {r.unit_index ? <Fact label={t("unitLabel")}>{r.unit_index}</Fact> : null}
+        {r.expiry_date ? <Fact label={t("expiryLabel")}>{r.expiry_date}</Fact> : null}
+        {sources.length > 0 ? (
+          <Fact label={t("cameFrom")}>
+            <span className="cell-stack">
+              {sources.map((s) => (
+                <span key={`${s.source_id}-${s.qc_document_id}`} className="cell-stack">
+                  {s.source_id ? <DocLink type={s.source_type} id={s.source_id} number={s.source_number} /> : null}
+                  {s.qc_document_id ? <DocLink type="quality_inspection" id={s.qc_document_id} number={s.qc_number} /> : null}
+                </span>
+              ))}
+            </span>
+          </Fact>
+        ) : null}
+      </dl>
 
       <div className="row-actions resolved-actions">
         {qcAction && canQc ? (
@@ -659,7 +735,9 @@ function ResolvedCard({
                 <td data-label={t("place")} className="code">
                   {p.facility_code} / {p.store_code}
                 </td>
-                <td data-label={t("qcStatus")}>{t(`qc.${p.qc_status}` as never)}</td>
+                <td data-label={t("qcStatus")}>
+                  <StatusIcon status={p.qc_status} label={t(`qc.${p.qc_status}` as never)} />
+                </td>
                 <td data-label={t("quantity")}>
                   {qty(p.quantity)} {r.sku?.uom ?? ""}
                 </td>

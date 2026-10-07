@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import text
 from wms_common.context import Session
 from wms_common.errors import Conflict, NotFound
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 
 from .common import (
     Admin,
@@ -32,6 +33,12 @@ router = APIRouter(prefix="/uoms", tags=["units of measure"])
 
 _SELECT = "SELECT * FROM catalog.uoms"
 _TAKEN = "UOM_CODE_TAKEN"
+_COLUMNS = {
+    "code": Col("code"),
+    "name": Col("name"),
+    "decimals": Col("decimal_places", "number"),
+    "status": Col("status", "exact"),
+}
 
 
 @router.get("", summary="List units of measure")
@@ -40,11 +47,13 @@ async def list_uoms(
     session: Session,
     q: TextQuery = None,
     status: StatusQuery = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 100,
     offset: OffsetQuery = 0,
 ) -> Page[UomOut]:
-    where = ["tenant_id = :tenant"]
     params: dict[str, object] = {"tenant": principal.tenant_id}
+    where = ["tenant_id = :tenant", *filters_sql(_COLUMNS, filters, params)]
     if q:
         where.append("(code ILIKE :q ESCAPE '\\' OR name ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)
@@ -52,7 +61,13 @@ async def list_uoms(
         where.append("status = :status")
         params["status"] = status
     total, rows = await count_and_rows(
-        session, _SELECT, " AND ".join(where), params, order_sql="code", limit=limit, offset=offset
+        session,
+        _SELECT,
+        " AND ".join(where),
+        params,
+        order_sql=order_sql(_COLUMNS, sort, "code"),
+        limit=limit,
+        offset=offset,
     )
     return Page[UomOut](
         items=[UomOut.model_validate(dict(r)) for r in rows], total=total, limit=limit, offset=offset

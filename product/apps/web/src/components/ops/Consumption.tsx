@@ -12,7 +12,7 @@ import type { Sku } from "../catalog/types";
 import { SkuLink, StockCodeLink, TraceLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import type { Issue, PlaceStep, Recipe, Requirements, WorkflowSettings } from "./types";
-import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
+import { ConfirmButton, ErrorBanner, StatusCell, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/issues";
 const RECIPES = "workflow/v1/recipes";
@@ -47,7 +47,7 @@ export function IssuesList({ canWrite }: { canWrite: boolean }) {
       number={(r) => r.number}
       columns={[
         { key: "number", label: tc("number"), render: (r) => r.number },
-        { key: "status", label: tc("status"), render: (r) => <DocStatus status={r.status} /> },
+        { key: "status", label: tc("status"), render: (r) => <StatusCell status={r.status} /> },
         { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
         {
           key: "makes",
@@ -55,9 +55,9 @@ export function IssuesList({ canWrite }: { canWrite: boolean }) {
           render: (r) => (r.produce_sku_code ? <span>{qty(r.produce_quantity)} <span className="code">{r.produce_sku_code}</span></span> : "—"),
         },
         { key: "cc", label: t("costCenter"), render: (r) => r.cost_center ?? "—" },
-        { key: "needed", label: t("neededBy"), render: (r) => dates.date(r.needed_by) },
-        { key: "lines", label: tc("lines"), render: (r) => r.line_count },
-        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at) },
+        { key: "needed", label: t("neededBy"), render: (r) => dates.date(r.needed_by), filter: { kind: "date" } },
+        { key: "lines", label: tc("lines"), render: (r) => r.line_count, filter: { kind: "number" } },
+        { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at), filter: { kind: "date" } },
       ]}
     />
   );

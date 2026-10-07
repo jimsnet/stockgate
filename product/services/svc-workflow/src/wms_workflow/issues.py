@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import Conflict, Forbidden, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
@@ -558,6 +559,24 @@ async def create_issue(
     return _respond(response, await _out(session, row))
 
 
+_LINE_COUNT = (
+    "(SELECT count(*) FROM workflow.issue_lines l WHERE l.tenant_id = x.tenant_id AND l.issue_id = x.id)"
+)
+_COLUMNS = {
+    "number": Col("x.number"),
+    "status": Col("x.status", "exact"),
+    "facility": Col("f.code"),
+    "makes": Col(
+        "(SELECT ps.sku_code FROM workflow.skus ps "
+        "WHERE ps.tenant_id = x.tenant_id AND ps.id = x.produce_sku_id)"
+    ),
+    "cc": Col("x.cost_center"),
+    "needed": Col("x.needed_by", "date"),
+    "lines": Col(_LINE_COUNT, "number"),
+    "created": Col("x.created_at", "date"),
+}
+
+
 @router.get("/issues", summary="Stock issues, newest first")
 async def list_issues(
     principal: Reader,
@@ -565,11 +584,14 @@ async def list_issues(
     status: Status | None = None,
     facility_id: FacilityQuery = None,
     q: Annotated[str | None, Query(max_length=100, description="Number or cost center")] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[IssueSummary]:
     params: dict[str, Any] = {"t": principal.tenant_id}
     where = ["x.tenant_id = :t", scope_sql(principal, "f.path", params)]
+    where += filters_sql(_COLUMNS, filters, params)
     if status is not None:
         where.append("x.status = :status")
         params["status"] = status
@@ -587,9 +609,9 @@ async def list_issues(
     rows = (
         await session.execute(
             text(
-                "SELECT x.*, f.code AS facility_code, (SELECT count(*) FROM workflow.issue_lines l "  # noqa: S608
-                f"WHERE l.tenant_id = x.tenant_id AND l.issue_id = x.id) AS line_count, {_PRODUCE_SQL} "
-                f"{body} ORDER BY x.created_at DESC, x.number DESC LIMIT :_l OFFSET :_o"
+                f"SELECT x.*, f.code AS facility_code, {_LINE_COUNT} AS line_count, {_PRODUCE_SQL} "  # noqa: S608
+                f"{body} ORDER BY {order_sql(_COLUMNS, sort, 'x.created_at DESC, x.number DESC')} "
+                "LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
         )

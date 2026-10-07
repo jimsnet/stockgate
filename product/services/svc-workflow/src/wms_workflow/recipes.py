@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.context import Session
 from wms_common.errors import Conflict, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from .common import (
@@ -328,6 +329,20 @@ def _respond(response: Response, out: RecipeOut) -> RecipeOut:
 # --- endpoints ---------------------------------------------------------------------------------------
 
 
+_COLUMNS = {
+    "code": Col("r.code"),
+    "name": Col("r.name"),
+    "makes": Col("concat_ws(' ', s.sku_code, s.name)"),
+    "lines": Col(
+        "(SELECT count(*) FROM workflow.recipe_lines l "
+        "WHERE l.tenant_id = r.tenant_id AND l.recipe_id = r.id)",
+        "number",
+    ),
+    "status": Col("r.status", "exact"),
+    "updated": Col("r.updated_at", "date"),
+}
+
+
 @router.get("/recipes", summary="Recipes, by code")
 async def list_recipes(
     principal: Reader,
@@ -335,11 +350,13 @@ async def list_recipes(
     status: RecipeStatus | None = None,
     output_sku_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=100, description="Code, name or product")] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[RecipeSummary]:
     params: dict[str, Any] = {"t": principal.tenant_id}
-    where = ["r.tenant_id = :t"]
+    where = ["r.tenant_id = :t", *filters_sql(_COLUMNS, filters, params)]
     if status is not None:
         where.append("r.status = :status")
         params["status"] = status
@@ -363,7 +380,10 @@ async def list_recipes(
         )
     ).scalar_one()
     rows = await session.execute(
-        text(f"{_SUMMARY_SQL} WHERE {condition} ORDER BY r.code LIMIT :_l OFFSET :_o"),  # noqa: S608
+        text(
+            f"{_SUMMARY_SQL} WHERE {condition} "  # noqa: S608
+            f"ORDER BY {order_sql(_COLUMNS, sort, 'r.code')} LIMIT :_l OFFSET :_o"
+        ),
         {**params, "_l": limit, "_o": offset},
     )
     items = [RecipeSummary.model_validate(_summary(r)) for r in rows.mappings()]

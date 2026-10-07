@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import Forbidden, ProblemError
+from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_sql
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
@@ -474,6 +475,20 @@ async def create_receipt(
     return _respond(response, await _out(session, row))
 
 
+_LINE_COUNT = (
+    "(SELECT count(*) FROM workflow.receipt_lines l WHERE l.tenant_id = r.tenant_id AND l.receipt_id = r.id)"
+)
+_COLUMNS = {
+    "number": Col("r.number"),
+    "status": Col("r.status", "exact"),
+    "facility": Col("f.code"),
+    "supplier": Col("concat_ws(' ', sup.code, sup.name)"),
+    "ref": Col("r.source_ref"),
+    "lines": Col(_LINE_COUNT, "number"),
+    "created": Col("r.created_at", "date"),
+}
+
+
 @router.get("/receipts", summary="Inbound receipts, newest first")
 async def list_receipts(
     principal: Reader,
@@ -484,11 +499,14 @@ async def list_receipts(
     q: Annotated[
         str | None, Query(max_length=100, description="Number, source reference or supplier")
     ] = None,
+    sort: SortQuery = None,
+    filters: FilterQuery = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[ReceiptSummary]:
     params: dict[str, Any] = {"t": principal.tenant_id}
     where = ["r.tenant_id = :t", scope_sql(principal, "f.path", params)]
+    where += filters_sql(_COLUMNS, filters, params)
     if status is not None:
         where.append("r.status = :status")
         params["status"] = status
@@ -514,9 +532,9 @@ async def list_receipts(
         await session.execute(
             text(
                 "SELECT r.*, f.code AS facility_code, sup.code AS supplier_code, sup.name AS supplier_name, "  # noqa: S608
-                "(SELECT count(*) FROM workflow.receipt_lines l "
-                "WHERE l.tenant_id = r.tenant_id AND l.receipt_id = r.id) AS line_count "
-                f"{body} ORDER BY r.created_at DESC, r.number DESC LIMIT :_l OFFSET :_o"
+                f"{_LINE_COUNT} AS line_count "
+                f"{body} ORDER BY {order_sql(_COLUMNS, sort, 'r.created_at DESC, r.number DESC')} "
+                "LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
         )
