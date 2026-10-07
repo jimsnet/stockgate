@@ -51,6 +51,11 @@ async def test_a_raw_batch_is_traced_to_finished_goods_and_back(env: Env) -> Non
     await env.ok("qc", [{**at(bolt), "decision": "fail"}], **doc("quality_inspection", "QC-000001"))
     nut = (await receive(env, NUT, "50", "N-1", "RC-000002"))["stock_items"][0]["id"]
 
+    by_receipt = (await env.get("/stock-items", document_id=received["document_id"])).json()["items"]
+    assert [
+        (i["code"], i["received"], i["on_hand"], i["on_hand_failed"], i["source_id"]) for i in by_receipt
+    ] == [("B-1", "100.000000", "100.000000", "10.000000", received["document_id"])]
+
     stock = (await env.get("/stock", sku_id=BOLT)).json()["items"]
     by_status = {s["qc_status"]: s for s in stock}
     assert by_status["failed"]["source_number"] == "RC-000001"

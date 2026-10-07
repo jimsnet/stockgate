@@ -31,7 +31,7 @@ async def test_a_supplier_code_names_one_pack(env: Env) -> None:
     [entry] = result["supplier_codes"]
     [pack] = result["packs"]
     assert (entry["pack_id"], entry["pack_code"], entry["supplier_id"]) == (pack["id"], pack["code"], ACME)
-    assert entry["stock_item_code"] == f"{pack['code']}-1"
+    assert entry["stock_item_code"] == f"{pack['code']}-U1"
     assert entry["override_reason"] is None
 
     split = await env.tx(

@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 import type { Option } from "./ui";
 
 const BASE = "/app/inventory";
+const QC = ["passed", "pending", "failed"] as const;
 
 /** What the inventory page shows; kept in its address so a drill-down can be linked to and undone with Back. */
 export interface InventoryState {
@@ -14,6 +15,8 @@ export interface InventoryState {
   store_id: string;
   /** stock code search on the batches tab, and the search on the traceability tab */
   code: string;
+  /** QC status filter on the batches tab */
+  qc: "" | "passed" | "pending" | "failed";
   /** the stock item traced on the traceability tab */
   item: Option | null;
 }
@@ -35,6 +38,7 @@ function toSearch(s: Partial<InventoryState>): string {
   }
   if (s.store_id) p.set("store", s.store_id);
   if (s.code) p.set("code", s.code);
+  if (s.tab === "stock" && s.qc) p.set("qc", s.qc);
   const query = p.toString();
   return query ? `${BASE}?${query}` : BASE;
 }
@@ -60,6 +64,7 @@ export function useInventoryUrl() {
       facility: option(search.get("facility"), search.get("facility_code")),
       store_id: search.get("store") ?? "",
       code: search.get("code") ?? "",
+      qc: QC.find((q) => q === search.get("qc")) ?? "",
     }),
     [search],
   );

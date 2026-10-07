@@ -536,7 +536,9 @@ async def create_issue(
                     **_plan_values(plan),
                     "t": principal.tenant_id,
                     "id": issue_id,
-                    "n": await docs.next_number(session, principal.tenant_id, DOC),
+                    "n": await docs.next_number(
+                        session, principal.tenant_id, DOC, production=body.produce is not None
+                    ),
                     "f": body.facility_id,
                     "s": body.store_id,
                     "strategy": body.strategy,

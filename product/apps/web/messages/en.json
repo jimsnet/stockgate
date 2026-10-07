@@ -143,7 +143,7 @@
       "emptyBody": "Organisation, user and branding settings will be managed here."
     },
     "operations": {
-      "description": "How stock moves through the organisation: approvals and controls, departments and store kinds.",
+      "description": "How stock moves through the organisation: approvals and controls, code numbering, departments and store kinds.",
       "emptyTitle": "Operations settings",
       "emptyBody": "Approvals, departments and store kinds are managed here."
     }
@@ -283,7 +283,8 @@
       "regional": "Language and time zone",
       "workflow": "Approvals and controls",
       "themes": "Themes",
-      "operationsLabel": "Operations settings sections"
+      "operationsLabel": "Operations settings sections",
+      "numbering": "Code numbering"
     },
     "facilities": {
       "listLabel": "Locations",
@@ -672,7 +673,7 @@
       "blockSize": "Units per pack",
       "postedAt": "Posted",
       "received": "Received stock",
-      "receivedHint": "Codes created: {count}. Print their labels and attach them before the stock is moved.",
+      "receivedHint": "Every code this receipt created, with its inspection result and what is left of it. Labels to print: {count}. Attach them before the stock is moved.",
       "printLabels": "Print labels",
       "openInspection": "Open the inspection",
       "supplier": "Supplier",
@@ -706,7 +707,14 @@
       "qcReadyBadge": "Ready to use",
       "qcReadyHint": "No inspection needed: after posting, this stock can be issued and moved at once.",
       "made": "Manufacture date",
-      "expiryHint": "Leave empty to count {days} days of shelf life from the manufacture date (or from today if it is not given)."
+      "expiryHint": "Leave empty to count {days} days of shelf life from the manufacture date (or from today if it is not given).",
+      "receivedQty": "Received",
+      "quality": "Inspection result",
+      "onHandNow": "On hand now",
+      "noInspection": "No inspection needed",
+      "awaitingQc": "Awaiting inspection",
+      "released": "Released {qty}",
+      "rejected": "Rejected {qty}"
     },
     "qc": {
       "list": "Inspections",
@@ -1004,8 +1012,7 @@
       "soonBadge": "Soon",
       "batchUnit": "Batch / unit no.",
       "made": "Manufactured",
-      "unitOf": "Unit {n} of {pack}",
-      "packOf": "Pack {pack}",
+      "unitOf": "Unit {n} of pack {pack}",
       "batchOf": "Batch {code}",
       "supplierBatch": "Supplier batch",
       "supplierBatchOf": "Supplier batch {code}",
@@ -1031,7 +1038,9 @@
         "stock_issue": "Stock issue",
         "transfer": "Transfer",
         "other": "Document"
-      }
+      },
+      "groupOf": "Expiry group {part} of pack {pack}",
+      "showRejected": "Show the rejected batches of {code}"
     },
     "overview": {
       "figures": "Key figures",
@@ -1164,7 +1173,8 @@
       "EXPIRY_BEFORE_MANUFACTURE": "The expiry date is before the manufacture date.",
       "LOT_MANUFACTURE_MISMATCH": "This batch already exists with another manufacture date.",
       "NOT_PRODUCTION": "Only an issue raised to make a product can record what was made.",
-      "OUTPUT_PENDING": "The last output is still being recorded. Try again in a moment."
+      "OUTPUT_PENDING": "The last output is still being recorded. Try again in a moment.",
+      "PREFIX_DUPLICATE": "Two stages cannot use the same prefix. Give each stage its own."
     },
     "recipes": {
       "list": "Recipes",
@@ -1243,6 +1253,65 @@
         "transfer_in": "Received by transfer",
         "adjustment": "Adjusted",
         "serialize": "Split into units"
+      }
+    },
+    "numbering": {
+      "intro": "Every document and stock code follows one naming convention: a short prefix that says what it is, then a running number. Change a prefix here to match your own conventions.",
+      "saved": "Saved. New codes use these prefixes.",
+      "stage": "Stage",
+      "prefix": "Prefix",
+      "prefixOrMarker": "Prefix or marker",
+      "example": "Example",
+      "duplicate": "Another stage already uses this.",
+      "prefixRule": "1 to 6 capital letters or digits, starting with a letter.",
+      "markerRule": "1 to 3 capital letters.",
+      "appliesFromNow": "Changes apply to codes created from now on. Codes already printed keep their names.",
+      "lastChanged": "Last changed {when}",
+      "saving": "Saving…",
+      "save": "Save",
+      "documents": {
+        "title": "Documents",
+        "intro": "Each document gets its prefix and a six-digit number.",
+        "receipt": {
+          "label": "Inbound receipt",
+          "hint": "Goods received from a supplier"
+        },
+        "inspection": {
+          "label": "Quality inspection",
+          "hint": "Checks received or produced stock"
+        },
+        "issue": {
+          "label": "Stock issue",
+          "hint": "Stock used by a department"
+        },
+        "production": {
+          "label": "Production",
+          "hint": "Materials used to make a product; also names the output batch"
+        },
+        "transfer": {
+          "label": "Transfer",
+          "hint": "Stock moved between stores"
+        }
+      },
+      "stock": {
+        "title": "Stock codes",
+        "intro": "The codes printed on labels. Groups and units take the code of their pack plus a marker and number.",
+        "pack": {
+          "label": "Pack",
+          "hint": "A box or pallet received as one"
+        },
+        "group": {
+          "label": "Expiry group",
+          "hint": "Part of a pack sharing one expiry date"
+        },
+        "unit": {
+          "label": "Unit",
+          "hint": "One serialised item in a pack"
+        },
+        "lot": {
+          "label": "Batch (generated)",
+          "hint": "When the supplier gives no batch number; uses the receiving date"
+        }
       }
     }
   },

@@ -151,7 +151,7 @@ inventory.stores     (tenant_id, id, code, name, kind_code, allocatable, is_defa
 ```sql
 inventory.packs (
   tenant_id, id, sku_id,
-  code TEXT NOT NULL,                  -- base code B (P-000123); units are B-1..B-N, groups B-G1..
+  code TEXT NOT NULL,                  -- base code B (PK-000123); units are B-U1..B-UN, groups B-G1..
   received_quantity NUMERIC(18,6) NOT NULL CHECK (received_quantity > 0),
   transaction_id UUID NOT NULL, received_at TIMESTAMPTZ NOT NULL,
   UNIQUE (tenant_id, code)
@@ -235,9 +235,17 @@ inventory.transit (
 );
 
 inventory.code_counters (tenant_id, name, value)   -- tenant-wide pack and lot code sequences
+inventory.numbering (tenant_id PK, formats JSONB /* pack, group, unit, lot */, version, updated_by, updated_at)
 ```
 
-**Defaults chosen by the owner (changeable).** Pack codes are tenant-wide (`P-000123`). When a receipt gives no lot code, one is generated as `L-YYYYMMDD-NNN`. When it gives no expiry, the expiry is the receipt date plus the SKU's `shelf_life_days`. Expired stock stays on hand but is never allocatable, reservable or consumable.
+**Code naming convention (per tenant, admin-editable at Operations settings → Code numbering).** Every code is a
+prefix that says what it is plus a running number. Stock codes: pack `PK-000123`, its expiry groups
+`PK-000123-G1`, its serialised units `PK-000123-U1`, generated batches `LT-YYYYMMDD-NNN`; documents are listed
+under workflow below. No row in `inventory.numbering` means these defaults. A change applies to codes created
+afterwards; existing codes keep their names, so code never parses a code to find its pack (`stock_items.pack_id`
+and `unit_index` say it). Pack and batch prefixes must differ, as must group and unit markers.
+
+**Defaults chosen by the owner (changeable).** Pack codes are tenant-wide. When a receipt gives no lot code, one is generated as above. When it gives no expiry, the expiry is the receipt date plus the SKU's `shelf_life_days`. Expired stock stays on hand but is never allocatable, reservable or consumable.
 
 ### workflow
 
@@ -249,7 +257,10 @@ is applied only when it carries that key.
 ```sql
 -- local copy of catalog master data, fed by wms.catalog.events (newer version wins)
 workflow.uoms / skus / facilities (path COLLATE "C") / stores
-workflow.code_counters (tenant_id, name, value);          -- document numbers RC-/QC-/IS-/TR-000001
+workflow.code_counters (tenant_id, name, value);          -- document numbers RC-/QC-/IS-/PR-/TR-000001
+workflow.numbering (tenant_id PK, prefixes JSONB, version, updated_by, updated_at);
+  -- receipt RC, inspection QC, stock issue IS, production PR (also the default output batch code), transfer TR;
+  -- all five must differ; a change applies to new numbers only
 workflow.inbox (...);                                     -- consumed event ids
 
 workflow.receipts (... status draft|posting|posted|cancelled, facility_id, store_id, source_ref, notes,

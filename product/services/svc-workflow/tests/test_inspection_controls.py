@@ -83,6 +83,9 @@ async def test_deciding_the_rest_checks_the_count_and_everything_is_audited(env:
     page = ok(await env.get(f"{path}/lines", decided=True, q="P-5", limit=1))
     assert (page["total"], page["items"][0]["code"]) == (3, "P-5-0001")
     assert ok(await env.get(f"{path}/lines", decided=False))["total"] == 0
+    first, *_, last = done["lines"]
+    picked = ok(await env.get(f"{path}/lines", stock_item_id=[first["stock_item_id"], last["stock_item_id"]]))
+    assert [line["line_no"] for line in picked["items"]] == [first["line_no"], last["line_no"]]
 
 
 async def test_scanning_decides_a_line_or_a_whole_pack(env: Env) -> None:

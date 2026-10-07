@@ -133,10 +133,17 @@ class StockItemOut(BaseModel):
     sku_code: str
     sku_name: str
     uom_code: str
+    pack_id: UUID | None
     pack_code: str | None
+    unit_index: int | None
     expiry_date: date | None
+    # brought in by the document asked for (``document_id``), else by all receipts and production
+    received: Qty
     on_hand: Qty
+    on_hand_pending: Qty
+    on_hand_failed: Qty
     source_type: str | None
+    source_id: UUID | None
     source_number: str | None
 
 
@@ -428,14 +435,23 @@ async def list_stock_items(
     session: Session,
     q: Annotated[str | None, Query(max_length=100)] = None,
     sku_id: UUID | None = None,
+    document_id: Annotated[
+        UUID | None, Query(description="Only what this receipt or production issue brought in")
+    ] = None,
     limit: LimitQuery = 50,
     offset: OffsetQuery = 0,
 ) -> Page[StockItemOut]:
-    params: dict[str, Any] = {"t": principal.tenant_id}
+    params: dict[str, Any] = {"t": principal.tenant_id, "doc": document_id}
     where = ["i.tenant_id = :t", _in_scope_sql(principal, params)]
     if sku_id is not None:
         where.append("i.sku_id = :sku")
         params["sku"] = sku_id
+    arrival = (
+        "e.tenant_id = i.tenant_id AND e.stock_item_id = i.id AND e.direction = 'in' "
+        "AND e.kind IN ('receipt', 'production') AND (CAST(:doc AS uuid) IS NULL OR e.document_id = :doc)"
+    )
+    if document_id is not None:
+        where.append(f"EXISTS (SELECT 1 FROM inventory.ledger_entries e WHERE {arrival})")  # noqa: S608
     if q:
         params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         where.append(
@@ -445,11 +461,15 @@ async def list_stock_items(
             "AND c.code ILIKE :q ESCAPE '\\'))"
         )
     body = (
-        "FROM inventory.stock_items i "
+        "FROM inventory.stock_items i "  # noqa: S608
         "JOIN inventory.skus k ON k.tenant_id = i.tenant_id AND k.id = i.sku_id "
         "LEFT JOIN inventory.packs p ON p.tenant_id = i.tenant_id AND p.id = i.pack_id "
         "LEFT JOIN inventory.transactions src ON src.tenant_id = i.tenant_id "
         "AND src.id = coalesce(p.transaction_id, i.transaction_id) "
+        "CROSS JOIN LATERAL (SELECT coalesce(sum(h.quantity), 0) AS on_hand, "
+        "coalesce(sum(h.quantity) FILTER (WHERE h.qc_status = 'pending'), 0) AS on_hand_pending, "
+        "coalesce(sum(h.quantity) FILTER (WHERE h.qc_status = 'failed'), 0) AS on_hand_failed "
+        "FROM inventory.holdings h WHERE h.tenant_id = i.tenant_id AND h.stock_item_id = i.id) h "
         f"WHERE {' AND '.join(where)}"
     )
     total = (await session.execute(text(f"SELECT count(*) {body}"), params)).scalar_one()  # noqa: S608
@@ -457,11 +477,13 @@ async def list_stock_items(
         await session.execute(
             text(
                 "SELECT i.id AS stock_item_id, i.kind, i.code, i.sku_id, k.sku_code, k.name AS sku_name, "  # noqa: S608
-                "k.base_uom_code AS uom_code, p.code AS pack_code, i.expiry_date, "
-                "(SELECT coalesce(sum(h.quantity), 0) FROM inventory.holdings h "
-                "WHERE h.tenant_id = i.tenant_id AND h.stock_item_id = i.id) AS on_hand, "
-                f"src.document_type AS source_type, src.document_number AS source_number {body} "
-                "ORDER BY i.received_at DESC, i.code LIMIT :_l OFFSET :_o"
+                "k.base_uom_code AS uom_code, i.pack_id, p.code AS pack_code, i.unit_index, i.expiry_date, "
+                f"(SELECT coalesce(sum(e.quantity), 0) FROM inventory.ledger_entries e WHERE {arrival}) "
+                "AS received, h.on_hand, h.on_hand_pending, h.on_hand_failed, "
+                "src.document_type AS source_type, src.document_id AS source_id, "
+                f"src.document_number AS source_number {body} "
+                "ORDER BY i.received_at DESC, p.code NULLS FIRST, i.unit_index NULLS FIRST, i.code "
+                "LIMIT :_l OFFSET :_o"
             ),
             {**params, "_l": limit, "_o": offset},
         )

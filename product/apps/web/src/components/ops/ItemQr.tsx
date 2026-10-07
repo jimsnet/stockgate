@@ -12,15 +12,19 @@ import { DocLink } from "./StockLinks";
 import type { StockRow } from "./types";
 import { Facts } from "./ui";
 
-/** Which batch, pack or unit a stock row is: "Unit 3 of P-000001", "Pack P-000001", "Batch L-…". */
+type Identified = Pick<StockRow, "kind" | "code" | "pack_code" | "unit_index">;
+
+/** What a stock code stands for: "Unit 3 of pack PK-000001", "Expiry group G1 of pack PK-000001", "Batch …". */
 export function useIdentity() {
   const t = useTranslations("ops.inventory");
-  return (s: StockRow) =>
-    s.kind === "serial_item" && s.pack_code && s.unit_index
-      ? t("unitOf", { n: s.unit_index, pack: s.pack_code })
-      : s.kind === "expiry_group" && s.pack_code
-        ? t("packOf", { pack: s.pack_code })
-        : t("batchOf", { code: s.code });
+  return (s: Identified) => {
+    if (s.kind === "serial_item" && s.pack_code && s.unit_index) return t("unitOf", { n: s.unit_index, pack: s.pack_code });
+    if (s.kind === "expiry_group" && s.pack_code) {
+      const part = s.code.startsWith(`${s.pack_code}-`) ? s.code.slice(s.pack_code.length + 1) : s.code;
+      return t("groupOf", { part, pack: s.pack_code });
+    }
+    return t("batchOf", { code: s.code });
+  };
 }
 
 /** A stock item's details and its own QR code (``<scheme>item/<code>``, what labels carry and Scan resolves). */

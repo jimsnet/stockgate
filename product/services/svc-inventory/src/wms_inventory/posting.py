@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
 from wms_common.errors import Conflict, NotFound, ProblemError
 
+from . import numbering
 from .common import Catalog, Facility, Row, Sku, Store, check_precision, require_active
 from .models import CreatedItem, CreatedPack, Movement, QcStatus, ReservationOut, SupplierCodeOut, TransitOut
 
@@ -94,6 +95,13 @@ class Posting:
         # likewise its manufacture date, recorded on the stock items it creates
         self.manufacture_date: date | None = None
         self._item_cache: dict[UUID, Item] = {}
+        self._codes: numbering.NumberingOut | None = None
+
+    async def codes(self) -> numbering.NumberingOut:
+        """How the tenant forms new pack, group, unit and lot codes."""
+        if self._codes is None:
+            self._codes = await numbering.load(self.session, self.tenant)
+        return self._codes
 
     @property
     def arrival_kind(self) -> str:
@@ -304,7 +312,7 @@ class Posting:
     async def new_pack(self, sku: Sku, number: int, quantity: Decimal) -> CreatedPack:
         pack = CreatedPack(
             id=uuid4(),
-            code=f"P-{number:06d}",
+            code=(await self.codes()).pack_code(number),
             sku_id=sku.id,
             received_quantity=quantity,
             supplier_id=self.supplier_id,

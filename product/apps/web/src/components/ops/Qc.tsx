@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { IconButton } from "../IconButton";
 import { parseValue } from "../scan/parse";
@@ -10,8 +10,9 @@ import { ScanInput } from "../scan/ScanInput";
 import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
-import { DocLink, SkuLink, StockCodeLink } from "./StockLinks";
-import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type WorkflowSettings } from "./types";
+import { useIdentity } from "./ItemQr";
+import { DocLink, SkuLink, TraceLink } from "./StockLinks";
+import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type StockItemHit, type WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, Loading, Pager } from "./ui";
 
 const BASE = "workflow/v1/inspections";
@@ -282,6 +283,10 @@ function Lines({
     return () => controller.abort();
   }, [doc.id, decided, q, offset, version]);
 
+  const identity = useIdentity();
+  const { data: brought } = useLoad<Paged<StockItemHit>>("inventory/v1/stock-items", { document_id: doc.source_id, limit: 200 });
+  const items = useMemo(() => new Map((brought?.items ?? []).map((i) => [i.stock_item_id, i])), [brought]);
+
   async function decide(line: InspectionLine, passed: string, failed: string, reason_code: string | null, notes: string | null) {
     setError(null);
     try {
@@ -376,7 +381,11 @@ function Lines({
                 <tr key={line.line_no}>
                   <td data-label="#">{line.line_no}</td>
                   <td data-label={tc("code")}>
-                    <StockCodeLink code={line.code} />
+                    <TraceLink id={line.stock_item_id} code={line.code} />
+                    {items.get(line.stock_item_id) ? <span className="cell-meta">{identity(items.get(line.stock_item_id)!)}</span> : null}
+                    <span className="cell-meta">
+                      {t("source")} <DocLink type={doc.source_type} id={doc.source_id} number={doc.source_number} />
+                    </span>
                   </td>
                   <td data-label={tc("sku")}>
                     <SkuLink id={line.sku_id} code={line.sku_code} />

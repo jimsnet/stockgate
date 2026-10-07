@@ -185,6 +185,22 @@ button.subnav-link {
 .doc-number {
   white-space: nowrap;
 }
+.field-error {
+  display: block;
+  margin-block-start: var(--space-1);
+  color: var(--color-danger);
+  font-size: 0.8125rem;
+}
+.numbering-table th[scope="row"] {
+  font-weight: 600;
+  text-align: start;
+}
+.numbering-input {
+  max-inline-size: 8rem;
+}
+.code-parts {
+  display: block;
+}
 .link-button {
   padding: 0;
   border: 0;

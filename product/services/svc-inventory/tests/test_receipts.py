@@ -13,7 +13,7 @@ async def test_lot_receipt_waits_for_qc_with_a_generated_lot_and_default_expiry(
     result = await env.receive(BOLT, "120")
     [item] = result["stock_items"]
     assert item["kind"] == "lot"
-    assert item["code"] == f"L-{TODAY:%Y%m%d}-001"
+    assert item["code"] == f"LT-{TODAY:%Y%m%d}-001"
     assert item["expiry_date"] == (TODAY + timedelta(days=365)).isoformat()
     assert result["movements"] == [
         {
@@ -119,8 +119,8 @@ async def test_manufacture_date_is_kept_and_shelf_life_counts_from_it(env: Env) 
     stock = {s["code"]: s for s in (await env.get("/stock", order="code")).json()["items"]}
     assert stock["M-1"]["manufacture_date"] == made.isoformat()
     assert stock["M-1"]["supplier_code"] == "BATCH-42"
-    assert stock[f"{units['packs'][0]['code']}-2"]["manufacture_date"] == made.isoformat()
-    assert stock[f"{units['packs'][0]['code']}-2"]["unit_index"] == 2
+    assert stock[f"{units['packs'][0]['code']}-U2"]["manufacture_date"] == made.isoformat()
+    assert stock[f"{units['packs'][0]['code']}-U2"]["unit_index"] == 2
 
 
 async def test_sku_without_qc_is_available_at_once(env: Env) -> None:
@@ -132,21 +132,21 @@ async def test_sku_without_qc_is_available_at_once(env: Env) -> None:
 
 async def test_serialized_receipt_mints_packs_and_unit_codes(env: Env) -> None:
     result = await env.receive(SENSOR, "7", unit_expiry=[None] * 6 + ["2027-05-01"])
-    assert [p["code"] for p in result["packs"]] == ["P-000001", "P-000002", "P-000003"]
+    assert [p["code"] for p in result["packs"]] == ["PK-000001", "PK-000002", "PK-000003"]
     assert [p["received_quantity"] for p in result["packs"]] == ["3.000000", "3.000000", "1.000000"]
     codes = [i["code"] for i in result["stock_items"]]
     assert codes == [
-        "P-000001-1",
-        "P-000001-2",
-        "P-000001-3",
-        "P-000002-1",
-        "P-000002-2",
-        "P-000002-3",
-        "P-000003-1",
+        "PK-000001-U1",
+        "PK-000001-U2",
+        "PK-000001-U3",
+        "PK-000002-U1",
+        "PK-000002-U2",
+        "PK-000002-U3",
+        "PK-000003-U1",
     ]
     assert result["stock_items"][-1]["expiry_date"] == "2027-05-01"
     nxt = await env.receive(SENSOR, "2", block_size=2)
-    assert [p["code"] for p in nxt["packs"]] == ["P-000004"]
+    assert [p["code"] for p in nxt["packs"]] == ["PK-000004"]
 
     wrong = await env.tx(
         "receipt", [{"sku_id": SENSOR, "facility_id": WH1, "quantity": "2", "unit_expiry": [None]}]

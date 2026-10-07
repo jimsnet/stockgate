@@ -50,7 +50,7 @@ async def test_a_pack_decision_covers_all_its_pending_units(env: Env) -> None:
     result = await env.ok(
         "qc", [{"pack_id": pack["id"], "facility_id": WH1, "store_id": MAIN, "decision": "pass"}]
     )
-    assert [m["code"] for m in result["movements"]] == ["P-000001-2", "P-000001-3"]
+    assert [m["code"] for m in result["movements"]] == ["PK-000001-U2", "PK-000001-U3"]
     with_quantity = await env.tx(
         "qc",
         [{"pack_id": pack["id"], "facility_id": WH1, "store_id": MAIN, "decision": "pass", "quantity": "1"}],
@@ -95,11 +95,11 @@ async def test_fefo_picks_earliest_expiry_across_lots_and_groups_and_skips_unusa
 
     preview = (await env.post("/allocations/preview", {"sku_id": FLOUR, "quantity": "7"}, env.viewer)).json()
     assert [(p["code"], p["quantity"], p["expiry_date"]) for p in preview["picks"]] == [
-        ("P-000001-G2", "4.000000", soon),
-        ("P-000001-G1", "3.000000", later),
+        ("PK-000001-G2", "4.000000", soon),
+        ("PK-000001-G1", "3.000000", later),
     ]
     assert (preview["allocatable"], preview["shortage"]) == ("7.000000", "0.000000")
-    assert preview["picks"][0]["pack_code"] == "P-000001"
+    assert preview["picks"][0]["pack_code"] == "PK-000001"
 
     short = (await env.post("/allocations/preview", {"sku_id": FLOUR, "quantity": "12"}, env.viewer)).json()
     assert (short["allocatable"], short["shortage"]) == ("10.000000", "2.000000")
@@ -126,7 +126,7 @@ async def test_units_of_a_pack_are_picked_in_unit_order(env: Env) -> None:
         await env.post("/allocations/preview", {"sku_id": SENSOR, "quantity": "12"}, env.viewer)
     ).json()
     codes = [p["code"] for p in preview["picks"]]
-    assert codes == [f"P-000001-{n}" for n in range(1, 12)] + ["P-000002-1"]
+    assert codes == [f"PK-000001-U{n}" for n in range(1, 12)] + ["PK-000002-U1"]
 
 
 async def test_preview_can_be_limited_to_a_facility_subtree_and_store(env: Env) -> None:
@@ -199,16 +199,16 @@ async def test_reservation_needs_a_document_and_expired_stock_cannot_be_used(env
 async def test_serialize_on_demand_gives_units_codes_that_continue_per_pack(env: Env) -> None:
     [group] = await released(env, CABLE, "5", manufacture_date="2026-01-15")
     first = await env.ok("serialize", [at(group, None) | {"quantity": 2}])
-    assert [i["code"] for i in first["stock_items"]] == ["P-000001-1", "P-000001-2"]
+    assert [i["code"] for i in first["stock_items"]] == ["PK-000001-U1", "PK-000001-U2"]
     assert {i["manufacture_date"] for i in first["stock_items"]} == {"2026-01-15"}
     second = await env.ok("serialize", [at(group, None) | {"quantity": 1}])
-    assert [i["code"] for i in second["stock_items"]] == ["P-000001-3"]
+    assert [i["code"] for i in second["stock_items"]] == ["PK-000001-U3"]
     stock = (await env.get("/stock", sku_id=CABLE, order="code")).json()["items"]
     assert [(s["code"], s["quantity"]) for s in stock] == [
-        ("P-000001-1", "1.000000"),
-        ("P-000001-2", "1.000000"),
-        ("P-000001-3", "1.000000"),
-        ("P-000001-G1", "2.000000"),
+        ("PK-000001-G1", "2.000000"),
+        ("PK-000001-U1", "1.000000"),
+        ("PK-000001-U2", "1.000000"),
+        ("PK-000001-U3", "1.000000"),
     ]
     sensors = await released(env, SENSOR, "1")
     refused = await env.tx("serialize", [at(sensors[0], None) | {"quantity": 1}])

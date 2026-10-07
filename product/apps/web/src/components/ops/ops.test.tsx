@@ -10,6 +10,7 @@ import { editableQty, isQuantity } from "./data";
 import { ReceiptView } from "./Inbound";
 import { InventoryView } from "./Inventory";
 import { LineEditor, type LineBase } from "./LineEditor";
+import { NumberingView } from "./NumberingView";
 import { RecipeView } from "./Recipes";
 import { SupplierLabel, type ScanFill, type SupplierFields } from "./SupplierLabel";
 import { TransferScan, type ScannedTransferLine } from "./TransferScan";
@@ -299,6 +300,132 @@ describe("ReceiptView", () => {
     expect(screen.queryByText(en.ops.doc.saveFirst)).toBeNull();
     vi.unstubAllGlobals();
   });
+
+  it("shows what each received code is and ties a rejected quantity to its inspection", async () => {
+    const receipt = {
+      id: "r2",
+      number: "RC-000002",
+      status: "posted",
+      version: 3,
+      created_at: "2026-10-06T10:00:00Z",
+      facility_id: "f1",
+      facility_code: "MUM-DRY",
+      store_id: null,
+      supplier_id: null,
+      supplier_code: null,
+      supplier_name: null,
+      source_ref: null,
+      line_count: 1,
+      created_by: "u1",
+      posted_at: "2026-10-06T10:05:00Z",
+      lines: [],
+      result: { packs: [{ id: "pk4", code: "PK-000004" }], stock_items: [] },
+      inspection_id: "i2",
+    };
+    const item = (id: string, code: string, index: number) => ({
+      stock_item_id: id,
+      kind: "expiry_group",
+      code,
+      sku_id: "cool",
+      sku_code: "COOL-CONC",
+      sku_name: "Coolant concentrate",
+      uom_code: "L",
+      pack_id: "pk4",
+      pack_code: "PK-000004",
+      unit_index: null,
+      expiry_date: "2027-01-01",
+      received: index === 1 ? "50.5" : "100",
+      on_hand: index === 1 ? "50.5" : "100",
+      on_hand_pending: "0",
+      on_hand_failed: index === 1 ? "50.5" : "0",
+      source_type: "inbound_receipt",
+      source_id: "r2",
+      source_number: "RC-000002",
+    });
+    const line = (no: number, id: string, passed: string, failed: string, reason: string | null) => ({
+      line_no: no,
+      stock_item_id: id,
+      code: "",
+      sku_id: "cool",
+      sku_code: "COOL-CONC",
+      quantity: "1",
+      passed_quantity: passed,
+      failed_quantity: failed,
+      reason_code: reason,
+    });
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes("/receipts/r2")) return json(receipt);
+        if (url.includes("/inventory/v1/stock-items?") && url.includes("document_id=r2"))
+          return json({ items: [item("g1", "PK-000004-G1", 1), item("g2", "PK-000004-G2", 2)], total: 2, limit: 50, offset: 0 });
+        if (url.includes("/inspections/i2/lines?"))
+          return json({ items: [line(1, "g1", "0", "50.5", "damaged"), line(2, "g2", "100", "0", null)], total: 2, limit: 200, offset: 0 });
+        if (url.includes("/inspections/i2")) return json({ id: "i2", number: "QC-000002" });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog, scan: en.scan }}>
+        <ReceiptView id="r2" canWrite canOverride={false} />
+      </NextIntlClientProvider>,
+    );
+
+    const rejected = (await screen.findByRole("link", { name: "PK-000004-G1" })).closest("tr")!;
+    expect(rejected).toHaveTextContent("Expiry group G1 of pack PK-000004");
+    await waitFor(() => expect(rejected).toHaveTextContent("Rejected 50.5 · Damaged"));
+    expect(rejected.querySelector('a[href="/app/qc/i2"]')).toHaveTextContent("QC-000002");
+    expect(screen.getByRole("link", { name: "PK-000004-G1" }).getAttribute("href")).toContain("tab=trace&item=g1");
+    const released = screen.getByRole("link", { name: "PK-000004-G2" }).closest("tr")!;
+    expect(released).toHaveTextContent("Released 100");
+    expect(urls.some((u) => u.includes("/inspections/i2/lines?") && u.includes("stock_item_id=g1") && u.includes("stock_item_id=g2"))).toBe(true);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("NumberingView", () => {
+  it("previews codes, blocks a prefix two stages share and saves with the version read", async () => {
+    const puts: { url: string; body: unknown; ifMatch: string | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          puts.push({ url, body: JSON.parse(String(init.body)), ifMatch: new Headers(init.headers).get("If-Match") });
+          return json({ ...(JSON.parse(String(init.body)) as object), version: 2, updated_at: "2026-10-07T10:00:00Z" });
+        }
+        if (url.includes("workflow/v1/numbering"))
+          return json({ receipt: "RC", inspection: "QC", issue: "IS", production: "PR", transfer: "TR", version: 1, updated_at: null });
+        return json({ pack: "PK", group: "G", unit: "U", lot: "LT", version: 1, updated_at: null });
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+        <NumberingView />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText("PK-000002-G1")).toBeInTheDocument();
+    const receipt = await screen.findByLabelText(en.ops.numbering.documents.receipt.label);
+    await userEvent.clear(receipt);
+    await userEvent.type(receipt, "qc");
+    expect(screen.getAllByText(en.ops.numbering.duplicate)).toHaveLength(2);
+    const save = screen.getAllByRole("button", { name: en.ops.numbering.save })[0]!;
+    expect(save).toBeDisabled();
+
+    await userEvent.clear(receipt);
+    await userEvent.type(receipt, "grn");
+    expect(screen.getByText("GRN-000001")).toBeInTheDocument();
+    await userEvent.click(save);
+    await screen.findByText(en.ops.numbering.saved);
+    expect(puts).toHaveLength(1);
+    const [put] = puts as [(typeof puts)[number]];
+    expect(put.url).toContain("workflow/v1/numbering");
+    expect(put.body).toMatchObject({ receipt: "GRN", inspection: "QC" });
+    expect(put.ifMatch).toContain("1");
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("consumption from a recipe", () => {
@@ -506,7 +633,7 @@ describe("inventory items", () => {
     );
     await userEvent.click(screen.getByRole("tab", { name: en.ops.inventory.stock }));
     const row = (await screen.findByRole("link", { name: "P-000007-2" })).closest("tr")!;
-    expect(row).toHaveTextContent("Unit 2 of P-000007");
+    expect(row).toHaveTextContent("Unit 2 of pack P-000007");
     expect(row).toHaveTextContent("Supplier batch ACME-B42");
     expect(row).toHaveTextContent(/Jan 15, 2026/);
     expect(row).toHaveTextContent(/Jan 15, 2027/);
@@ -561,7 +688,7 @@ describe("inventory items", () => {
     expect(await screen.findByRole("tab", { name: en.ops.inventory.stock, selected: true })).toBeInTheDocument();
     await waitFor(() => expect(urls.some((u) => u.includes("/inventory/v1/stock?") && u.includes("sku_id=sensor") && u.includes("facility_id=wh1") && u.includes("store_id=main"))).toBe(true));
 
-    await userEvent.click(await screen.findByText("Unit 2 of P-000007"));
+    await userEvent.click(await screen.findByText("Unit 2 of pack P-000007"));
     const dialog = await screen.findByRole("dialog", { name: "Stock item P-000007-2" });
     expect(dialog.querySelector('a[href="/app/inventory?tab=stock&code=P-000007"]')).toHaveTextContent("P-000007");
     expect(dialog.querySelector('a[href="/app/inventory?tab=stock&sku=sensor&sku_code=SENSOR"]')).toHaveTextContent("SENSOR");

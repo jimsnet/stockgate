@@ -25,17 +25,18 @@ from wms_common.auth import Principal
 from wms_common.errors import Conflict, NotFound
 from wms_common.outbox import enqueue_event
 
+from . import numbering
 from .common import Row
 
 POSTING_REQUESTED = "workflow.posting_requested"
 STATUS_CHANGED = "workflow.document_status_changed"
 
-# document type (as inventory records it) -> table, number prefix, not-found code
-DOCUMENTS: dict[str, tuple[str, str, str]] = {
-    "inbound_receipt": ("receipts", "RC", "RECEIPT_NOT_FOUND"),
-    "quality_inspection": ("inspections", "QC", "INSPECTION_NOT_FOUND"),
-    "stock_issue": ("issues", "IS", "ISSUE_NOT_FOUND"),
-    "transfer": ("transfers", "TR", "TRANSFER_NOT_FOUND"),
+# document type (as inventory records it) -> table, kind of number (see numbering), not-found code
+DOCUMENTS: dict[str, tuple[str, numbering.Kind, str]] = {
+    "inbound_receipt": ("receipts", "receipt", "RECEIPT_NOT_FOUND"),
+    "quality_inspection": ("inspections", "inspection", "INSPECTION_NOT_FOUND"),
+    "stock_issue": ("issues", "issue", "ISSUE_NOT_FOUND"),
+    "transfer": ("transfers", "transfer", "TRANSFER_NOT_FOUND"),
 }
 
 
@@ -49,19 +50,12 @@ class ProblemOut(BaseModel):
     at: datetime | None = None
 
 
-async def next_number(session: AsyncSession, tenant_id: UUID, document_type: str) -> str:
-    table, prefix, _ = DOCUMENTS[document_type]
-    value = (
-        await session.execute(
-            text(
-                "INSERT INTO workflow.code_counters (tenant_id, name, value) VALUES (:t, :n, 1) "
-                "ON CONFLICT (tenant_id, name) DO UPDATE SET value = workflow.code_counters.value + 1 "
-                "RETURNING value"
-            ),
-            {"t": tenant_id, "n": table},
-        )
-    ).scalar_one()
-    return f"{prefix}-{int(value):06d}"
+async def next_number(
+    session: AsyncSession, tenant_id: UUID, document_type: str, *, production: bool = False
+) -> str:
+    """The next number for a new document; a stock issue that makes a product is numbered as production."""
+    kind = "production" if production else DOCUMENTS[document_type][1]
+    return await numbering.next_number(session, tenant_id, kind)
 
 
 async def load(

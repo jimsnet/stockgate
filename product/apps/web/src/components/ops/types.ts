@@ -435,10 +435,17 @@ export interface StockItemHit {
   sku_code: string;
   sku_name: string;
   uom_code: string;
+  pack_id: string | null;
   pack_code: string | null;
+  unit_index: number | null;
   expiry_date: string | null;
+  /** brought in by the document filtered on, else by all receipts and production */
+  received: string;
   on_hand: string;
+  on_hand_pending: string;
+  on_hand_failed: string;
   source_type: string | null;
+  source_id: string | null;
   source_number: string | null;
 }
 

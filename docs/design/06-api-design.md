@@ -241,10 +241,10 @@ The response (`201`) lists `movements` (per stock item and position: `from_statu
   "allocatable": "110.000000",
   "shortage": "10.000000",
   "picks": [
-    { "kind": "lot", "stock_item_id": "...", "code": "L-20261001-001", "pack_id": null, "pack_code": null,
+    { "kind": "lot", "stock_item_id": "...", "code": "LT-20261001-001", "pack_id": null, "pack_code": null,
       "facility_id": "...", "facility_code": "WH-01", "store_id": "...", "store_code": "MAIN",
       "expiry_date": "2026-11-01", "quantity": "80.000000" },
-    { "kind": "expiry_group", "stock_item_id": "...", "code": "P-000091-G1", "pack_id": "...", "pack_code": "P-000091",
+    { "kind": "expiry_group", "stock_item_id": "...", "code": "PK-000091-G1", "pack_id": "...", "pack_code": "PK-000091",
       "facility_id": "...", "facility_code": "WH-01", "store_id": "...", "store_code": "MAIN",
       "expiry_date": "2026-12-15", "quantity": "30.000000" }
   ]
@@ -354,6 +354,10 @@ arrive in `last_error.code` with inventory's codes.
 |--------|------|---------|
 | GET | `/api/workflow/v1/settings` | Every role: the tenant's controls (defaults until an admin saves them); `ETag` |
 | PUT | `/api/workflow/v1/settings` | Tenant admin: replace them (`If-Match`; 412 on a stale version) |
+| GET / PUT | `/api/workflow/v1/numbering` | Document prefixes (receipt, inspection, issue, production, transfer); PUT is admin-only with `If-Match`; 422 `PREFIX_DUPLICATE` when two match |
+| GET / PUT | `/api/inventory/v1/numbering` | Stock code formats (pack, group, unit, lot); same rules (pack ≠ lot, group ≠ unit) |
+| GET | `/api/inventory/v1/stock-items?document_id=` | The codes a receipt or production brought in, with quantity received and on hand by QC status |
+| GET | `/api/workflow/v1/inspections/{id}/lines?stock_item_id=` | Inspection lines of up to 200 given stock items (repeat the parameter) |
 
 | Field | Default | Meaning |
 |-------|---------|---------|
@@ -390,7 +394,7 @@ Results: `{action, code, document_type, document_id, number, status, version, de
 Served by `svc-qr` under `/api/qr/v1`. It keeps a read model of codes (packs, lots, expiry groups, serial
 units, SKUs, facilities, stores) from the catalog, inventory and workflow topics, and never changes stock.
 
-**Payload.** A label's QR holds `<scheme><target>/<code>`, e.g. `wms://item/P-000001-2`. The scheme is the
+**Payload.** A label's QR holds `<scheme><target>/<code>`, e.g. `wms://item/PK-000001-U2`. The scheme is the
 tenant's `qr_uri_scheme` (from `GET /api/platform/v1/tenants/me`); targets are `item`, `sku`, `facility`,
 `store`. A bare code (typed, or a keyboard-wedge scanner without the prefix) is also accepted and looked up
 across the targets.

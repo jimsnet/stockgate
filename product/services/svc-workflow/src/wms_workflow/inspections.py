@@ -432,6 +432,9 @@ async def list_lines(
     session: Session,
     decided: Annotated[bool | None, Query(description="true = decided only, false = still to decide")] = None,
     q: Annotated[str | None, Query(max_length=100, description="Stock code")] = None,
+    stock_item_id: Annotated[
+        list[UUID] | None, Query(max_length=200, description="Only the lines of these stock items")
+    ] = None,
     limit: LimitQuery = 100,
     offset: OffsetQuery = 0,
 ) -> Page[InspectionLineOut]:
@@ -443,6 +446,9 @@ async def list_lines(
     if q:
         where += " AND l.code ILIKE :q ESCAPE '\\'"
         params["q"] = like_pattern(q)
+    if stock_item_id:
+        where += " AND l.stock_item_id = ANY(CAST(:items AS uuid[]))"
+        params["items"] = [str(i) for i in stock_item_id]
     total = (
         await session.execute(
             text(

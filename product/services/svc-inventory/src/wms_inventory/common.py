@@ -28,6 +28,7 @@ POST_ROLES = (*ADJUST_ROLES,)
 
 Reader = Annotated[Principal, Depends(require_roles(*READ_ROLES))]
 Poster = Annotated[Principal, Depends(require_roles(*POST_ROLES))]
+Admin = Annotated[Principal, Depends(require_roles(*ADMIN_ROLES))]
 
 # --- fields ----------------------------------------------------------------------------------------
 

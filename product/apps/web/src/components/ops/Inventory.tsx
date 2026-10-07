@@ -75,7 +75,7 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
       {tab === "balances" ? (
         <Balances filters={filters} />
       ) : (
-        <Stock filters={filters} code={view.code} onCode={(code) => go({ code })} canPrint={canPrint} />
+        <Stock filters={filters} code={view.code} onCode={(code) => go({ code })} qc={view.qc} onQc={(qc) => go({ qc })} canPrint={canPrint} />
       )}
         </>
       )}
@@ -87,6 +87,12 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
 function common(f: Filters, scope: string[] | undefined) {
   return { facility_id: f.facility ? [f.facility.id] : scope, sku_id: f.sku?.id, store_id: f.store_id };
 }
+
+const batchesOf = (b: Balance) => ({
+  sku: { id: b.sku_id, label: b.sku_code },
+  facility: { id: b.facility_id, label: b.facility_code },
+  store_id: b.store_id,
+});
 
 function Balances({ filters }: { filters: Filters }) {
   const t = useTranslations("ops.inventory");
@@ -118,7 +124,7 @@ function Balances({ filters }: { filters: Filters }) {
         </thead>
         <tbody>
           {data.items.map((b) => {
-            const batches = stockHref({ sku: { id: b.sku_id, label: b.sku_code }, facility: { id: b.facility_id, label: b.facility_code }, store_id: b.store_id });
+            const batches = stockHref(batchesOf(b));
             return (
               <tr key={`${b.sku_id}-${b.facility_id}-${b.store_id}`} {...rowHref(batches)}>
                 <td data-label={t("sku")}>
@@ -138,7 +144,19 @@ function Balances({ filters }: { filters: Filters }) {
                 </td>
                 <td data-label={t("reserved")}>{qty(b.reserved)}</td>
                 <td data-label={t("pendingQc")}>{Number(b.pending_qc) > 0 ? <span className="badge badge-primary">{qty(b.pending_qc)}</span> : qty(b.pending_qc)}</td>
-                <td data-label={t("failedQc")}>{qty(b.qc_failed)}</td>
+                <td data-label={t("failedQc")}>
+                  {Number(b.qc_failed) > 0 ? (
+                    <Link
+                      href={stockHref({ ...batchesOf(b), qc: "failed" })}
+                      className="link"
+                      title={t("showRejected", { code: b.sku_code })}
+                    >
+                      {qty(b.qc_failed)}
+                    </Link>
+                  ) : (
+                    qty(b.qc_failed)
+                  )}
+                </td>
                 <td data-label={t("expired")}>{Number(b.expired) > 0 ? <span className="badge badge-danger">{qty(b.expired)}</span> : qty(b.expired)}</td>
               </tr>
             );
@@ -156,14 +174,27 @@ function isoIn(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function Stock({ filters, code, onCode, canPrint }: { filters: Filters; code: string; onCode: (code: string) => void; canPrint: boolean }) {
+function Stock({
+  filters,
+  code,
+  onCode,
+  qc,
+  onQc,
+  canPrint,
+}: {
+  filters: Filters;
+  code: string;
+  onCode: (code: string) => void;
+  qc: InventoryState["qc"];
+  onQc: (qc: InventoryState["qc"]) => void;
+  canPrint: boolean;
+}) {
   const t = useTranslations("ops.inventory");
   const qty = useQty();
   const dates = useDates();
   const scope = useFacilityFilter();
   const ids = { q: useId(), qc: useId(), kind: useId(), near: useId(), order: useId() };
   const [q, setQ] = useState(code);
-  const [qc, setQc] = useState("");
   const [kind, setKind] = useState("");
   const [near, setNear] = useState(false);
   const [order, setOrder] = useState<"expiry" | "code" | "received">("expiry");
@@ -211,7 +242,7 @@ function Stock({ filters, code, onCode, canPrint }: { filters: Filters; code: st
         </label>
         <label className="field-inline" htmlFor={ids.qc}>
           <span className="visually-hidden">{t("qcStatus")}</span>
-          <select id={ids.qc} className="select" value={qc} onChange={(e) => setQc(e.target.value)}>
+          <select id={ids.qc} className="select" value={qc} onChange={(e) => onQc(e.target.value as InventoryState["qc"])}>
             <option value="">{t("anyQc")}</option>
             <option value="passed">{t("qc.passed")}</option>
             <option value="pending">{t("qc.pending")}</option>

@@ -277,9 +277,10 @@ async def _receive_lot(
 
 async def _generated_lot_code(posting: Posting, sku: Sku) -> str:
     day = posting.today.strftime("%Y%m%d")
+    codes = await posting.codes()
     while True:
         number = await posting.next_numbers(f"lot:{day}", 1)
-        code = f"L-{day}-{number:03d}"
+        code = codes.lot_code(posting.today, number)
         taken = (
             await posting.session.execute(
                 text(
@@ -344,7 +345,7 @@ async def _receive_units(
             item = await posting.new_item(
                 sku.id,
                 "serial_item",
-                f"{pack.code}-{index}",
+                (await posting.codes()).unit_code(pack.code, index),
                 pack_id=pack.id,
                 unit_index=index,
                 expiry_date=own or expiry,
@@ -391,7 +392,7 @@ async def _receive_groups(
             item = await posting.new_item(
                 sku.id,
                 "expiry_group",
-                f"{pack.code}-G{n}",
+                (await posting.codes()).group_code(pack.code, n),
                 pack_id=pack.id,
                 expiry_date=group.expiry_date or expiry,
             )
@@ -422,7 +423,11 @@ async def _receive_groups(
     for n, size in enumerate(sizes):
         pack = await posting.new_pack(sku, first + n, size)
         item = await posting.new_item(
-            sku.id, "expiry_group", f"{pack.code}-G1", pack_id=pack.id, expiry_date=expiry
+            sku.id,
+            "expiry_group",
+            (await posting.codes()).group_code(pack.code, 1),
+            pack_id=pack.id,
+            expiry_date=expiry,
         )
         await posting.move(item, facility_id, store_id, None, status, size, posting.arrival_kind)  # type: ignore[arg-type]
 
@@ -563,7 +568,7 @@ async def post_adjustment(posting: Posting, body: AdjustmentTransaction) -> None
             await posting.move(item, facility.id, store.id, line.qc_status, None, -line.delta, "adjustment")
 
 
-# --- serialize on demand (explode a group into {pack}-{n} units) ---------------------------------------
+# --- serialize on demand (explode a group into units of its pack) ---------------------------------------
 
 
 async def post_serialize(posting: Posting, body: SerializeTransaction) -> None:
@@ -586,12 +591,18 @@ async def post_serialize(posting: Posting, body: SerializeTransaction) -> None:
                 {"t": posting.tenant, "p": group.pack_id},
             )
         ).scalar_one()
-        pack_code = group.code.rsplit("-G", 1)[0]
+        pack_code = (
+            await posting.session.execute(
+                text("SELECT code FROM inventory.packs WHERE tenant_id = :t AND id = :p"),
+                {"t": posting.tenant, "p": group.pack_id},
+            )
+        ).scalar_one()
+        codes = await posting.codes()
         for index in range(int(last) + 1, int(last) + line.quantity + 1):
             unit = await posting.new_item(
                 sku.id,
                 "serial_item",
-                f"{pack_code}-{index}",
+                codes.unit_code(pack_code, index),
                 pack_id=group.pack_id,
                 unit_index=index,
                 expiry_date=group.expiry_date,

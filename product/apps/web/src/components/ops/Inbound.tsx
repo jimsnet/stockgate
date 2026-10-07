@@ -12,6 +12,7 @@ import { DocList } from "./DocList";
 import { SkuLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import { ReceiptScan } from "./ReceiptScan";
+import { ReceivedStock } from "./ReceivedStock";
 import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
 import type { Receipt } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
@@ -423,13 +424,7 @@ function ReceiptDetail({ receipt, waiting, back }: { receipt: Receipt; waiting: 
               </Link>
             ) : null}
           </div>
-          <ul className="code-list">
-            {codes.slice(0, 200).map((c) => (
-              <li key={c} className="code">
-                {c}
-              </li>
-            ))}
-          </ul>
+          <ReceivedStock documentId={receipt.id} inspectionId={receipt.inspection_id} />
         </section>
       ) : null}
     </DocFrame>
