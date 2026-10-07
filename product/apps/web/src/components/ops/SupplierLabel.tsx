@@ -22,6 +22,7 @@ export interface SupplierFields {
 /** What a scan of the supplier's label fills in on a receipt line. */
 export interface ScanFill extends Partial<SupplierFields> {
   lot_code?: string;
+  manufacture_date?: string;
   expiry_date?: string;
   quantity?: string;
 }
@@ -48,6 +49,7 @@ interface Props {
 function fillFrom(parsed: ParsedScan, raw: string): ScanFill {
   const fill: ScanFill = { supplier_code: parsed.code, supplier_raw: raw, override_reason: "", override_by: null };
   if (parsed.lot) fill.lot_code = parsed.lot;
+  if (parsed.production_date) fill.manufacture_date = parsed.production_date;
   if (parsed.expiry_date) fill.expiry_date = parsed.expiry_date;
   if (parsed.quantity) fill.quantity = parsed.quantity;
   return fill;

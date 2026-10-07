@@ -37,6 +37,7 @@ class Item:
     unit_index: int | None
     expiry_date: date | None
     received_at: datetime
+    manufacture_date: date | None = None
 
 
 def _item(row: Row) -> Item:
@@ -49,6 +50,7 @@ def _item(row: Row) -> Item:
         unit_index=row["unit_index"],
         expiry_date=row["expiry_date"],
         received_at=row["received_at"],
+        manufacture_date=row["manufacture_date"],
     )
 
 
@@ -89,6 +91,8 @@ class Posting:
         self.supplier_codes: list[SupplierCodeOut] = []
         # the supplier of the receipt line being posted; recorded on the packs and stock items it creates
         self.supplier_id: UUID | None = None
+        # likewise its manufacture date, recorded on the stock items it creates
+        self.manufacture_date: date | None = None
         self._item_cache: dict[UUID, Item] = {}
 
     # --- locking and lookups ---------------------------------------------------------------------------
@@ -329,7 +333,16 @@ class Posting:
         unit_index: int | None = None,
         expiry_date: date | None = None,
         received_at: datetime | None = None,
+        manufacture_date: date | None = None,
     ) -> Item:
+        made = manufacture_date or self.manufacture_date
+        if made is not None and expiry_date is not None and made > expiry_date:
+            raise ProblemError(
+                "The expiry date is before the manufacture date",
+                status=422,
+                code="EXPIRY_BEFORE_MANUFACTURE",
+                extras={"manufacture_date": made.isoformat(), "expiry_date": expiry_date.isoformat()},
+            )
         item = Item(
             id=uuid4(),
             sku_id=sku_id,
@@ -339,13 +352,15 @@ class Posting:
             unit_index=unit_index,
             expiry_date=expiry_date,
             received_at=received_at or self.occurred_at,
+            manufacture_date=made,
         )
         await self.session.execute(
             text(
                 "INSERT INTO inventory.stock_items (tenant_id, id, sku_id, kind, code, pack_id, "
-                "unit_index, expiry_date, received_at, transaction_id, supplier_id) "
+                "unit_index, expiry_date, received_at, transaction_id, supplier_id, manufacture_date) "
                 "VALUES (:t, :id, :sku, :k, :c, :p, :u, :e, :r, :tx, "
-                "coalesce(:sup, (SELECT supplier_id FROM inventory.packs WHERE tenant_id = :t AND id = :p)))"
+                "coalesce(:sup, (SELECT supplier_id FROM inventory.packs WHERE tenant_id = :t AND id = :p)), "
+                ":m)"
             ),
             {
                 "t": self.tenant,
@@ -359,6 +374,7 @@ class Posting:
                 "r": item.received_at,
                 "tx": self.transaction_id,
                 "sup": self.supplier_id,
+                "m": made,
             },
         )
         self._item_cache[item.id] = item
@@ -371,15 +387,17 @@ class Posting:
                 pack_id=pack_id,
                 unit_index=unit_index,
                 expiry_date=expiry_date,
+                manufacture_date=made,
             )
         )
         return item
 
-    def default_expiry(self, sku: Sku, given: date | None) -> date | None:
+    def default_expiry(self, sku: Sku, given: date | None, made: date | None = None) -> date | None:
+        """Shelf life counts from the manufacture date when it is known, else from the receipt date."""
         if given is not None:
             return given
         if sku.shelf_life_days:
-            return self.today + timedelta(days=sku.shelf_life_days)
+            return (made or self.today) + timedelta(days=sku.shelf_life_days)
         return None
 
     # --- checks shared by kinds ------------------------------------------------------------------------

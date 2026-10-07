@@ -45,12 +45,22 @@ export function ReceiptsList({ canWrite }: { canWrite: boolean }) {
 }
 interface Line extends LineBase, SupplierFields {
   lot_code: string;
+  manufacture_date: string;
   expiry_date: string;
   block_size: string;
 }
 
 const blankLine = () =>
-  newLine<Line>({ lot_code: "", expiry_date: "", block_size: "", supplier_code: "", supplier_raw: "", override_reason: "", override_by: null });
+  newLine<Line>({
+    lot_code: "",
+    manufacture_date: "",
+    expiry_date: "",
+    block_size: "",
+    supplier_code: "",
+    supplier_raw: "",
+    override_reason: "",
+    override_by: null,
+  });
 
 interface Draft {
   facility: Option | null;
@@ -74,6 +84,7 @@ function toDraft(r: Receipt): Draft {
       info: null,
       quantity: editableQty(l.quantity),
       lot_code: l.lot_code ?? "",
+      manufacture_date: l.manufacture_date ?? "",
       expiry_date: l.expiry_date ?? "",
       block_size: l.block_size ? String(l.block_size) : "",
       supplier_code: l.supplier_code ?? "",
@@ -107,6 +118,7 @@ function toBody(d: Draft) {
         sku_id: l.sku?.id,
         quantity,
         lot_code: mode === "lot_quantity" && l.lot_code.trim() ? l.lot_code.trim() : null,
+        manufacture_date: l.manufacture_date || null,
         expiry_date: l.expiry_date || null,
         block_size: mode && mode !== "lot_quantity" && blockSize ? Number(blockSize) : null,
         supplier_code: code || null,
@@ -282,6 +294,19 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
                   <TextField label={t("lot")} value={line.lot_code} max={64} code onChange={(lot_code) => set({ lot_code })} />
                 ) : null}
                 <div className="field">
+                  <label htmlFor={`${line.key}-made`} className="field-label">
+                    {t("made")}
+                  </label>
+                  <input
+                    id={`${line.key}-made`}
+                    type="date"
+                    className="input"
+                    max={line.expiry_date || undefined}
+                    value={line.manufacture_date}
+                    onChange={(e) => set({ manufacture_date: e.target.value })}
+                  />
+                </div>
+                <div className="field">
                   <label htmlFor={`${line.key}-exp`} className="field-label">
                     {t("expiry")}
                   </label>
@@ -289,9 +314,16 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
                     id={`${line.key}-exp`}
                     type="date"
                     className="input"
+                    min={line.manufacture_date || undefined}
+                    aria-describedby={line.info?.shelf_life_days ? `${line.key}-exp-hint` : undefined}
                     value={line.expiry_date}
                     onChange={(e) => set({ expiry_date: e.target.value })}
                   />
+                  {line.info?.shelf_life_days ? (
+                    <p id={`${line.key}-exp-hint`} className="field-hint">
+                      {t("expiryHint", { days: line.info.shelf_life_days })}
+                    </p>
+                  ) : null}
                 </div>
                 {mode && mode !== "lot_quantity" ? (
                   <div className="field">
@@ -432,6 +464,7 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
           <th scope="col">{tc("sku")}</th>
           <th scope="col">{tc("quantity")}</th>
           <th scope="col">{t("lot")}</th>
+          <th scope="col">{t("made")}</th>
           <th scope="col">{t("expiry")}</th>
           <th scope="col">{t("supplierCode")}</th>
           <th scope="col">{t("qcColumn")}</th>
@@ -448,6 +481,7 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
               </td>
               <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
               <td data-label={t("lot")}>{l.lot_code ?? "—"}</td>
+              <td data-label={t("made")}>{date(l.manufacture_date ?? null)}</td>
               <td data-label={t("expiry")}>{date(l.expiry_date)}</td>
               <td data-label={t("supplierCode")}>
                 {l.supplier_code ? <span className="code">{l.supplier_code}</span> : "—"}

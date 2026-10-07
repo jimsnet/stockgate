@@ -163,9 +163,19 @@ class StockOut(BaseModel):
     qc_status: QcStatus
     quantity: Qty
     reserved: Qty
+    manufacture_date: date | None = None
     expiry_date: date | None
     expired: bool
     received_at: datetime
+    supplier_code: str | None = None  # the batch code on the supplier's label (latest, for a topped-up lot)
+
+
+# A supplier code is registered on a lot, or on the first item of a pack; every item of the pack shares it.
+_SUPPLIER_CODE = (
+    "LEFT JOIN LATERAL (SELECT c.code FROM inventory.supplier_codes c "
+    "WHERE c.tenant_id = i.tenant_id AND (c.stock_item_id = i.id OR c.pack_id = i.pack_id) "
+    "ORDER BY c.received_at DESC LIMIT 1) sc ON true "
+)
 
 
 @router.get("/stock", summary="Stock on hand by lot, expiry group or serial unit")
@@ -216,11 +226,12 @@ async def list_stock(
     select = (
         "SELECT h.id AS holding_id, h.stock_item_id, i.kind, i.code, h.sku_id, k.sku_code, i.pack_id, "
         "p.code AS pack_code, i.unit_index, h.facility_id, f.code AS facility_code, h.store_id, "
-        "st.code AS store_code, h.qc_status, h.quantity, h.reserved, i.expiry_date, "
-        "coalesce(i.expiry_date < current_date, false) AS expired, i.received_at "
+        "st.code AS store_code, h.qc_status, h.quantity, h.reserved, i.manufacture_date, i.expiry_date, "
+        "coalesce(i.expiry_date < current_date, false) AS expired, i.received_at, sc.code AS supplier_code "
         "FROM inventory.holdings h "
         "JOIN inventory.stock_items i ON i.tenant_id = h.tenant_id AND i.id = h.stock_item_id "
         "LEFT JOIN inventory.packs p ON p.tenant_id = i.tenant_id AND p.id = i.pack_id "
+        + _SUPPLIER_CODE
         + _JOINS.format(a="h")
     )
     orders = {

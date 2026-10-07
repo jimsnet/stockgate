@@ -197,9 +197,10 @@ async def test_reservation_needs_a_document_and_expired_stock_cannot_be_used(env
 
 
 async def test_serialize_on_demand_gives_units_codes_that_continue_per_pack(env: Env) -> None:
-    [group] = await released(env, CABLE, "5")
+    [group] = await released(env, CABLE, "5", manufacture_date="2026-01-15")
     first = await env.ok("serialize", [at(group, None) | {"quantity": 2}])
     assert [i["code"] for i in first["stock_items"]] == ["P-000001-1", "P-000001-2"]
+    assert {i["manufacture_date"] for i in first["stock_items"]} == {"2026-01-15"}
     second = await env.ok("serialize", [at(group, None) | {"quantity": 1}])
     assert [i["code"] for i in second["stock_items"]] == ["P-000001-3"]
     stock = (await env.get("/stock", sku_id=CABLE, order="code")).json()["items"]

@@ -24,6 +24,7 @@ export interface ReceiptLine {
   sku_code: string;
   quantity: string;
   lot_code: string | null;
+  manufacture_date?: string | null;
   expiry_date: string | null;
   block_size: number | null;
   supplier_code: string | null;
@@ -321,9 +322,12 @@ export interface StockRow {
   qc_status: "pending" | "passed" | "failed";
   quantity: string;
   reserved: string;
+  manufacture_date?: string | null;
   expiry_date: string | null;
   expired: boolean;
   received_at: string;
+  /** The batch code on the supplier's label. */
+  supplier_code?: string | null;
 }
 
 export type ScanAction = "qc" | "pick" | "transfer_add" | "transfer_confirm";

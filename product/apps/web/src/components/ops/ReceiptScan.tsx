@@ -26,6 +26,7 @@ export interface ScannedLine {
   info: Sku | null;
   quantity: string;
   lot_code: string;
+  manufacture_date: string;
   expiry_date: string;
   supplier_code: string;
   supplier_raw: string;
@@ -94,6 +95,7 @@ export function ReceiptScan({ supplierId, lines, onSupplier, onAdd }: Props) {
       info,
       quantity: parsed.quantity ?? (info && info.tracking_mode !== "lot_quantity" && info.default_block_size ? String(info.default_block_size) : ""),
       lot_code: parsed.lot ?? "",
+      manufacture_date: parsed.production_date ?? "",
       expiry_date: parsed.expiry_date ?? "",
       supplier_code: parsed.code,
       supplier_raw: raw,
@@ -107,7 +109,7 @@ export function ReceiptScan({ supplierId, lines, onSupplier, onAdd }: Props) {
   async function addProduct(raw: string): Promise<boolean> {
     const sku = await productFromQr(raw);
     if (!sku) return false;
-    const n = onAdd({ sku: skuOption(sku as never), info: sku, quantity: "", lot_code: "", expiry_date: "", supplier_code: "", supplier_raw: "" });
+    const n = onAdd({ sku: skuOption(sku as never), info: sku, quantity: "", lot_code: "", manufacture_date: "", expiry_date: "", supplier_code: "", supplier_raw: "" });
     setNote({ tone: "info", text: t("scanAddedProduct", { line: n, sku: sku.sku_code }) });
     return true;
   }

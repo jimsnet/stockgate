@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -107,8 +107,17 @@ async def post_receipt(posting: Posting, body: ReceiptTransaction) -> None:
         require_receivable(sku, facility, store)
         posting.check_quantity(sku, line.quantity)
         status = "pending" if sku.requires_qc else "passed"
-        expiry = posting.default_expiry(sku, line.expiry_date)
+        # a day's slack: the receiving site's date may be ahead of UTC
+        if line.manufacture_date is not None and line.manufacture_date > posting.today + timedelta(days=1):
+            raise ProblemError(
+                "The manufacture date is in the future",
+                status=422,
+                code="MANUFACTURE_DATE_FUTURE",
+                extras={"manufacture_date": line.manufacture_date.isoformat()},
+            )
+        expiry = posting.default_expiry(sku, line.expiry_date, line.manufacture_date)
         posting.supplier_id = line.supplier_id
+        posting.manufacture_date = line.manufacture_date
         first_pack, first_item = len(posting.packs), len(posting.items)
         lot: Item | None = None
         if sku.tracking_mode == "lot_quantity":
@@ -120,6 +129,7 @@ async def post_receipt(posting: Posting, body: ReceiptTransaction) -> None:
         if line.supplier_code is not None:
             await _register_supplier_code(posting, line, lot, first_pack, first_item)
     posting.supplier_id = None
+    posting.manufacture_date = None
 
 
 async def _register_supplier_code(
@@ -245,6 +255,13 @@ async def _receive_lot(
                         "code": item.code,
                         "expiry_date": item.expiry_date.isoformat() if item.expiry_date else None,
                     },
+                )
+            made = line.manufacture_date
+            if made is not None and item.manufacture_date is not None and made != item.manufacture_date:
+                raise Conflict(
+                    "This lot already exists with another manufacture date",
+                    code="LOT_MANUFACTURE_MISMATCH",
+                    extras={"code": item.code, "manufacture_date": item.manufacture_date.isoformat()},
                 )
         else:
             item = await posting.new_item(sku.id, "lot", line.lot_code, expiry_date=expiry)
@@ -569,6 +586,7 @@ async def post_serialize(posting: Posting, body: SerializeTransaction) -> None:
                 unit_index=index,
                 expiry_date=group.expiry_date,
                 received_at=group.received_at,
+                manufacture_date=group.manufacture_date,
             )
             await posting.move(
                 group,

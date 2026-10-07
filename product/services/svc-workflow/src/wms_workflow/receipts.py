@@ -6,7 +6,7 @@ pending stock item is opened automatically (``inspections.open_for``).
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID, uuid4
 
@@ -72,6 +72,7 @@ class ReceiptLineIn(Body):
     sku_id: UUID
     quantity: Quantity
     lot_code: LotCode | None = None
+    manufacture_date: date | None = None
     expiry_date: date | None = None
     block_size: UnitCount | None = None
     groups: list[GroupIn] | None = Field(default=None, min_length=1, max_length=100)
@@ -85,6 +86,11 @@ class ReceiptLineIn(Body):
         if self.supplier_code is None and (self.supplier_raw or self.override_reason):
             raise ValueError("supplier_raw and override_reason need a supplier_code")
         return self
+
+    def expiries(self) -> list[date]:
+        groups = [g.expiry_date for g in self.groups or [] if g.expiry_date is not None]
+        units = [d for d in self.unit_expiry or [] if d is not None]
+        return [d for d in (self.expiry_date, *groups, *units) if d is not None]
 
 
 class ReceiptIn(Body):
@@ -107,6 +113,7 @@ class ReceiptLineOut(BaseModel):
     sku_code: str
     quantity: Qty
     lot_code: str | None
+    manufacture_date: date | None = None
     expiry_date: date | None
     block_size: int | None
     groups: list[GroupOut] | None
@@ -202,6 +209,23 @@ async def _check_lines(catalog: Catalog, lines: list[ReceiptLineIn]) -> None:
                     code="FIELD_NOT_APPLICABLE",
                     extras={"line": n, "field": field},
                 )
+        made = line.manufacture_date
+        if made is None:
+            continue
+        if made > datetime.now(UTC).date() + timedelta(days=1):  # a day's slack for time zones
+            raise ProblemError(
+                f"lines[{n}].manufacture_date is in the future",
+                status=422,
+                code="MANUFACTURE_DATE_FUTURE",
+                extras={"line": n},
+            )
+        if any(expiry < made for expiry in line.expiries()):
+            raise ProblemError(
+                f"lines[{n}] expires before it was made",
+                status=422,
+                code="EXPIRY_BEFORE_MANUFACTURE",
+                extras={"line": n},
+            )
 
 
 def _check_supplier_codes(lines: list[ReceiptLineIn]) -> None:
@@ -289,9 +313,9 @@ async def _write_lines(
         await session.execute(
             text(
                 "INSERT INTO workflow.receipt_lines (tenant_id, receipt_id, line_no, sku_id, quantity, "
-                "lot_code, expiry_date, block_size, groups, unit_expiry, supplier_code, supplier_raw, "
-                "override_reason, override_by) VALUES (:t, :r, :n, :sku, :q, :lot, :exp, :bs, "
-                "CAST(:groups AS jsonb), CAST(:units AS jsonb), :code, :raw, :reason, :by)"
+                "lot_code, manufacture_date, expiry_date, block_size, groups, unit_expiry, supplier_code, "
+                "supplier_raw, override_reason, override_by) VALUES (:t, :r, :n, :sku, :q, :lot, :made, "
+                ":exp, :bs, CAST(:groups AS jsonb), CAST(:units AS jsonb), :code, :raw, :reason, :by)"
             ),
             {
                 "t": tenant_id,
@@ -300,6 +324,7 @@ async def _write_lines(
                 "sku": line.sku_id,
                 "q": line.quantity,
                 "lot": line.lot_code,
+                "made": line.manufacture_date,
                 "exp": line.expiry_date,
                 "bs": line.block_size,
                 "groups": docs.jsonable([g.model_dump(mode="json") for g in line.groups])
@@ -595,8 +620,9 @@ def _inventory_line(row: Row, line: Row) -> dict[str, Any]:
     for field in (*fields, "supplier_code", "supplier_raw", "override_reason", "override_by"):
         if line[field] is not None:
             out[field] = line[field]
-    if line["expiry_date"] is not None:
-        out["expiry_date"] = line["expiry_date"].isoformat()
+    for field in ("manufacture_date", "expiry_date"):
+        if line[field] is not None:
+            out[field] = line[field].isoformat()
     return out
 
 

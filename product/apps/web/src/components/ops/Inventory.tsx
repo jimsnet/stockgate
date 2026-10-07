@@ -5,7 +5,9 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import type { Paged } from "@/lib/api";
 import { useFacilityFilter } from "../FacilityScope";
+import { IconButton } from "../IconButton";
 import { useDates, useLoad, usePlaces, useQty } from "./data";
+import { ItemQrDialog, useIdentity } from "./ItemQr";
 import type { Balance, StockRow } from "./types";
 import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect, type Option } from "./ui";
 
@@ -150,6 +152,8 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
   const [order, setOrder] = useState<"expiry" | "code" | "received">("expiry");
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [qrItem, setQrItem] = useState<StockRow | null>(null);
+  const identity = useIdentity();
 
   useEffect(() => {
     const timer = setTimeout(() => setCode(q.trim()), 300);
@@ -241,10 +245,11 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
                 ) : null}
                 <th scope="col">{t("code")}</th>
                 <th scope="col">{t("sku")}</th>
+                <th scope="col">{t("batchUnit")}</th>
                 <th scope="col">{t("place")}</th>
                 <th scope="col">{t("qcStatus")}</th>
                 <th scope="col">{t("quantity")}</th>
-                <th scope="col">{t("reserved")}</th>
+                <th scope="col">{t("made")}</th>
                 <th scope="col">{t("expiry")}</th>
                 <th scope="col">{t("receivedAt")}</th>
               </tr>
@@ -264,16 +269,20 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
                     </td>
                   ) : null}
                   <td data-label={t("code")}>
-                    <Link href={`/app/scan?code=${encodeURIComponent(s.code)}`} className="link code">
-                      {s.code}
-                    </Link>
-                    <span className="cell-meta">
-                      {t(`kinds.${s.kind}`)}
-                      {s.pack_code ? ` · ${s.pack_code}` : ""}
+                    <span className="sku-code-cell">
+                      <Link href={`/app/scan?code=${encodeURIComponent(s.code)}`} className="link code">
+                        {s.code}
+                      </Link>
+                      <IconButton icon="qr" label={t("showQr", { code: s.code })} onClick={() => setQrItem(s)} />
                     </span>
+                    <span className="cell-meta">{t(`kinds.${s.kind}`)}</span>
                   </td>
                   <td data-label={t("sku")} className="code">
                     {s.sku_code}
+                  </td>
+                  <td data-label={t("batchUnit")} className="stock-batch">
+                    {identity(s)}
+                    {s.supplier_code ? <span className="cell-meta">{t("supplierBatchOf", { code: s.supplier_code })}</span> : null}
                   </td>
                   <td data-label={t("place")} className="code">
                     {s.facility_code} / {s.store_code}
@@ -281,8 +290,11 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
                   <td data-label={t("qcStatus")}>
                     <span className={`badge badge-${s.qc_status === "passed" ? "ok" : s.qc_status === "failed" ? "danger" : "primary"}`}>{t(`qc.${s.qc_status}`)}</span>
                   </td>
-                  <td data-label={t("quantity")}>{qty(s.quantity)}</td>
-                  <td data-label={t("reserved")}>{qty(s.reserved)}</td>
+                  <td data-label={t("quantity")}>
+                    {qty(s.quantity)}
+                    {Number(s.reserved) > 0 ? <span className="cell-meta">{t("reservedOf", { quantity: qty(s.reserved) })}</span> : null}
+                  </td>
+                  <td data-label={t("made")}>{dates.date(s.manufacture_date ?? null)}</td>
                   <td data-label={t("expiry")}>
                     {dates.date(s.expiry_date)}
                     {s.expired ? (
@@ -299,6 +311,7 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
           <Pager total={data.total} offset={offset} size={PAGE} onChange={setOffset} />
         </>
       )}
+      <ItemQrDialog item={qrItem} canPrint={canPrint} onClose={() => setQrItem(null)} />
     </>
   );
 }

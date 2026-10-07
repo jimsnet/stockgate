@@ -66,6 +66,63 @@ async def test_receiving_into_an_existing_lot_tops_it_up_but_not_with_another_ex
     assert balance is not None and balance["on_hand"] == "15.000000"
 
 
+async def test_manufacture_date_is_kept_and_shelf_life_counts_from_it(env: Env) -> None:
+    made = TODAY - timedelta(days=30)
+    lot = await env.receive(
+        BOLT, "10", lot_code="M-1", manufacture_date=made.isoformat(), supplier_code="BATCH-42"
+    )
+    [item] = lot["stock_items"]
+    assert item["manufacture_date"] == made.isoformat()
+    assert item["expiry_date"] == (made + timedelta(days=365)).isoformat()
+    again = await env.tx(
+        "receipt",
+        [
+            {
+                "sku_id": BOLT,
+                "facility_id": WH1,
+                "quantity": "1",
+                "lot_code": "M-1",
+                "manufacture_date": TODAY.isoformat(),
+            }
+        ],
+    )
+    assert (again.status_code, again.json()["code"]) == (409, "LOT_MANUFACTURE_MISMATCH")
+
+    future = await env.tx(
+        "receipt",
+        [
+            {
+                "sku_id": NUT,
+                "facility_id": WH1,
+                "quantity": "1",
+                "manufacture_date": (TODAY + timedelta(days=2)).isoformat(),
+            }
+        ],
+    )
+    assert (future.status_code, future.json()["code"]) == (422, "MANUFACTURE_DATE_FUTURE")
+    backwards = await env.tx(
+        "receipt",
+        [
+            {
+                "sku_id": NUT,
+                "facility_id": WH1,
+                "quantity": "1",
+                "manufacture_date": made.isoformat(),
+                "expiry_date": (made - timedelta(days=1)).isoformat(),
+            }
+        ],
+    )
+    assert (backwards.status_code, backwards.json()["code"]) == (422, "EXPIRY_BEFORE_MANUFACTURE")
+
+    units = await env.receive(SENSOR, "2", block_size=2, manufacture_date=made.isoformat())
+    assert {i["manufacture_date"] for i in units["stock_items"]} == {made.isoformat()}
+    stock = {s["code"]: s for s in (await env.get("/stock", order="code")).json()["items"]}
+    assert stock["M-1"]["manufacture_date"] == made.isoformat()
+    assert stock["M-1"]["supplier_code"] == "BATCH-42"
+    assert stock[f"{units['packs'][0]['code']}-2"]["manufacture_date"] == made.isoformat()
+    assert stock[f"{units['packs'][0]['code']}-2"]["unit_index"] == 2
+
+
 async def test_sku_without_qc_is_available_at_once(env: Env) -> None:
     await env.receive(NUT, "40")
     balance = await env.balance(NUT)

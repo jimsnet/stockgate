@@ -360,6 +360,8 @@ class Receiving:
             out |= {"supplier_code": label["supplier_code"], "supplier_raw": label["supplier_raw"]}
             if lot and parsed.get("lot"):
                 out["lot_code"] = parsed["lot"]
+            if parsed.get("production_date"):
+                out.setdefault("manufacture_date", parsed["production_date"])
             if parsed.get("expiry_date"):
                 out.setdefault("expiry_date", parsed["expiry_date"])
             if parsed.get("quantity"):
@@ -431,8 +433,8 @@ def seed_documents(ids: dict[str, dict[str, str]], operator: Client, qc: Client,
         "MUM-CHEM",
         "DN-BO-77812",
         [
-            receiving.line("HYD-OIL-46", "1000", lot_code="HO46-2608"),
-            receiving.line("COOL-CONC", "450.5", expiry_date=days(400)),
+            receiving.line("HYD-OIL-46", "1000", lot_code="HO46-2608", manufacture_date=days(-45)),
+            receiving.line("COOL-CONC", "450.5", manufacture_date=days(-12), expiry_date=days(400)),
             receiving.line("PAINT-WHT", "20", receiving.scanned("BLUEOCEAN", f"https://blueocean.example/t/PW20-55810?lot=PW-2609&exp={days(600)}")),
         ],
     )
@@ -460,7 +462,7 @@ def seed_documents(ids: dict[str, dict[str, str]], operator: Client, qc: Client,
             receiving.line("BOLT-M8X30", "5000", north[0], lot_code="NS-0917"),
             receiving.line("TAPE-48", "240", north[1], lot_code="NS-0917"),
             receiving.line("CABLE-2C15", "305.50", north[2], lot_code="DRUM-12"),
-            receiving.line("NACL-IND", "1000", lot_code="SALT-2609"),
+            receiving.line("NACL-IND", "1000", lot_code="SALT-2609", manufacture_date=days(-60)),
         ],
     )
     receiving.post(r3, False)

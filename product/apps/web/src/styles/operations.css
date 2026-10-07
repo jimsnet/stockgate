@@ -176,6 +176,12 @@ button.subnav-link {
   grid-column: 1 / -1;
   font-size: 0.875rem;
 }
+.stock-batch {
+  min-inline-size: 11rem;
+}
+.stock-batch .cell-meta {
+  overflow-wrap: anywhere;
+}
 .choice-row {
   display: flex;
   flex-wrap: wrap;

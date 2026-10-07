@@ -43,7 +43,8 @@ class ReceiptLine(Body):
     * ``lot_quantity``: goes into lot ``lot_code`` (generated when omitted; an existing lot is topped up).
     * ``expiry_group`` and serialized SKUs: one pack, or several of ``block_size`` units for serialized
       SKUs. ``groups`` splits a single pack by expiry; ``unit_expiry`` sets serialized units one by one.
-    * ``expiry_date`` defaults to the receipt date plus the SKU's shelf life.
+    * ``manufacture_date``: when the supplier made the goods (not in the future, not after the expiry).
+    * ``expiry_date`` defaults to the manufacture date (else the receipt date) plus the SKU's shelf life.
     * ``supplier_code``: the code on the supplier's label (``supplier_raw`` is the scan it came from). It
       identifies one pack, so the line must make exactly one pack or go into one lot. A code already
       received from this supplier is refused unless ``override_reason`` / ``override_by`` say who allowed it
@@ -55,6 +56,7 @@ class ReceiptLine(Body):
     store_id: UUID | None = None  # None = the tenant's default store
     quantity: Quantity
     lot_code: LotCode | None = None
+    manufacture_date: date | None = None
     expiry_date: date | None = None
     block_size: UnitCount | None = None
     groups: list[GroupIn] | None = Field(default=None, min_length=1, max_length=100)
@@ -300,6 +302,7 @@ class CreatedItem(BaseModel):
     pack_id: UUID | None
     unit_index: int | None
     expiry_date: date | None
+    manufacture_date: date | None = None
 
 
 class CreatedPack(BaseModel):

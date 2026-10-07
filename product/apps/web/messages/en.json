@@ -690,7 +690,9 @@
       "qcPendingBadge": "Needs inspection",
       "qcPendingHint": "After posting, this stock waits as QC pending until it passes inspection.",
       "qcReadyBadge": "Ready to use",
-      "qcReadyHint": "No inspection needed: after posting, this stock can be issued and moved at once."
+      "qcReadyHint": "No inspection needed: after posting, this stock can be issued and moved at once.",
+      "made": "Manufacture date",
+      "expiryHint": "Leave empty to count {days} days of shelf life from the manufacture date (or from today if it is not given)."
     },
     "qc": {
       "list": "Inspections",
@@ -973,7 +975,20 @@
       "expiry": "Expiry",
       "receivedAt": "Received",
       "expiredBadge": "Expired",
-      "soonBadge": "Soon"
+      "soonBadge": "Soon",
+      "batchUnit": "Batch / unit no.",
+      "made": "Manufactured",
+      "unitOf": "Unit {n} of {pack}",
+      "packOf": "Pack {pack}",
+      "batchOf": "Batch {code}",
+      "supplierBatch": "Supplier batch",
+      "supplierBatchOf": "Supplier batch {code}",
+      "reservedOf": "{quantity} reserved",
+      "showQr": "Show QR code of {code}",
+      "qrTitle": "QR code of {code}",
+      "qrHint": "Scanning it finds this item. It holds {value}.",
+      "qrNoScheme": "The QR code appears once the organisation's QR prefix has loaded.",
+      "printOne": "Print label"
     },
     "overview": {
       "figures": "Key figures",
@@ -1101,7 +1116,10 @@
       "OUTPUT_IN_LINES": "A product cannot be one of its own materials.",
       "LINES_FROM_RECIPE": "Choose either a product to make or your own lines, not both.",
       "DUPLICATE_CODE": "This code is already used. Choose another.",
-      "RECIPE_NOT_FOUND": "This recipe no longer exists."
+      "RECIPE_NOT_FOUND": "This recipe no longer exists.",
+      "MANUFACTURE_DATE_FUTURE": "The manufacture date cannot be in the future.",
+      "EXPIRY_BEFORE_MANUFACTURE": "The expiry date is before the manufacture date.",
+      "LOT_MANUFACTURE_MISMATCH": "This batch already exists with another manufacture date."
     },
     "recipes": {
       "list": "Recipes",

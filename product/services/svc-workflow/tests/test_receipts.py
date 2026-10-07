@@ -27,9 +27,14 @@ def header(**extra: object) -> dict[str, object]:
 
 async def test_posting_a_receipt_asks_inventory_and_opens_an_inspection_for_pending_stock(env: Env) -> None:
     receipt = await draft(
-        env, lines=[{"sku_id": BOLT, "quantity": "10", "lot_code": "l-1"}, {"sku_id": NUT, "quantity": "4"}]
+        env,
+        lines=[
+            {"sku_id": BOLT, "quantity": "10", "lot_code": "l-1", "manufacture_date": "2026-01-15"},
+            {"sku_id": NUT, "quantity": "4"},
+        ],
     )
     assert (receipt["number"], receipt["status"]) == ("RC-000001", "draft")
+    assert [line["manufacture_date"] for line in receipt["lines"]] == ["2026-01-15", None]
     assert (receipt["supplier_code"], receipt["supplier_name"]) == ("ACME", "Acme Ltd")
     posted = ok(await env.post(f"/receipts/{receipt['id']}/post"), 202)
     assert posted["status"] == "posting"
@@ -41,6 +46,7 @@ async def test_posting_a_receipt_asks_inventory_and_opens_an_inspection_for_pend
         "facility_id": WH1,
         "quantity": "10.000000",
         "lot_code": "L-1",
+        "manufacture_date": "2026-01-15",
         "supplier_id": ACME,
     }
 
@@ -85,6 +91,20 @@ async def test_receipt_validation(env: Env) -> None:
         "/receipts", header(lines=[{"sku_id": NUT, "quantity": "1", "groups": [{"quantity": "1"}]}])
     )
     assert response.json()["code"] == "FIELD_NOT_APPLICABLE"
+    future = {"sku_id": NUT, "quantity": "1", "manufacture_date": "2999-01-01"}
+    response = await env.post("/receipts", header(lines=[future]))
+    assert response.json()["code"] == "MANUFACTURE_DATE_FUTURE"
+    backwards = {
+        "sku_id": FLOUR,
+        "quantity": "2",
+        "manufacture_date": "2026-01-15",
+        "groups": [
+            {"quantity": "1", "expiry_date": "2027-01-01"},
+            {"quantity": "1", "expiry_date": "2026-01-14"},
+        ],
+    }
+    response = await env.post("/receipts", header(lines=[backwards]))
+    assert response.json()["code"] == "EXPIRY_BEFORE_MANUFACTURE"
     response = await env.post("/receipts", header(lines=[{"sku_id": str(uuid.uuid4()), "quantity": "1"}]))
     assert (response.status_code, response.json()["code"]) == (422, "SKU_NOT_FOUND")
     empty = ok(await env.post("/receipts", header()), 201)

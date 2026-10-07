@@ -8,6 +8,7 @@ import en from "../../../messages/en.json";
 import { IssueView } from "./Consumption";
 import { editableQty, isQuantity } from "./data";
 import { ReceiptView } from "./Inbound";
+import { InventoryView } from "./Inventory";
 import { LineEditor, type LineBase } from "./LineEditor";
 import { RecipeView } from "./Recipes";
 import { SupplierLabel, type ScanFill, type SupplierFields } from "./SupplierLabel";
@@ -68,7 +69,7 @@ describe("SupplierLabel", () => {
       "fetch",
       vi.fn(async (url: string) => {
         urls.push(url);
-        if (url.includes("/parse")) return json({ code: "P-77", lot: "L1", expiry_date: "2027-01-31", production_date: null, quantity: "5" });
+        if (url.includes("/parse")) return json({ code: "P-77", lot: "L1", expiry_date: "2027-01-31", production_date: "2026-09-15", quantity: "5" });
         return json({ items: [repeat], total: 1, limit: 1, offset: 0 });
       }),
     );
@@ -80,7 +81,7 @@ describe("SupplierLabel", () => {
     render(<LabelHarness canOverride={false} />);
     await userEvent.type(screen.getByLabelText(en.ops.inbound.supplierScan), "https://acme.example/p/P-77{Enter}");
 
-    await waitFor(() => expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "P-77", supplier_raw: "https://acme.example/p/P-77", lot_code: "L1", expiry_date: "2027-01-31", quantity: "5" }));
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("line").textContent!)).toMatchObject({ supplier_code: "P-77", supplier_raw: "https://acme.example/p/P-77", lot_code: "L1", manufacture_date: "2026-09-15", expiry_date: "2027-01-31", quantity: "5" }));
     expect(urls[0]).toBe("/bff/api/catalog/v1/suppliers/sup-1/parse");
     expect(await screen.findByText(/PK-000123/)).toHaveTextContent(en.ops.inbound.repeatNeedsSupervisor);
     expect(urls).toContain("/bff/api/inventory/v1/supplier-codes?supplier_id=sup-1&code=P-77&limit=1");
@@ -359,6 +360,64 @@ describe("consumption from a recipe", () => {
     expect(screen.getByText("0.1 KG")).toBeInTheDocument();
     expect(screen.getByText(en.ops.status.active)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: en.ops.recipes.deactivate })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("inventory items", () => {
+  const unit = {
+    holding_id: "h1",
+    stock_item_id: "i1",
+    kind: "serial_item",
+    code: "P-000007-2",
+    sku_id: "sensor",
+    sku_code: "SENSOR",
+    pack_id: "p7",
+    pack_code: "P-000007",
+    unit_index: 2,
+    facility_id: "wh1",
+    facility_code: "WH-01",
+    store_id: "main",
+    store_code: "MAIN",
+    qc_status: "passed",
+    quantity: "1.000000",
+    reserved: "0.000000",
+    manufacture_date: "2026-01-15",
+    expiry_date: "2027-01-15",
+    expired: false,
+    received_at: "2026-02-01T09:00:00Z",
+    supplier_code: "ACME-B42",
+  };
+
+  it("shows each unit's batch, dates and its own QR code", async () => {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/tenants/me")) return json({ qr_uri_scheme: "wms://" });
+        if (url.includes("/inventory/v1/stock")) return json({ items: [unit], total: 1, limit: 50, offset: 0 });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+        <InventoryView canPrint />
+      </NextIntlClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("tab", { name: en.ops.inventory.stock }));
+    const row = (await screen.findByRole("link", { name: "P-000007-2" })).closest("tr")!;
+    expect(row).toHaveTextContent("Unit 2 of P-000007");
+    expect(row).toHaveTextContent("Supplier batch ACME-B42");
+    expect(row).toHaveTextContent(/Jan 15, 2026/);
+    expect(row).toHaveTextContent(/Jan 15, 2027/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show QR code of P-000007-2" }));
+    const dialog = await screen.findByRole("dialog", { name: "QR code of P-000007-2" });
+    expect(dialog).toHaveTextContent("It holds wms://item/P-000007-2.");
+    expect(dialog).toHaveTextContent("ACME-B42");
+    expect(screen.getByRole("link", { name: en.ops.inventory.printOne })).toHaveAttribute("href", "/app/print?codes=P-000007-2");
     vi.unstubAllGlobals();
   });
 });
