@@ -14,7 +14,32 @@ import { RecipeView } from "./Recipes";
 import { SupplierLabel, type ScanFill, type SupplierFields } from "./SupplierLabel";
 import { TransferScan, type ScannedTransferLine } from "./TransferScan";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
+/** A router whose push/replace change what useSearchParams returns, so address-driven views re-render. */
+const nav = vi.hoisted(() => {
+  let search = new URLSearchParams();
+  const listeners = new Set<() => void>();
+  const go = (href: string) => {
+    search = new URLSearchParams(href.split("?")[1] ?? "");
+    listeners.forEach((l) => l());
+  };
+  return {
+    go,
+    get: () => search,
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    push: vi.fn(go),
+    replace: vi.fn(go),
+  };
+});
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useRouter: () => ({ replace: nav.replace, push: nav.push, refresh: vi.fn() }),
+    useSearchParams: () => useSyncExternalStore(nav.subscribe, nav.get),
+  };
+});
 
 function Harness({ initial }: { initial: LineBase[] }) {
   const [lines, setLines] = useState(initial);
@@ -462,6 +487,7 @@ describe("inventory items", () => {
   };
 
   it("shows each unit's batch, dates and its own QR code", async () => {
+    nav.go("/app/inventory");
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
       this.open = true;
     };
@@ -486,10 +512,59 @@ describe("inventory items", () => {
     expect(row).toHaveTextContent(/Jan 15, 2027/);
 
     await userEvent.click(screen.getByRole("button", { name: "Show QR code of P-000007-2" }));
-    const dialog = await screen.findByRole("dialog", { name: "QR code of P-000007-2" });
+    const dialog = await screen.findByRole("dialog", { name: "Stock item P-000007-2" });
     expect(dialog).toHaveTextContent("It holds wms://item/P-000007-2.");
     expect(dialog).toHaveTextContent("ACME-B42");
     expect(screen.getByRole("link", { name: en.ops.inventory.printOne })).toHaveAttribute("href", "/app/print?codes=P-000007-2");
+    vi.unstubAllGlobals();
+  });
+
+  it("opens a product's batches from its total, and an item's details from its row", async () => {
+    nav.go("/app/inventory");
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    const urls: string[] = [];
+    const balance = {
+      sku_id: "sensor",
+      sku_code: "SENSOR",
+      sku_name: "Pressure sensor",
+      uom_code: "EA",
+      facility_id: "wh1",
+      facility_code: "WH-01",
+      store_id: "main",
+      store_code: "MAIN",
+      on_hand: "5.000000",
+      pending_qc: "0.000000",
+      qc_failed: "0.000000",
+      reserved: "0.000000",
+      expired: "0.000000",
+      available: "5.000000",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes("/tenants/me")) return json({ qr_uri_scheme: "wms://" });
+        if (url.includes("/inventory/v1/balances")) return json({ items: [balance], total: 1, limit: 50, offset: 0 });
+        if (url.includes("/inventory/v1/stock")) return json({ items: [unit], total: 1, limit: 50, offset: 0 });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+        <InventoryView canPrint />
+      </NextIntlClientProvider>,
+    );
+    await userEvent.click(await screen.findByText("Pressure sensor"));
+    expect(nav.push).toHaveBeenLastCalledWith("/app/inventory?tab=stock&sku=sensor&sku_code=SENSOR&facility=wh1&facility_code=WH-01&store=main");
+    expect(await screen.findByRole("tab", { name: en.ops.inventory.stock, selected: true })).toBeInTheDocument();
+    await waitFor(() => expect(urls.some((u) => u.includes("/inventory/v1/stock?") && u.includes("sku_id=sensor") && u.includes("facility_id=wh1") && u.includes("store_id=main"))).toBe(true));
+
+    await userEvent.click(await screen.findByText("Unit 2 of P-000007"));
+    const dialog = await screen.findByRole("dialog", { name: "Stock item P-000007-2" });
+    expect(dialog.querySelector('a[href="/app/inventory?tab=stock&code=P-000007"]')).toHaveTextContent("P-000007");
+    expect(dialog.querySelector('a[href="/app/inventory?tab=stock&sku=sensor&sku_code=SENSOR"]')).toHaveTextContent("SENSOR");
     vi.unstubAllGlobals();
   });
 });

@@ -8,6 +8,7 @@ import { MADE_TYPES, type Sku } from "../catalog/types";
 import { editableQty, useDates, useLoad, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
+import { SkuLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import type { Recipe } from "./types";
 import { DocStatus, ErrorBanner, Facts, Loading, Picker, skuOption, TextField, type Option } from "./ui";
@@ -288,7 +289,7 @@ function RecipeLines({ recipe, caption }: { recipe: Recipe; caption: string }) {
           <tr key={l.line_no}>
             <td data-label="#">{l.line_no}</td>
             <td data-label={tc("sku")}>
-              <span className="code">{l.sku_code}</span> <span className="cell-meta">{l.sku_name}</span>
+              <SkuLink id={l.sku_id} code={l.sku_code} /> <span className="cell-meta">{l.sku_name}</span>
             </td>
             <td data-label={tc("quantity")}>
               {qty(l.quantity)} {l.base_uom_code}

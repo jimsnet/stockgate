@@ -322,6 +322,13 @@ textarea.input {
 .tree-item[data-inactive] > .tree-row {
   color: color-mix(in srgb, var(--color-foreground) 60%, var(--color-surface));
 }
+.data-table tr.row-link {
+  cursor: pointer;
+}
+.data-table tr.row-link:hover,
+.data-table tr.row-link:hover td {
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+}
 
 @media (min-width: 768px) {
   .data-table {

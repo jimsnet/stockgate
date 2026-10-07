@@ -1,0 +1,62 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo } from "react";
+import type { Option } from "./ui";
+
+const BASE = "/app/inventory";
+
+/** What the inventory page shows; kept in its address so a drill-down can be linked to and undone with Back. */
+export interface InventoryState {
+  tab: "balances" | "stock";
+  facility: Option | null;
+  sku: Option | null;
+  store_id: string;
+  /** stock code search on the batches tab */
+  code: string;
+}
+
+function toSearch(s: Partial<InventoryState>): string {
+  const p = new URLSearchParams();
+  if (s.tab === "stock") p.set("tab", "stock");
+  if (s.sku) {
+    p.set("sku", s.sku.id);
+    p.set("sku_code", s.sku.label);
+  }
+  if (s.facility) {
+    p.set("facility", s.facility.id);
+    p.set("facility_code", s.facility.label);
+  }
+  if (s.store_id) p.set("store", s.store_id);
+  if (s.code) p.set("code", s.code);
+  const query = p.toString();
+  return query ? `${BASE}?${query}` : BASE;
+}
+
+/** The batches and units of a product, a place or a stock code. */
+export const stockHref = (s: Partial<Omit<InventoryState, "tab">>) => toSearch({ ...s, tab: "stock" });
+
+function option(id: string | null, label: string | null): Option | null {
+  return id ? { id, label: label || "…" } : null;
+}
+
+export function useInventoryUrl() {
+  const search = useSearchParams();
+  const router = useRouter();
+  const state = useMemo<InventoryState>(
+    () => ({
+      tab: search.get("tab") === "stock" ? "stock" : "balances",
+      sku: option(search.get("sku"), search.get("sku_code")),
+      facility: option(search.get("facility"), search.get("facility_code")),
+      store_id: search.get("store") ?? "",
+      code: search.get("code") ?? "",
+    }),
+    [search],
+  );
+  /** ``push`` for a step the user may want to go back from (a tab, a drill-down); ``replace`` for filter edits. */
+  const go = useCallback(
+    (next: Partial<InventoryState>, mode: "push" | "replace" = "replace") => router[mode](toSearch({ ...state, ...next }), { scroll: false }),
+    [router, state],
+  );
+  return { ...state, go };
+}

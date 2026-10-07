@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { Paged } from "@/lib/api";
 import { useFacilityFilter } from "../FacilityScope";
+import { useRowHref } from "../rowOpen";
 import { useLoad } from "./data";
 import { Empty, ErrorBanner, Loading, Pager } from "./ui";
 
@@ -48,6 +49,7 @@ export function DocList<T extends { id: string }>({
 }: Props<T>) {
   const t = useTranslations("catalog.common");
   const ts = useTranslations("ops.status");
+  const rowHref = useRowHref();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState(initialStatus);
@@ -126,7 +128,7 @@ export function DocList<T extends { id: string }>({
             </thead>
             <tbody>
               {data.items.map((row) => (
-                <tr key={row.id}>
+                <tr key={row.id} {...rowHref(href(row))}>
                   {columns.map((c, n) => (
                     <td key={c.key} data-label={c.label}>
                       {n === 0 ? (

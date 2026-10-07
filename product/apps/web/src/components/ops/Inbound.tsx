@@ -9,6 +9,7 @@ import type { Sku } from "../catalog/types";
 import { editableQty, useAction, useDates, useDocument, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
+import { SkuLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import { ReceiptScan } from "./ReceiptScan";
 import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
@@ -476,8 +477,8 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
           return (
             <tr key={l.line_no}>
               <td data-label="#">{l.line_no}</td>
-              <td data-label={tc("sku")} className="code">
-                {l.sku_code}
+              <td data-label={tc("sku")}>
+                <SkuLink id={l.sku_id} code={l.sku_code} />
               </td>
               <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
               <td data-label={t("lot")}>{l.lot_code ?? "—"}</td>

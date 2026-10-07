@@ -7,6 +7,7 @@ import { useQrScheme } from "../catalog/SkuQr";
 import { QrSvg } from "../print/QrSvg";
 import { payload } from "../scan/parse";
 import { useDates, useQty } from "./data";
+import { stockHref } from "./inventoryUrl";
 import type { StockRow } from "./types";
 import { Facts } from "./ui";
 
@@ -21,7 +22,7 @@ export function useIdentity() {
         : t("batchOf", { code: s.code });
 }
 
-/** The stock item's own QR code (``<scheme>item/<code>``, what labels carry and Scan resolves) and its details. */
+/** A stock item's details and its own QR code (``<scheme>item/<code>``, what labels carry and Scan resolves). */
 export function ItemQrDialog({ item, canPrint, onClose }: { item: StockRow | null; canPrint: boolean; onClose: () => void }) {
   const t = useTranslations("ops.inventory");
   const tc = useTranslations("catalog.common");
@@ -44,7 +45,7 @@ export function ItemQrDialog({ item, canPrint, onClose }: { item: StockRow | nul
     <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={onClose}>
       <div className="dialog-head">
         <h2 id={titleId} className="dialog-title">
-          {item ? t("qrTitle", { code: item.code }) : ""}
+          {item ? t("itemTitle", { code: item.code }) : ""}
         </h2>
       </div>
       {item ? (
@@ -68,7 +69,22 @@ export function ItemQrDialog({ item, canPrint, onClose }: { item: StockRow | nul
           )}
           <Facts
             items={[
-              [t("sku"), <span key="sku" className="code">{item.sku_code}</span>],
+              [
+                t("sku"),
+                <Link key="sku" className="link code" href={stockHref({ sku: { id: item.sku_id, label: item.sku_code } })} onClick={onClose} title={t("allBatchesOf", { code: item.sku_code })}>
+                  {item.sku_code}
+                </Link>,
+              ],
+              ...(item.pack_code && item.pack_code !== item.code
+                ? ([
+                    [
+                      t("pack"),
+                      <Link key="pack" className="link code" href={stockHref({ code: item.pack_code })} onClick={onClose} title={t("allOfPack", { pack: item.pack_code })}>
+                        {item.pack_code}
+                      </Link>,
+                    ],
+                  ] as [string, React.ReactNode][])
+                : []),
               [t("supplierBatch"), item.supplier_code ? <span key="sup" className="code">{item.supplier_code}</span> : "—"],
               [t("made"), dates.date(item.manufacture_date ?? null)],
               [t("expiry"), dates.date(item.expiry_date)],

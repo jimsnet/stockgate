@@ -6,24 +6,25 @@ import { useEffect, useId, useState } from "react";
 import type { Paged } from "@/lib/api";
 import { useFacilityFilter } from "../FacilityScope";
 import { IconButton } from "../IconButton";
+import { rowOpen, useRowHref } from "../rowOpen";
 import { useDates, useLoad, usePlaces, useQty } from "./data";
+import { stockHref, useInventoryUrl, type InventoryState } from "./inventoryUrl";
 import { ItemQrDialog, useIdentity } from "./ItemQr";
+import { SkuLink } from "./StockLinks";
 import type { Balance, StockRow } from "./types";
-import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect, type Option } from "./ui";
+import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect } from "./ui";
 
 const PAGE = 50;
 const NEAR_DAYS = 30;
 
-interface Filters {
-  facility: Option | null;
-  sku: Option | null;
-  store_id: string;
-}
+type Filters = Pick<InventoryState, "facility" | "sku" | "store_id">;
 
 export function InventoryView({ canPrint }: { canPrint: boolean }) {
   const t = useTranslations("ops.inventory");
-  const [tab, setTab] = useState<"balances" | "stock">("balances");
-  const [filters, setFilters] = useState<Filters>({ facility: null, sku: null, store_id: "" });
+  const view = useInventoryUrl();
+  const { tab, go } = view;
+  const filters: Filters = { facility: view.facility, sku: view.sku, store_id: view.store_id };
+  const setFilters = (apply: (f: Filters) => Filters) => go(apply(filters));
   const places = usePlaces();
   return (
     <>
@@ -36,7 +37,7 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
                 role="tab"
                 className="subnav-link"
                 aria-selected={tab === id}
-                onClick={() => setTab(id)}
+                onClick={() => (id !== tab ? go({ tab: id }, "push") : undefined)}
               >
                 {t(id)}
               </button>
@@ -61,12 +62,16 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
         />
         <Picker label={t("sku")} value={filters.sku} resource="catalog/v1/skus" toOption={skuOption} onChange={(sku) => setFilters((f) => ({ ...f, sku }))} />
         {filters.facility || filters.sku || filters.store_id ? (
-          <button type="button" className="button button-secondary toolbar-clear" onClick={() => setFilters({ facility: null, sku: null, store_id: "" })}>
+          <button type="button" className="button button-secondary toolbar-clear" onClick={() => go({ facility: null, sku: null, store_id: "", code: "" })}>
             {t("clear")}
           </button>
         ) : null}
       </div>
-      {tab === "balances" ? <Balances filters={filters} /> : <Stock filters={filters} canPrint={canPrint} />}
+      {tab === "balances" ? (
+        <Balances filters={filters} />
+      ) : (
+        <Stock filters={filters} code={view.code} onCode={(code) => go({ code })} canPrint={canPrint} />
+      )}
     </>
   );
 }
@@ -80,6 +85,7 @@ function Balances({ filters }: { filters: Filters }) {
   const t = useTranslations("ops.inventory");
   const qty = useQty();
   const scope = useFacilityFilter();
+  const rowHref = useRowHref();
   const [offset, setOffset] = useState(0);
   const key = JSON.stringify(common(filters, scope));
   useEffect(() => setOffset(0), [key]);
@@ -104,27 +110,32 @@ function Balances({ filters }: { filters: Filters }) {
           </tr>
         </thead>
         <tbody>
-          {data.items.map((b) => (
-            <tr key={`${b.sku_id}-${b.facility_id}-${b.store_id}`}>
-              <td data-label={t("sku")}>
-                <span className="code">{b.sku_code}</span>
-                <span className="cell-meta">{b.sku_name}</span>
-              </td>
-              <td data-label={t("place")} className="code">
-                {b.facility_code} / {b.store_code}
-              </td>
-              <td data-label={t("onHand")}>
-                {qty(b.on_hand)} <span className="cell-meta">{b.uom_code}</span>
-              </td>
-              <td data-label={t("available")}>
-                <strong>{qty(b.available)}</strong>
-              </td>
-              <td data-label={t("reserved")}>{qty(b.reserved)}</td>
-              <td data-label={t("pendingQc")}>{Number(b.pending_qc) > 0 ? <span className="badge badge-primary">{qty(b.pending_qc)}</span> : qty(b.pending_qc)}</td>
-              <td data-label={t("failedQc")}>{qty(b.qc_failed)}</td>
-              <td data-label={t("expired")}>{Number(b.expired) > 0 ? <span className="badge badge-danger">{qty(b.expired)}</span> : qty(b.expired)}</td>
-            </tr>
-          ))}
+          {data.items.map((b) => {
+            const batches = stockHref({ sku: { id: b.sku_id, label: b.sku_code }, facility: { id: b.facility_id, label: b.facility_code }, store_id: b.store_id });
+            return (
+              <tr key={`${b.sku_id}-${b.facility_id}-${b.store_id}`} {...rowHref(batches)}>
+                <td data-label={t("sku")}>
+                  <Link href={batches} className="link code" aria-label={t("showBatches", { code: b.sku_code, place: `${b.facility_code} / ${b.store_code}` })}>
+                    {b.sku_code}
+                  </Link>
+                  <span className="cell-meta">{b.sku_name}</span>
+                </td>
+                <td data-label={t("place")} className="code">
+                  {b.facility_code} / {b.store_code}
+                </td>
+                <td data-label={t("onHand")}>
+                  {qty(b.on_hand)} <span className="cell-meta">{b.uom_code}</span>
+                </td>
+                <td data-label={t("available")}>
+                  <strong>{qty(b.available)}</strong>
+                </td>
+                <td data-label={t("reserved")}>{qty(b.reserved)}</td>
+                <td data-label={t("pendingQc")}>{Number(b.pending_qc) > 0 ? <span className="badge badge-primary">{qty(b.pending_qc)}</span> : qty(b.pending_qc)}</td>
+                <td data-label={t("failedQc")}>{qty(b.qc_failed)}</td>
+                <td data-label={t("expired")}>{Number(b.expired) > 0 ? <span className="badge badge-danger">{qty(b.expired)}</span> : qty(b.expired)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <Pager total={data.total} offset={offset} size={PAGE} onChange={setOffset} />
@@ -138,14 +149,13 @@ function isoIn(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
+function Stock({ filters, code, onCode, canPrint }: { filters: Filters; code: string; onCode: (code: string) => void; canPrint: boolean }) {
   const t = useTranslations("ops.inventory");
   const qty = useQty();
   const dates = useDates();
   const scope = useFacilityFilter();
   const ids = { q: useId(), qc: useId(), kind: useId(), near: useId(), order: useId() };
-  const [q, setQ] = useState("");
-  const [code, setCode] = useState("");
+  const [q, setQ] = useState(code);
   const [qc, setQc] = useState("");
   const [kind, setKind] = useState("");
   const [near, setNear] = useState(false);
@@ -155,10 +165,13 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
   const [qrItem, setQrItem] = useState<StockRow | null>(null);
   const identity = useIdentity();
 
+  useEffect(() => setQ((current) => (current.trim() === code ? current : code)), [code]);
   useEffect(() => {
-    const timer = setTimeout(() => setCode(q.trim()), 300);
+    const typed = q.trim();
+    if (typed === code) return;
+    const timer = setTimeout(() => onCode(typed), 300);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, code, onCode]);
   const key = JSON.stringify([common(filters, scope), code, qc, kind, near, order]);
   useEffect(() => setOffset(0), [key]);
 
@@ -256,7 +269,7 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
             </thead>
             <tbody>
               {data.items.map((s) => (
-                <tr key={s.holding_id}>
+                <tr key={s.holding_id} {...rowOpen(() => setQrItem(s))}>
                   {canPrint ? (
                     <td data-label={t("select")}>
                       <input
@@ -277,8 +290,8 @@ function Stock({ filters, canPrint }: { filters: Filters; canPrint: boolean }) {
                     </span>
                     <span className="cell-meta">{t(`kinds.${s.kind}`)}</span>
                   </td>
-                  <td data-label={t("sku")} className="code">
-                    {s.sku_code}
+                  <td data-label={t("sku")}>
+                    <SkuLink id={s.sku_id} code={s.sku_code} />
                   </td>
                   <td data-label={t("batchUnit")} className="stock-batch">
                     {identity(s)}

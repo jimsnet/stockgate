@@ -408,7 +408,8 @@
         "raw_material": "مادة خام",
         "semi_finished": "نصف مصنّع",
         "finished": "منتج تام"
-      }
+      },
+      "showStock": "مخزون {code}"
     },
     "suppliers": {
       "description": "الشركات التي تستلم منها المخزون، وطريقة قراءة الرموز التي تطبعها على عبواتها.",
@@ -989,7 +990,13 @@
       "qrTitle": "رمز QR لـ {code}",
       "qrHint": "مسحه يعرض هذا الصنف. يحتوي على {value}.",
       "qrNoScheme": "يظهر رمز QR بعد تحميل بادئة QR الخاصة بالمؤسسة.",
-      "printOne": "طباعة الملصق"
+      "printOne": "طباعة الملصق",
+      "pack": "العبوة",
+      "itemTitle": "صنف المخزون {code}",
+      "showBatches": "دفعات ووحدات {code} في {place}",
+      "allBatchesOf": "كل دفعات ووحدات {code}",
+      "allOfPack": "كل ما في العبوة {pack}",
+      "openItem": "فتح {code}"
     },
     "overview": {
       "figures": "الأرقام الرئيسية",

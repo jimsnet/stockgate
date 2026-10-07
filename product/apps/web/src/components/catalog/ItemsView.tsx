@@ -1,7 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { IconButton } from "../IconButton";
+import { stockHref } from "../ops/inventoryUrl";
 import { useDisplayName } from "./builtin";
 import type { FieldDef, FormValues } from "./FormDialog";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
@@ -37,6 +40,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
   const types = useMemo(() => ITEM_TYPES.map((v) => ({ value: v, label: t(`types.${v}`) })), [t]);
   const scheme = useQrScheme();
   const [qrFor, setQrFor] = useState<Sku | null>(null);
+  const router = useRouter();
 
   const columns = useMemo<Column<Sku>[]>(
     () => [
@@ -47,6 +51,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
           <span className="sku-code-cell">
             <code className="code">{r.sku_code}</code>
             <SkuQrButton code={r.sku_code} onClick={() => setQrFor(r)} />
+            <IconButton icon="inventory" label={t("showStock", { code: r.sku_code })} onClick={() => router.push(stockHref({ sku: { id: r.id, label: r.sku_code } }))} />
           </span>
         ),
       },
@@ -66,7 +71,7 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
       { key: "qc", label: t("requiresQc"), render: (r) => (r.requires_qc ? common("yes") : common("no")) },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t, common],
+    [t, common, router],
   );
 
   const fields = useMemo<FieldDef[]>(

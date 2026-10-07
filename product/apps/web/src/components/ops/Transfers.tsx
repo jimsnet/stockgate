@@ -9,6 +9,7 @@ import { IconButton } from "../IconButton";
 import { editableQty, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
+import { SkuLink, StockCodeLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import { TransferScan } from "./TransferScan";
 import type { Route, Transfer, WorkflowSettings } from "./types";
@@ -435,12 +436,10 @@ function TransferDetail({
           {(transfer.lines ?? []).map((l) => (
             <tr key={l.line_no}>
               <td data-label="#">{l.line_no}</td>
-              <td data-label={tc("sku")} className="code">
-                {l.sku_code}
+              <td data-label={tc("sku")}>
+                <SkuLink id={l.sku_id} code={l.sku_code} />
               </td>
-              <td data-label={tc("code")} className="code">
-                {l.code ?? t("fefoPick")}
-              </td>
+              <td data-label={tc("code")}>{l.code ? <StockCodeLink code={l.code} /> : t("fefoPick")}</td>
               <td data-label={t("qcStatus")}>{t(`qc.${l.qc_status}`)}</td>
               <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
             </tr>
@@ -462,8 +461,8 @@ function TransferDetail({
           <tbody>
             {(transfer.transit ?? []).map((x) => (
               <tr key={x.id}>
-                <td data-label={tc("code")} className="code">
-                  {x.code}
+                <td data-label={tc("code")}>
+                  <StockCodeLink code={x.code} />
                 </td>
                 <td data-label={tc("quantity")}>{qty(x.quantity)}</td>
                 <td data-label={t("qcStatus")}>{t(`qc.${x.qc_status}` as never)}</td>

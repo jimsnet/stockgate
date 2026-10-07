@@ -8,6 +8,7 @@ import { api, type Paged } from "@/lib/api";
 import { editableQty, isQuantity, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
+import { SkuLink, StockCodeLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import type { Issue, PlaceStep, Recipe, Requirements, WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
@@ -561,8 +562,8 @@ function IssueDetail({
           {(issue.lines ?? []).map((l) => (
             <tr key={l.line_no}>
               <td data-label="#">{l.line_no}</td>
-              <td data-label={tc("sku")} className="code">
-                {l.sku_code}
+              <td data-label={tc("sku")}>
+                <SkuLink id={l.sku_id} code={l.sku_code} />
               </td>
               <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
               {wastage ? <td data-label={t("wastageIncluded")}>{qty(l.wastage_quantity)}</td> : null}
@@ -592,11 +593,11 @@ function IssueDetail({
             <tbody>
               {(issue.consumed ?? []).map((c) => (
                 <tr key={c.stock_item_id}>
-                  <td data-label={tc("sku")} className="code">
-                    {c.sku_code}
+                  <td data-label={tc("sku")}>
+                    <SkuLink id={c.sku_id} code={c.sku_code} />
                   </td>
-                  <td data-label={tc("code")} className="code">
-                    {c.code}
+                  <td data-label={tc("code")}>
+                    <StockCodeLink code={c.code} />
                   </td>
                   <td data-label={t("consumedKind")}>{ti(`kinds.${c.item_kind}`)}</td>
                   <PlaceCell label={tc("place")} facilityId={c.facility_id} storeId={c.store_id} location={c.location} places={places} />
@@ -626,8 +627,8 @@ function IssueDetail({
           <tbody>
             {(issue.reservations ?? []).map((r) => (
               <tr key={r.id}>
-                <td data-label={tc("code")} className="code">
-                  {r.code}
+                <td data-label={tc("code")}>
+                  <StockCodeLink code={r.code} />
                 </td>
                 <PlaceCell label={tc("place")} facilityId={r.facility_id} storeId={r.store_id} location={r.location} places={places} />
                 <td data-label={t("reserved")}>{qty(r.quantity)}</td>

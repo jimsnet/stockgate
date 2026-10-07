@@ -408,7 +408,8 @@
         "raw_material": "Raw material",
         "semi_finished": "Semi-finished",
         "finished": "Finished product"
-      }
+      },
+      "showStock": "Stock of {code}"
     },
     "suppliers": {
       "description": "The companies you receive stock from, and how to read the codes they print on their packs.",
@@ -989,7 +990,13 @@
       "qrTitle": "QR code of {code}",
       "qrHint": "Scanning it finds this item. It holds {value}.",
       "qrNoScheme": "The QR code appears once the organisation's QR prefix has loaded.",
-      "printOne": "Print label"
+      "printOne": "Print label",
+      "pack": "Pack",
+      "itemTitle": "Stock item {code}",
+      "showBatches": "Batches and units of {code} at {place}",
+      "allBatchesOf": "All batches and units of {code}",
+      "allOfPack": "Everything in pack {pack}",
+      "openItem": "Open {code}"
     },
     "overview": {
       "figures": "Key figures",

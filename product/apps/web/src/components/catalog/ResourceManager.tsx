@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { Icon } from "../Icon";
 import { IconButton } from "../IconButton";
+import { rowOpen } from "../rowOpen";
 import { FormDialog, useErrorMessage, type FieldDef, type FormValues, type Mode } from "./FormDialog";
 
 export interface Row {
@@ -258,7 +259,11 @@ export function ResourceManager<T extends Row>({
             </thead>
             <tbody>
               {data.items.map((row) => (
-                <tr key={row.id} data-inactive={row.status !== "active" || undefined}>
+                <tr
+                  key={row.id}
+                  data-inactive={row.status !== "active" || undefined}
+                  {...(canWrite ? rowOpen(() => setDialog({ mode: "edit", row, initial: toForm(row) })) : {})}
+                >
                   {columns.map((c) => (
                     <td key={c.key} data-label={c.label}>
                       {c.render(row)}

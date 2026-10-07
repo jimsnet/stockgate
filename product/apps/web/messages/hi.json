@@ -408,7 +408,8 @@
         "raw_material": "कच्चा माल",
         "semi_finished": "अर्ध-तैयार",
         "finished": "तैयार उत्पाद"
-      }
+      },
+      "showStock": "{code} का स्टॉक"
     },
     "suppliers": {
       "description": "वे कंपनियाँ जिनसे आप स्टॉक प्राप्त करते हैं, और उनके पैक पर छपे कोड पढ़ने का तरीका।",
@@ -989,7 +990,13 @@
       "qrTitle": "{code} का QR कोड",
       "qrHint": "इसे स्कैन करने पर यह आइटम मिलता है। इसमें {value} है।",
       "qrNoScheme": "संगठन का QR उपसर्ग लोड होने पर QR कोड दिखाई देगा।",
-      "printOne": "लेबल प्रिंट करें"
+      "printOne": "लेबल प्रिंट करें",
+      "pack": "पैक",
+      "itemTitle": "स्टॉक आइटम {code}",
+      "showBatches": "{place} पर {code} के बैच और इकाइयाँ",
+      "allBatchesOf": "{code} के सभी बैच और इकाइयाँ",
+      "allOfPack": "पैक {pack} में सब कुछ",
+      "openItem": "{code} खोलें"
     },
     "overview": {
       "figures": "मुख्य आँकड़े",

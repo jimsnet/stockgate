@@ -150,7 +150,11 @@ export function useDates() {
   return useMemo(
     () => ({
       date: (value: string | null | undefined) =>
-        value ? format.dateTime(new Date(value.length === 10 ? `${value}T00:00:00` : value), { dateStyle: "medium" }) : "—",
+        !value
+          ? "—"
+          : value.length === 10
+            ? format.dateTime(new Date(`${value}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" })
+            : format.dateTime(new Date(value), { dateStyle: "medium" }),
       dateTime: (value: string | null | undefined) =>
         value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : "—",
     }),

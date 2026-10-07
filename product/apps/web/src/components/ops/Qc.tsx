@@ -10,6 +10,7 @@ import { ScanInput } from "../scan/ScanInput";
 import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
+import { SkuLink, StockCodeLink } from "./StockLinks";
 import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, Loading, Pager } from "./ui";
 
@@ -374,11 +375,11 @@ function Lines({
               {page.items.map((line) => (
                 <tr key={line.line_no}>
                   <td data-label="#">{line.line_no}</td>
-                  <td data-label={tc("code")} className="code">
-                    {line.code}
+                  <td data-label={tc("code")}>
+                    <StockCodeLink code={line.code} />
                   </td>
-                  <td data-label={tc("sku")} className="code">
-                    {line.sku_code}
+                  <td data-label={tc("sku")}>
+                    <SkuLink id={line.sku_id} code={line.sku_code} />
                   </td>
                   <td data-label={tc("quantity")}>{qty(line.quantity)}</td>
                   <td data-label={t("passed")}>{qty(line.passed_quantity)}</td>
