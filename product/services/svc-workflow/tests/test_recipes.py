@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
-from .helpers import BOLT, FLOUR, NUT, WH1, Env, ok, sku
+from .helpers import BOLT, FLOUR, MAIN, NUT, PROD, WH1, Env, movement, ok, sku
 
 BREAD = "40000000-0000-4000-8000-000000000101"  # finished, EA
 DOUGH = "40000000-0000-4000-8000-000000000102"  # semi-finished, KG
@@ -171,3 +172,89 @@ async def test_an_issue_for_a_product_takes_its_lines_from_the_recipe(env: Env) 
         (FLOUR, "2.600000"),
         (NUT, "11.000000"),
     ]
+
+
+async def test_what_a_production_issue_made_is_received_against_it_and_inspected(env: Env) -> None:
+    await products(env)
+    ok(await env.post("/recipes", recipe(), env.supervisor), 201)
+    issue = ok(
+        await env.post("/issues", {"facility_id": WH1, "produce": {"sku_id": BREAD, "quantity": "10"}}), 201
+    )
+    path = f"/issues/{issue['id']}"
+    early = await env.post(f"{path}/output", {"quantity": "10"})
+    assert early.json()["code"] == "INVALID_STATUS"
+    ok(await env.post(f"{path}/submit"))
+    ok(await env.post(f"{path}/approve", headers=env.supervisor), 202)
+    held = {"id": str(uuid.uuid4()), "stock_item_id": str(uuid.uuid4()), "code": "N-1", "sku_id": NUT,
+            "facility_id": WH1, "store_id": MAIN, "quantity": "11", "open_quantity": "11", "status": "active",
+            "document_type": "stock_issue", "document_id": issue["id"], "expiry_date": None}  # fmt: skip
+    await env.answer("inventory.stock_reserved", await env.last_request(), reservations=[held])
+    ok(await env.post(f"{path}/fulfill"), 202)
+    tx = await env.last_request()
+    assert tx["document_number"] == issue["number"]
+    await env.answer(
+        "inventory.stock_consumed",
+        tx,
+        movements=[movement(held["stock_item_id"], NUT, "11", None, "passed", code="N-1")],
+        reservations=[{**held, "open_quantity": "0", "status": "consumed"}],
+    )
+    assert ok(await env.get(path))["status"] == "fulfilled"
+
+    lot_on_pack = await env.post(f"{path}/output", {"quantity": "10", "lot_code": "x", "store_id": PROD})
+    assert lot_on_pack.status_code == 202  # BREAD is lot-tracked: a lot code is allowed
+    sent = await env.last_request()
+    assert (sent["kind"], sent["document_type"], sent["document_number"]) == (
+        "receipt",
+        "stock_issue",
+        issue["number"],
+    )
+    [line] = sent["lines"]
+    assert (line["sku_id"], line["lot_code"], line["store_id"], "supplier_id" in line) == (
+        BREAD,
+        "X",
+        PROD,
+        False,
+    )
+    waiting = ok(await env.get(path))
+    assert (waiting["status"], waiting["recording_output"]) == ("fulfilled", True)
+    assert (await env.post(f"{path}/output", {"quantity": "1"})).json()["code"] == "OUTPUT_PENDING"
+    await env.reject(sent, "LOT_MANUFACTURE_MISMATCH")
+    refused = ok(await env.get(path))
+    assert (refused["recording_output"], refused["last_error"]["code"]) == (False, "LOT_MANUFACTURE_MISMATCH")
+
+    ok(await env.post(f"{path}/output", {"quantity": "10"}), 202)
+    sent = await env.last_request()
+    assert sent["lines"][0]["lot_code"] == issue["number"]
+    made = str(uuid.uuid4())
+    await env.answer(
+        "inventory.stock_received",
+        sent,
+        movements=[{**movement(made, BREAD, "10", "pending", code=issue["number"]), "ledger_kind": "production"}],
+        stock_items=[{"id": made, "kind": "lot", "code": issue["number"], "sku_id": BREAD, "pack_id": None,
+                      "unit_index": None, "expiry_date": "2026-12-31"}],
+    )  # fmt: skip
+    done = ok(await env.get(path))
+    [output] = done["outputs"]
+    assert (
+        output["code"],
+        output["sku_code"],
+        output["qc_status"],
+        output["quantity"],
+        output["expiry_date"],
+    ) == (
+        issue["number"],
+        "BREAD",
+        "pending",
+        "10.000000",
+        "2026-12-31",
+    )
+    assert (done["recording_output"], done["last_error"]) == (False, None)
+    [inspection] = ok(await env.get("/inspections", headers=env.inspector))["items"]
+    assert (inspection["source_type"], inspection["source_number"]) == ("stock_issue", issue["number"])
+
+    plain = ok(
+        await env.post("/issues", {"facility_id": WH1, "lines": [{"sku_id": NUT, "quantity": "1"}]}), 201
+    )
+    assert (await env.post(f"/issues/{plain['id']}/output", {"quantity": "1"})).json()[
+        "code"
+    ] == "NOT_PRODUCTION"

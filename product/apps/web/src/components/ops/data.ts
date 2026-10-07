@@ -40,11 +40,11 @@ const POLL_LIMIT_MS = 60_000;
  * A workflow document. While it waits for inventory (posting, reserving, shipping…) it is fetched again every
  * 1.5 s for up to a minute, so the screen shows the outcome without a manual reload.
  */
-export function useDocument<T extends { status: string }>(path: string | null) {
+export function useDocument<T extends { status: string; recording_output?: boolean }>(path: string | null) {
   const load = useLoad<T>(path);
   const { data, reload } = load;
   const since = useRef<number | null>(null);
-  const waiting = data !== null && WAITING.has(data.status);
+  const waiting = data !== null && (WAITING.has(data.status) || data.recording_output === true);
 
   useEffect(() => {
     if (!waiting) {

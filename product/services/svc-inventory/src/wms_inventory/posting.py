@@ -95,6 +95,11 @@ class Posting:
         self.manufacture_date: date | None = None
         self._item_cache: dict[UUID, Item] = {}
 
+    @property
+    def arrival_kind(self) -> str:
+        """Ledger kind of received stock: made by a production issue, or delivered by a supplier."""
+        return "production" if self.document_type == "stock_issue" else "receipt"
+
     # --- locking and lookups ---------------------------------------------------------------------------
 
     async def lock_skus(self, sku_ids: Iterable[UUID]) -> None:

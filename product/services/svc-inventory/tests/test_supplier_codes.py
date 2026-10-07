@@ -12,8 +12,7 @@ async def test_every_receipt_line_names_its_supplier(env: Env) -> None:
         "lines": [{"sku_id": NUT, "facility_id": WH1, "quantity": "1"}],
     }
     response = await env.post("/transactions", body)
-    assert response.status_code == 422
-    assert response.json()["extras"]["errors"][0]["loc"][-1] == "supplier_id"
+    assert (response.status_code, response.json()["code"]) == (422, "SUPPLIER_REQUIRED")
 
 
 async def test_supplier_is_recorded_on_packs_and_items(env: Env) -> None:

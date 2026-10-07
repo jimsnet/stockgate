@@ -849,7 +849,18 @@
       "makes": "Makes",
       "recipe": "Recipe",
       "wastageIncluded": "Of which wastage",
-      "placePath": "Location from the warehouse down"
+      "placePath": "Location from the warehouse down",
+      "output": "What was made",
+      "outputHint": "Record the product batches this issue made. They are received into stock against this issue, so each one can be traced back to the raw material batches used.",
+      "outputNotYet": "Once the materials are issued, record what was made here.",
+      "outputQty": "Quantity made",
+      "recordedAt": "Recorded",
+      "outputRecording": "Recording the output in stock…",
+      "outputLot": "Batch code",
+      "outputLotHint": "Leave empty to use {number}.",
+      "outputExpiryHint": "Leave empty to work it out from the product's shelf life.",
+      "outputStoreDefault": "The issue's store",
+      "recordOutput": "Record output"
     },
     "transfers": {
       "list": "Transfers",
@@ -1009,7 +1020,18 @@
       "showBatches": "Batches and units of {code} at {place}",
       "allBatchesOf": "All batches and units of {code}",
       "allOfPack": "Everything in pack {pack}",
-      "openItem": "Open {code}"
+      "openItem": "Open {code}",
+      "trace": "Traceability",
+      "source": "Received on",
+      "traceOf": "Trace {code}",
+      "openDocument": "Open {number}",
+      "docTypes": {
+        "inbound_receipt": "Receipt",
+        "quality_inspection": "Inspection",
+        "stock_issue": "Stock issue",
+        "transfer": "Transfer",
+        "other": "Document"
+      }
     },
     "overview": {
       "figures": "Key figures",
@@ -1140,7 +1162,9 @@
       "RECIPE_NOT_FOUND": "This recipe no longer exists.",
       "MANUFACTURE_DATE_FUTURE": "The manufacture date cannot be in the future.",
       "EXPIRY_BEFORE_MANUFACTURE": "The expiry date is before the manufacture date.",
-      "LOT_MANUFACTURE_MISMATCH": "This batch already exists with another manufacture date."
+      "LOT_MANUFACTURE_MISMATCH": "This batch already exists with another manufacture date.",
+      "NOT_PRODUCTION": "Only an issue raised to make a product can record what was made.",
+      "OUTPUT_PENDING": "The last output is still being recorded. Try again in a moment."
     },
     "recipes": {
       "list": "Recipes",
@@ -1167,6 +1191,59 @@
       "wastage": "Wastage",
       "linesHint": "Quantities are per batch. Wastage is the expected loss per batch and is issued on top of the quantity. When a request is scaled, each quantity is rounded up to what the material's unit allows.",
       "save": "Save recipe"
+    },
+    "trace": {
+      "intro": "Follow a batch from the supplier's receipt through every production step, or see which raw material batches went into a product.",
+      "search": "Batch, pack or unit code, receipt or issue number, or supplier batch",
+      "startTitle": "Find a batch to trace",
+      "startBody": "Search above, or open a batch from Batches and units, a receipt or a stock issue.",
+      "noHits": "Nothing matches “{q}”.",
+      "hits": "{count, plural, one {# match} other {# matches}}",
+      "title": "Trace of {code}",
+      "truncated": "This chain is very long. Only part of it is listed; open a batch further along to see the rest.",
+      "name": "Product name",
+      "cameFrom": "Came in by",
+      "noneLeft": "None left",
+      "madeFrom": "Made from",
+      "madeFromNone": "No materials were recorded on the issue that made it.",
+      "fromSupplier": "Received from a supplier; it was not made from other batches.",
+      "rawMaterials": "Raw material batches",
+      "rawBatch": "Raw material batch",
+      "receivedOn": "Received on",
+      "usedBy": "Used by issue",
+      "usedQty": "Quantity used",
+      "stepByStep": "Step by step",
+      "usedIn": "Used in",
+      "notUsed": "Not issued yet.",
+      "productsMade": "Products made with it",
+      "productBatch": "Product batch",
+      "madeBy": "Made by issue",
+      "madeQty": "Quantity made",
+      "noProducts": "Issued for use; no product batch has been recorded from it.",
+      "history": "History",
+      "when": "When",
+      "what": "What happened",
+      "document": "Document",
+      "treeUsed": "{quantity} {uom} used by",
+      "treeFrom": "came in by",
+      "treeIssued": "{quantity} {uom} issued on {date}",
+      "treeMade": "{quantity} {uom} made",
+      "treeConsumed": "Used up; no product recorded.",
+      "origin": {
+        "receipt": "Supplier receipt",
+        "production": "Made by production"
+      },
+      "kinds": {
+        "receipt": "Received",
+        "production": "Produced",
+        "qc_pass": "Released by inspection",
+        "qc_fail": "Rejected by inspection",
+        "consumption": "Issued",
+        "transfer_out": "Sent by transfer",
+        "transfer_in": "Received by transfer",
+        "adjustment": "Adjusted",
+        "serialize": "Split into units"
+      }
     }
   },
   "scan": {

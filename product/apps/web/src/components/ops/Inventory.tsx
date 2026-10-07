@@ -10,7 +10,8 @@ import { rowOpen, useRowHref } from "../rowOpen";
 import { useDates, useLoad, usePlaces, useQty } from "./data";
 import { stockHref, useInventoryUrl, type InventoryState } from "./inventoryUrl";
 import { ItemQrDialog, useIdentity } from "./ItemQr";
-import { SkuLink } from "./StockLinks";
+import { DocLink, SkuLink, TraceButton } from "./StockLinks";
+import { Traceability } from "./Traceability";
 import type { Balance, StockRow } from "./types";
 import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect } from "./ui";
 
@@ -30,7 +31,7 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
     <>
       <div className="subnav" role="tablist" aria-label={t("views")}>
         <ul className="subnav-list">
-          {(["balances", "stock"] as const).map((id) => (
+          {(["balances", "stock", "trace"] as const).map((id) => (
             <li key={id}>
               <button
                 type="button"
@@ -45,6 +46,10 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
           ))}
         </ul>
       </div>
+      {tab === "trace" ? (
+        <Traceability item={view.item} search={view.code} onSearch={(code) => go({ code })} onItem={(item) => go({ item }, "push")} />
+      ) : (
+        <>
       <div className="toolbar toolbar-wrap">
         <Picker
           label={t("facility")}
@@ -71,6 +76,8 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
         <Balances filters={filters} />
       ) : (
         <Stock filters={filters} code={view.code} onCode={(code) => go({ code })} canPrint={canPrint} />
+      )}
+        </>
       )}
     </>
   );
@@ -260,6 +267,7 @@ function Stock({ filters, code, onCode, canPrint }: { filters: Filters; code: st
                 <th scope="col">{t("sku")}</th>
                 <th scope="col">{t("batchUnit")}</th>
                 <th scope="col">{t("place")}</th>
+                <th scope="col">{t("source")}</th>
                 <th scope="col">{t("qcStatus")}</th>
                 <th scope="col">{t("quantity")}</th>
                 <th scope="col">{t("made")}</th>
@@ -287,6 +295,7 @@ function Stock({ filters, code, onCode, canPrint }: { filters: Filters; code: st
                         {s.code}
                       </Link>
                       <IconButton icon="qr" label={t("showQr", { code: s.code })} onClick={() => setQrItem(s)} />
+                      <TraceButton id={s.stock_item_id} code={s.code} />
                     </span>
                     <span className="cell-meta">{t(`kinds.${s.kind}`)}</span>
                   </td>
@@ -300,8 +309,16 @@ function Stock({ filters, code, onCode, canPrint }: { filters: Filters; code: st
                   <td data-label={t("place")} className="code">
                     {s.facility_code} / {s.store_code}
                   </td>
+                  <td data-label={t("source")}>
+                    {s.source_type ? <DocLink type={s.source_type} id={s.source_id} number={s.source_number} /> : "—"}
+                  </td>
                   <td data-label={t("qcStatus")}>
                     <span className={`badge badge-${s.qc_status === "passed" ? "ok" : s.qc_status === "failed" ? "danger" : "primary"}`}>{t(`qc.${s.qc_status}`)}</span>
+                    {s.qc_document_id ? (
+                      <span className="cell-meta">
+                        <DocLink type="quality_inspection" id={s.qc_document_id} number={s.qc_number} />
+                      </span>
+                    ) : null}
                   </td>
                   <td data-label={t("quantity")}>
                     {qty(s.quantity)}

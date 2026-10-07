@@ -14,9 +14,9 @@
 | `/` | Redirect to overview or login | |
 | `/login` | Sign-in | Branding from bootstrap |
 | `/app/overview` | Dashboard | Live metrics |
-| `/app/inventory` | Inventory | Facilities → lots/serials |
+| `/app/inventory` | Inventory | Totals; batches and units (each with its receipt or production issue and inspection numbers); traceability (`?tab=trace&item=…`: a batch's origins, the raw material batches behind it and the products made from it, through every production step) |
 | `/app/inventory/[skuId]` | SKU detail + history | |
-| `/app/consumption` | Issues + allocation preview | |
+| `/app/consumption` | Issues + allocation preview | A production issue records what it made; the output is received against the issue (and inspected when the product needs it) |
 | `/app/inbound` | Receipts | Core ops |
 | `/app/transfers` | Transfer orders | |
 | `/app/facilities` | Warehouse tree | |

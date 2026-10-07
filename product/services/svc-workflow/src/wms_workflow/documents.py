@@ -161,6 +161,7 @@ async def request_posting(
         "idempotency_key": key,
         "document_type": document_type,
         "document_id": str(row["id"]),
+        "document_number": row["number"],
     }
     await enqueue_event(
         session,

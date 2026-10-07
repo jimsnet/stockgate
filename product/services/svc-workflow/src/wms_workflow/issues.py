@@ -14,6 +14,9 @@ partially_fulfilled. With the tenant setting ``require_issue_approval`` off, sub
   first (releasing → cancelled). Each SKU appears once per issue.
 * An issue may instead name a product and the quantity to make (``produce``): its lines are then the
   product's active recipe scaled to that quantity, each with its expected wastage (part of the quantity).
+  Once its materials are issued (fulfilled or closed), what was made is recorded (``output``): inventory
+  receives it against the issue (a lot named after the issue unless given), pending QC when the product
+  needs it. This is what ties each product batch to the material batches the issue consumed.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ from wms_common.errors import Conflict, Forbidden, ProblemError
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
-from . import recipes, tenant_settings
+from . import inspections, recipes, tenant_settings
 from .common import (
     APPROVE_ROLES,
     Approver,
@@ -44,6 +47,7 @@ from .common import (
     FacilityQuery,
     LimitQuery,
     LongText,
+    LotCode,
     OffsetQuery,
     Operator,
     Page,
@@ -119,6 +123,17 @@ class ExtendIn(Body):
     days: int = Field(ge=1, le=90)
 
 
+class OutputIn(Body):
+    """What a production issue made. It goes into the issue's facility unless another is named."""
+
+    quantity: Quantity
+    lot_code: LotCode | None = None  # lot-tracked products; defaults to the issue number
+    manufacture_date: date | None = None  # defaults to today
+    expiry_date: date | None = None  # defaults to the manufacture date plus the product's shelf life
+    facility_id: UUID | None = None
+    store_id: UUID | None = None  # None = the issue's store, else the tenant's default store
+
+
 class IssueLineOut(BaseModel):
     line_no: int
     sku_id: UUID
@@ -167,6 +182,24 @@ class IssueConsumptionOut(BaseModel):
     last_issued_at: datetime
 
 
+class IssueOutputOut(BaseModel):
+    """A product batch the issue made."""
+
+    stock_item_id: UUID
+    code: str
+    item_kind: str
+    sku_id: UUID
+    sku_code: str
+    facility_id: UUID
+    store_id: UUID
+    location: list[PlaceStep]
+    qc_status: str  # as received: pending when the product needs QC
+    quantity: Qty
+    expiry_date: date | None
+    recorded_at: datetime
+    recorded_by: str
+
+
 class IssueSummary(BaseModel):
     id: UUID
     number: str
@@ -200,6 +233,8 @@ class IssueOut(IssueSummary):
     lines: list[IssueLineOut]
     reservations: list[IssueReservationOut]
     consumed: list[IssueConsumptionOut]
+    outputs: list[IssueOutputOut]
+    recording_output: bool  # an output was sent to inventory and its answer is awaited
 
 
 # --- helpers -------------------------------------------------------------------------------------------
@@ -328,8 +363,14 @@ async def _out(session: AsyncSession, row: Row) -> IssueOut:
         .mappings()
         .one()
     )
-    held, consumed = await reservations(session, row), await _consumed(session, row)
-    places = await _locations(session, row["tenant_id"], {r["facility_id"] for r in [*held, *consumed]})
+    held, consumed, outputs = (
+        await reservations(session, row),
+        await _consumed(session, row),
+        await _outputs(session, row),
+    )
+    places = await _locations(
+        session, row["tenant_id"], {r["facility_id"] for r in [*held, *consumed, *outputs]}
+    )
     return IssueOut(
         **_summary_fields({**row, **produce}, facility.code, len(lines)),
         notes=row["notes"],
@@ -342,6 +383,11 @@ async def _out(session: AsyncSession, row: Row) -> IssueOut:
             IssueConsumptionOut.model_validate({**c, "location": places.get(c["facility_id"], [])})
             for c in consumed
         ],
+        outputs=[
+            IssueOutputOut.model_validate({**o, "location": places.get(o["facility_id"], [])})
+            for o in outputs
+        ],
+        recording_output=docs.pending_action(row) == "output",
     )
 
 
@@ -390,6 +436,18 @@ async def _consumed(session: AsyncSession, row: Row) -> list[Row]:
             "FROM workflow.issue_consumptions c "
             "LEFT JOIN workflow.skus s ON s.tenant_id = c.tenant_id AND s.id = c.sku_id "
             "WHERE c.tenant_id = :t AND c.issue_id = :i ORDER BY s.sku_code, c.code"
+        ),
+        {"t": row["tenant_id"], "i": row["id"]},
+    )
+    return list(result.mappings().all())
+
+
+async def _outputs(session: AsyncSession, row: Row) -> list[Row]:
+    result = await session.execute(
+        text(
+            "SELECT o.*, coalesce(s.sku_code, '?') AS sku_code FROM workflow.issue_outputs o "
+            "LEFT JOIN workflow.skus s ON s.tenant_id = o.tenant_id AND s.id = o.sku_id "
+            "WHERE o.tenant_id = :t AND o.issue_id = :i ORDER BY o.recorded_at, o.code"
         ),
         {"t": row["tenant_id"], "i": row["id"]},
     )
@@ -703,6 +761,71 @@ async def cancel_issue(
     return _respond(response, await _out(session, row))
 
 
+@router.post(
+    "/issues/{issue_id}/output",
+    status_code=202,
+    summary="Record what a production issue made: inventory receives it against the issue",
+)
+async def record_output(
+    issue_id: UUID,
+    body: OutputIn,
+    principal: Operator,
+    session: Session,
+    response: Response,
+    if_match: IfMatch = None,
+) -> IssueOut:
+    row = await visible(session, principal, issue_id, lock=True)
+    check_version(if_match, row["version"])
+    if row["produce_sku_id"] is None:
+        raise Conflict("Only an issue raised for a product records what was made", code="NOT_PRODUCTION")
+    docs.require_status(row, "fulfilled", "closed")
+    if row["pending_key"] is not None:
+        raise Conflict("The last output is still being recorded", code="OUTPUT_PENDING")
+    catalog = Catalog(session, principal.tenant_id)
+    sku = await catalog.sku(row["produce_sku_id"])
+    check_precision(sku, body.quantity)
+    if body.lot_code is not None and sku.tracking_mode != "lot_quantity":
+        raise ProblemError(
+            f"lot_code does not apply to SKU {sku.sku_code} ({sku.tracking_mode})",
+            status=422,
+            code="FIELD_NOT_APPLICABLE",
+            extras={"field": "lot_code"},
+        )
+    made = body.manufacture_date or datetime.now(UTC).date()
+    if made > datetime.now(UTC).date() + timedelta(days=1):  # a day's slack for time zones
+        raise ProblemError(
+            "The manufacture date is in the future", status=422, code="MANUFACTURE_DATE_FUTURE"
+        )
+    if body.expiry_date is not None and body.expiry_date < made:
+        raise ProblemError("It expires before it was made", status=422, code="EXPIRY_BEFORE_MANUFACTURE")
+    facility = await catalog.facility(body.facility_id or row["facility_id"])
+    principal.require_facility(facility.path)
+    line: dict[str, Any] = {
+        "sku_id": str(sku.id),
+        "facility_id": str(facility.id),
+        "quantity": str(body.quantity),
+        "manufacture_date": made.isoformat(),
+    }
+    store_id = body.store_id or row["store_id"]
+    if store_id is not None:
+        await catalog.store(store_id)
+        line["store_id"] = str(store_id)
+    if sku.tracking_mode == "lot_quantity":
+        line["lot_code"] = body.lot_code or row["number"]
+    if body.expiry_date is not None:
+        line["expiry_date"] = body.expiry_date.isoformat()
+    row = await docs.request_posting(
+        session,
+        principal,
+        DOC,
+        row,
+        action="output",
+        transaction={"kind": "receipt", "lines": [line]},
+        status=row["status"],
+    )
+    return _respond(response, await _out(session, row))
+
+
 # --- picking by scan -----------------------------------------------------------------------------------
 
 
@@ -838,7 +961,9 @@ async def on_posted(
 ) -> None:
     status, action = row["status"], docs.pending_action(row)
     at = datetime.fromisoformat(payload["occurred_at"])
-    if status == "reserving" and event_type == "inventory.stock_reserved":
+    if action == "output" and event_type == "inventory.stock_received":
+        await _record_output(session, row, payload, at, actor)
+    elif status == "reserving" and event_type == "inventory.stock_reserved":
         await _store_reservations(session, row, payload, picked_reset=False)
         hold = (await tenant_settings.load(session, row["tenant_id"])).reservation_hold_days
         values = {
@@ -880,8 +1005,60 @@ async def on_posted(
         await docs.update(session, DOC, row, actor, _finished(done))
 
 
+async def _record_output(
+    session: AsyncSession, row: Row, payload: dict[str, Any], at: datetime, actor: str
+) -> None:
+    expiries = {i["id"]: i.get("expiry_date") for i in payload.get("stock_items", [])}
+    movements = payload.get("movements", [])
+    for m in movements:
+        if m.get("to_status") is None:
+            continue
+        expiry = expiries.get(m["stock_item_id"])
+        if expiry is None:
+            known = (
+                await session.execute(
+                    text(
+                        "SELECT expiry_date FROM workflow.issue_outputs WHERE tenant_id = :t "
+                        "AND stock_item_id = :item LIMIT 1"
+                    ),
+                    {"t": row["tenant_id"], "item": m["stock_item_id"]},
+                )
+            ).scalar_one_or_none()
+            expiry = known.isoformat() if known else None
+        await session.execute(
+            text(
+                "INSERT INTO workflow.issue_outputs (tenant_id, issue_id, stock_item_id, code, item_kind, "
+                "sku_id, facility_id, store_id, qc_status, quantity, expiry_date, recorded_at, recorded_by) "
+                "VALUES (:t, :i, :item, :code, :kind, :sku, :f, :s, :q, :qty, :exp, :at, :by) "
+                "ON CONFLICT (tenant_id, issue_id, stock_item_id, facility_id, store_id) DO UPDATE SET "
+                "quantity = workflow.issue_outputs.quantity + EXCLUDED.quantity, "
+                "recorded_at = EXCLUDED.recorded_at"
+            ),
+            {
+                "t": row["tenant_id"],
+                "i": row["id"],
+                "item": m["stock_item_id"],
+                "code": m["code"],
+                "kind": m["item_kind"],
+                "sku": m["sku_id"],
+                "f": m["facility_id"],
+                "s": m["store_id"],
+                "q": m["to_status"],
+                "qty": Decimal(m["quantity"]),
+                "exp": date.fromisoformat(expiry) if expiry else None,
+                "at": at,
+                "by": actor,
+            },
+        )
+    row = await docs.update(session, DOC, row, actor, {"pending_key": None})
+    await inspections.open_for(session, row, DOC, movements, actor)
+
+
 async def on_rejected(session: AsyncSession, row: Row, problem: dict[str, Any], actor: str) -> None:
     status = row["status"]
+    if docs.pending_action(row) == "output":
+        await docs.update(session, DOC, row, actor, {"pending_key": None, "last_error": problem})
+        return
     if status == "reserving":
         back = "submitted" if row["approved_by"] is not None else "draft"
         values: dict[str, Any] = {"status": back, "approved_by": None}

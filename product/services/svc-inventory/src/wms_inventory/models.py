@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from .common import Body, DocumentType, IdempotencyKey, LotCode, Qty, Quantity, Reason
+from .common import Body, DocumentNumber, DocumentType, IdempotencyKey, LotCode, Qty, Quantity, Reason
 
 QcStatus = Literal["pending", "passed", "failed"]
 Strategy = Literal["fefo", "fifo"]
@@ -61,7 +61,7 @@ class ReceiptLine(Body):
     block_size: UnitCount | None = None
     groups: list[GroupIn] | None = Field(default=None, min_length=1, max_length=100)
     unit_expiry: list[date | None] | None = Field(default=None, min_length=1, max_length=MAX_UNITS_PER_LINE)
-    supplier_id: UUID
+    supplier_id: UUID | None = None  # None only for what production made (posted for a stock issue)
     supplier_code: SupplierCode | None = None
     supplier_raw: ScanText | None = None
     override_reason: Reason | None = None
@@ -71,6 +71,8 @@ class ReceiptLine(Body):
     def _supplier_code(self) -> Self:
         if self.supplier_code is None and (self.supplier_raw or self.override_reason):
             raise ValueError("supplier_raw and override_reason need a supplier_code")
+        if self.supplier_code is not None and self.supplier_id is None:
+            raise ValueError("supplier_code needs a supplier_id")
         if (self.override_reason is None) != (self.override_by is None):
             raise ValueError("override_reason and override_by go together")
         return self
@@ -184,12 +186,15 @@ class _Transaction(Body):
     idempotency_key: IdempotencyKey
     document_type: DocumentType | None = None
     document_id: UUID | None = None
+    document_number: DocumentNumber | None = None  # as people know the document (RC-000001)
     reason: Reason | None = None
 
     @model_validator(mode="after")
     def _document(self) -> Self:
         if (self.document_type is None) != (self.document_id is None):
             raise ValueError("document_type and document_id go together")
+        if self.document_number is not None and self.document_id is None:
+            raise ValueError("document_number needs document_type and document_id")
         return self
 
 
@@ -369,6 +374,7 @@ class TransactionOut(BaseModel):
     idempotency_key: str
     document_type: str | None
     document_id: UUID | None
+    document_number: str | None = None
     reason: str | None
     occurred_at: datetime
     movements: list[Movement]

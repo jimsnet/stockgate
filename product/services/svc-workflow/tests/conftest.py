@@ -28,6 +28,7 @@ TABLES = [
     "workflow.transfer_routes",
     "workflow.recipe_lines",
     "workflow.recipes",
+    "workflow.issue_outputs",
     "workflow.issue_consumptions",
     "workflow.issue_reservations",
     "workflow.issue_lines",

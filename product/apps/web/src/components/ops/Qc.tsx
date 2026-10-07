@@ -10,7 +10,7 @@ import { ScanInput } from "../scan/ScanInput";
 import { editableQty, useAction, useDates, useDocument, useLoad, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
-import { SkuLink, StockCodeLink } from "./StockLinks";
+import { DocLink, SkuLink, StockCodeLink } from "./StockLinks";
 import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, Loading, Pager } from "./ui";
 
@@ -176,7 +176,7 @@ export function InspectionView({
       ) : null}
       <Facts
         items={[
-          [t("source"), <span key="s" className="code">{doc.source_number}</span>],
+          [t("source"), <DocLink key="s" type={doc.source_type} id={doc.source_id} number={doc.source_number} />],
           [tc("facility"), <span key="f" className="code">{doc.facility_code}</span>],
           [t("progress"), t("decidedOf", { decided: doc.decided_count, total: doc.line_count })],
           [tc("created"), dates.dateTime(doc.created_at)],

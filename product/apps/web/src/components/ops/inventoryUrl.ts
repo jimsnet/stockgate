@@ -8,17 +8,23 @@ const BASE = "/app/inventory";
 
 /** What the inventory page shows; kept in its address so a drill-down can be linked to and undone with Back. */
 export interface InventoryState {
-  tab: "balances" | "stock";
+  tab: "balances" | "stock" | "trace";
   facility: Option | null;
   sku: Option | null;
   store_id: string;
-  /** stock code search on the batches tab */
+  /** stock code search on the batches tab, and the search on the traceability tab */
   code: string;
+  /** the stock item traced on the traceability tab */
+  item: Option | null;
 }
 
 function toSearch(s: Partial<InventoryState>): string {
   const p = new URLSearchParams();
-  if (s.tab === "stock") p.set("tab", "stock");
+  if (s.tab === "stock" || s.tab === "trace") p.set("tab", s.tab);
+  if (s.tab === "trace" && s.item) {
+    p.set("item", s.item.id);
+    p.set("item_code", s.item.label);
+  }
   if (s.sku) {
     p.set("sku", s.sku.id);
     p.set("sku_code", s.sku.label);
@@ -34,7 +40,10 @@ function toSearch(s: Partial<InventoryState>): string {
 }
 
 /** The batches and units of a product, a place or a stock code. */
-export const stockHref = (s: Partial<Omit<InventoryState, "tab">>) => toSearch({ ...s, tab: "stock" });
+export const stockHref = (s: Partial<Omit<InventoryState, "tab" | "item">>) => toSearch({ ...s, tab: "stock" });
+
+/** Where a batch came from and what it went into (and from). */
+export const traceHref = (id: string, code: string) => toSearch({ tab: "trace", item: { id, label: code } });
 
 function option(id: string | null, label: string | null): Option | null {
   return id ? { id, label: label || "…" } : null;
@@ -45,7 +54,8 @@ export function useInventoryUrl() {
   const router = useRouter();
   const state = useMemo<InventoryState>(
     () => ({
-      tab: search.get("tab") === "stock" ? "stock" : "balances",
+      tab: search.get("tab") === "stock" ? "stock" : search.get("tab") === "trace" ? "trace" : "balances",
+      item: option(search.get("item"), search.get("item_code")),
       sku: option(search.get("sku"), search.get("sku_code")),
       facility: option(search.get("facility"), search.get("facility_code")),
       store_id: search.get("store") ?? "",

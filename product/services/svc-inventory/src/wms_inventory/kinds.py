@@ -102,6 +102,8 @@ async def post_receipt(posting: Posting, body: ReceiptTransaction) -> None:
             {"k": f"inventory:{posting.tenant}:supplier-code:{supplier_id}:{code}"},
         )
     for line in body.lines:
+        if line.supplier_id is None and posting.arrival_kind != "production":
+            raise ProblemError("Received stock needs its supplier", status=422, code="SUPPLIER_REQUIRED")
         sku = await posting.catalog.sku(line.sku_id)
         facility, store = await posting.position(line.facility_id, line.store_id)
         require_receivable(sku, facility, store)
@@ -269,7 +271,7 @@ async def _receive_lot(
         item = await posting.new_item(
             sku.id, "lot", await _generated_lot_code(posting, sku), expiry_date=expiry
         )
-    await posting.move(item, facility_id, store_id, None, status, line.quantity, "receipt")  # type: ignore[arg-type]
+    await posting.move(item, facility_id, store_id, None, status, line.quantity, posting.arrival_kind)  # type: ignore[arg-type]
     return item
 
 
@@ -347,7 +349,7 @@ async def _receive_units(
                 unit_index=index,
                 expiry_date=own or expiry,
             )
-            await posting.move(item, facility_id, store_id, None, status, Decimal(1), "receipt")  # type: ignore[arg-type]
+            await posting.move(item, facility_id, store_id, None, status, Decimal(1), posting.arrival_kind)  # type: ignore[arg-type]
             unit += 1
 
 
@@ -393,7 +395,15 @@ async def _receive_groups(
                 pack_id=pack.id,
                 expiry_date=group.expiry_date or expiry,
             )
-            await posting.move(item, facility_id, store_id, None, status, group.quantity, "receipt")  # type: ignore[arg-type]
+            await posting.move(
+                item,
+                facility_id,
+                store_id,
+                None,
+                status,  # type: ignore[arg-type]
+                group.quantity,
+                posting.arrival_kind,
+            )
         return
 
     sizes = [line.quantity]
@@ -414,7 +424,7 @@ async def _receive_groups(
         item = await posting.new_item(
             sku.id, "expiry_group", f"{pack.code}-G1", pack_id=pack.id, expiry_date=expiry
         )
-        await posting.move(item, facility_id, store_id, None, status, size, "receipt")  # type: ignore[arg-type]
+        await posting.move(item, facility_id, store_id, None, status, size, posting.arrival_kind)  # type: ignore[arg-type]
 
 
 # --- quality control -----------------------------------------------------------------------------------

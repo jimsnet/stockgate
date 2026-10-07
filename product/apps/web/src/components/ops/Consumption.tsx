@@ -8,7 +8,8 @@ import { api, type Paged } from "@/lib/api";
 import { editableQty, isQuantity, useAction, useDates, useDocument, useLoad, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
-import { SkuLink, StockCodeLink } from "./StockLinks";
+import type { Sku } from "../catalog/types";
+import { SkuLink, StockCodeLink, TraceLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import type { Issue, PlaceStep, Recipe, Requirements, WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
@@ -597,7 +598,7 @@ function IssueDetail({
                     <SkuLink id={c.sku_id} code={c.sku_code} />
                   </td>
                   <td data-label={tc("code")}>
-                    <StockCodeLink code={c.code} />
+                    <TraceLink id={c.stock_item_id} code={c.code} />
                   </td>
                   <td data-label={t("consumedKind")}>{ti(`kinds.${c.item_kind}`)}</td>
                   <PlaceCell label={tc("place")} facilityId={c.facility_id} storeId={c.store_id} location={c.location} places={places} />
@@ -610,6 +611,7 @@ function IssueDetail({
           </table>
         </section>
       ) : null}
+      {issue.produce_sku_id ? <ProductionOutput issue={issue} canWrite={canWrite} onChange={onChange} /> : null}
       {(issue.reservations ?? []).length > 0 ? (
         <table className="data-table">
           <caption className="section-title">{t("reservations")}</caption>
@@ -642,5 +644,131 @@ function IssueDetail({
         </table>
       ) : null}
     </DocFrame>
+  );
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** What a production issue made: the product batches received against it, and the form to record more. */
+function ProductionOutput({ issue, canWrite, onChange }: { issue: Issue; canWrite: boolean; onChange: (i: Issue) => void }) {
+  const t = useTranslations("ops.issues");
+  const tc = useTranslations("ops.cols");
+  const ti = useTranslations("ops.inventory");
+  const qty = useQty();
+  const dates = useDates();
+  const places = usePlaces();
+  const action = useAction<Issue>(onChange);
+  const { data: sku } = useLoad<Sku>(issue.produce_sku_id ? `catalog/v1/skus/${issue.produce_sku_id}` : null);
+  const outputs = issue.outputs ?? [];
+  const made = outputs.reduce((n, o) => n + Number(o.quantity), 0);
+  const left = Math.max(0, Number(issue.produce_quantity ?? 0) - made);
+  const blank = () => ({ quantity: left > 0 ? editableQty(left.toFixed(6)) : "", lot_code: "", manufacture_date: today(), expiry_date: "", store_id: "" });
+  const [draft, setDraft] = useState(blank);
+  const lots = sku?.tracking_mode === "lot_quantity";
+  const ready = issue.status === "fulfilled" || issue.status === "closed";
+  const valid = isQuantity(draft.quantity);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    const done = await action.run(
+      "output",
+      `${BASE}/${issue.id}/output`,
+      {
+        quantity: draft.quantity.trim(),
+        lot_code: lots && draft.lot_code.trim() ? draft.lot_code.trim() : null,
+        manufacture_date: draft.manufacture_date || null,
+        expiry_date: draft.expiry_date || null,
+        store_id: draft.store_id || null,
+      },
+      issue.version,
+    );
+    if (done) setDraft({ ...blank(), quantity: "" });
+  }
+
+  return (
+    <section aria-labelledby="output-title">
+      <h3 id="output-title" className="section-title">
+        {t("output")}
+      </h3>
+      <p className="field-hint">{ready ? t("outputHint") : t("outputNotYet")}</p>
+      {outputs.length > 0 ? (
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">{tc("sku")}</th>
+              <th scope="col">{tc("code")}</th>
+              <th scope="col">{tc("place")}</th>
+              <th scope="col">{t("outputQty")}</th>
+              <th scope="col">{ti("qcStatus")}</th>
+              <th scope="col">{t("expiry")}</th>
+              <th scope="col">{t("recordedAt")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {outputs.map((o) => (
+              <tr key={`${o.stock_item_id}-${o.facility_id}-${o.store_id}`}>
+                <td data-label={tc("sku")}>
+                  <SkuLink id={o.sku_id} code={o.sku_code} />
+                </td>
+                <td data-label={tc("code")}>
+                  <TraceLink id={o.stock_item_id} code={o.code} />
+                  <span className="cell-meta">{ti(`kinds.${o.item_kind}`)}</span>
+                </td>
+                <PlaceCell label={tc("place")} facilityId={o.facility_id} storeId={o.store_id} location={o.location} places={places} />
+                <td data-label={t("outputQty")}>{qty(o.quantity)}</td>
+                <td data-label={ti("qcStatus")}>
+                  <span className={`badge badge-${o.qc_status === "passed" ? "ok" : o.qc_status === "failed" ? "danger" : "primary"}`}>{ti(`qc.${o.qc_status}`)}</span>
+                </td>
+                <td data-label={t("expiry")}>{dates.date(o.expiry_date)}</td>
+                <td data-label={t("recordedAt")}>{dates.dateTime(o.recorded_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {issue.recording_output ? (
+        <p className="banner banner-info" role="status">
+          {t("outputRecording")}
+        </p>
+      ) : ready && canWrite ? (
+        <form className="doc-form" onSubmit={(e) => void submit(e)}>
+          <ErrorBanner error={action.error} />
+          <div className="form-grid">
+            <TextField label={t("outputQty")} value={draft.quantity} required max={20} onChange={(quantity) => setDraft((d) => ({ ...d, quantity }))} />
+            {lots ? (
+              <TextField
+                label={t("outputLot")}
+                hint={t("outputLotHint", { number: issue.number })}
+                code
+                max={40}
+                value={draft.lot_code}
+                onChange={(lot_code) => setDraft((d) => ({ ...d, lot_code }))}
+              />
+            ) : null}
+            <TextField label={ti("made")} type="date" value={draft.manufacture_date} onChange={(manufacture_date) => setDraft((d) => ({ ...d, manufacture_date }))} />
+            <TextField
+              label={t("expiry")}
+              type="date"
+              hint={t("outputExpiryHint")}
+              value={draft.expiry_date}
+              onChange={(expiry_date) => setDraft((d) => ({ ...d, expiry_date }))}
+            />
+            <StoreSelect
+              label={t("store")}
+              value={draft.store_id}
+              stores={places.stores}
+              emptyLabel={t("outputStoreDefault")}
+              onChange={(store_id) => setDraft((d) => ({ ...d, store_id }))}
+            />
+          </div>
+          <div className="form-actions">
+            <button type="submit" className="button button-primary" disabled={!valid || action.busy === "output"}>
+              {t("recordOutput")}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </section>
   );
 }

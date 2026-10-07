@@ -7,7 +7,8 @@ import { useQrScheme } from "../catalog/SkuQr";
 import { QrSvg } from "../print/QrSvg";
 import { payload } from "../scan/parse";
 import { useDates, useQty } from "./data";
-import { stockHref } from "./inventoryUrl";
+import { stockHref, traceHref } from "./inventoryUrl";
+import { DocLink } from "./StockLinks";
 import type { StockRow } from "./types";
 import { Facts } from "./ui";
 
@@ -89,11 +90,28 @@ export function ItemQrDialog({ item, canPrint, onClose }: { item: StockRow | nul
               [t("made"), dates.date(item.manufacture_date ?? null)],
               [t("expiry"), dates.date(item.expiry_date)],
               [t("receivedAt"), dates.date(item.received_at)],
+              [t("source"), item.source_type ? <DocLink key="src" type={item.source_type} id={item.source_id} number={item.source_number} /> : "—"],
               [t("place"), `${item.facility_code} / ${item.store_code}`],
               [t("quantity"), qty(item.quantity)],
-              [t("qcStatus"), t(`qc.${item.qc_status}`)],
+              [
+                t("qcStatus"),
+                <span key="qc">
+                  {t(`qc.${item.qc_status}`)}
+                  {item.qc_document_id ? (
+                    <>
+                      {" · "}
+                      <DocLink type="quality_inspection" id={item.qc_document_id} number={item.qc_number} />
+                    </>
+                  ) : null}
+                </span>,
+              ],
             ]}
           />
+          <p>
+            <Link className="button button-secondary button-small" href={traceHref(item.stock_item_id, item.code)} onClick={onClose}>
+              {t("traceOf", { code: item.code })}
+            </Link>
+          </p>
         </div>
       ) : null}
       <div className="dialog-actions">

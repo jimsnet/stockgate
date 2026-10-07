@@ -172,6 +172,26 @@ export interface Issue extends DocBase {
   lines?: IssueLine[];
   reservations?: Reservation[];
   consumed?: Consumed[];
+  /** the product batches a production issue made */
+  outputs?: IssueOutput[];
+  /** an output was sent to inventory and its answer is awaited */
+  recording_output?: boolean;
+}
+
+export interface IssueOutput {
+  stock_item_id: string;
+  code: string;
+  item_kind: "lot" | "expiry_group" | "serial_item";
+  sku_id: string;
+  sku_code: string;
+  facility_id: string;
+  store_id: string;
+  location?: PlaceStep[];
+  qc_status: "pending" | "passed" | "failed";
+  quantity: string;
+  expiry_date: string | null;
+  recorded_at: string;
+  recorded_by: string;
 }
 
 export interface RecipeLine {
@@ -338,6 +358,88 @@ export interface StockRow {
   received_at: string;
   /** The batch code on the supplier's label. */
   supplier_code?: string | null;
+  /** the receipt (or production issue) that brought the stock in */
+  source_type?: string | null;
+  source_id?: string | null;
+  source_number?: string | null;
+  /** the inspection that passed or failed this quantity */
+  qc_document_id?: string | null;
+  qc_number?: string | null;
+}
+
+/** A document as inventory records it (number from workflow; null on stock posted before numbers were kept). */
+export interface DocRef {
+  document_type: string | null;
+  document_id: string | null;
+  document_number: string | null;
+}
+
+export interface TraceItem {
+  stock_item_id: string;
+  kind: "lot" | "expiry_group" | "serial_item";
+  code: string;
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom_code: string;
+  pack_id: string | null;
+  pack_code: string | null;
+  manufacture_date: string | null;
+  expiry_date: string | null;
+  origins: (DocRef & { kind: "receipt" | "production"; quantity: string; occurred_at: string })[];
+}
+
+/** A batch that went into the one above it, through ``document`` (the production issue). */
+export interface TraceInput {
+  item: TraceItem;
+  document: DocRef;
+  quantity: string;
+  inputs: TraceInput[];
+}
+
+/** An issue that consumed the batch above it, and the product batches it made (none for plain use). */
+export interface TraceUse {
+  document: DocRef;
+  quantity: string;
+  occurred_at: string;
+  outputs: { item: TraceItem; quantity: string; used_in: TraceUse[] }[];
+}
+
+export interface TraceEvent extends DocRef {
+  occurred_at: string;
+  kind: string;
+  direction: "in" | "out";
+  quantity: string;
+  qc_status: "pending" | "passed" | "failed";
+  facility_id: string;
+  facility_code: string;
+  store_code: string;
+  actor: string;
+}
+
+export interface Trace {
+  item: TraceItem;
+  on_hand: { facility_id: string; facility_code: string; store_code: string; qc_status: "pending" | "passed" | "failed"; quantity: string }[];
+  events: TraceEvent[];
+  inputs: TraceInput[];
+  used_in: TraceUse[];
+  truncated: boolean;
+}
+
+/** A batch, unit or pack content found by code, whether or not any is left (inventory: /stock-items). */
+export interface StockItemHit {
+  stock_item_id: string;
+  kind: "lot" | "expiry_group" | "serial_item";
+  code: string;
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom_code: string;
+  pack_code: string | null;
+  expiry_date: string | null;
+  on_hand: string;
+  source_type: string | null;
+  source_number: string | null;
 }
 
 export type ScanAction = "qc" | "pick" | "transfer_add" | "transfer_confirm";

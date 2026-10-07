@@ -15,6 +15,7 @@ from .replica import CATALOG_TOPIC, catalog_handlers
 from .routes import router
 from .settings import CATALOG_GROUP, WORKFLOW_GROUP, Settings
 from .stock import router as stock_router
+from .trace import router as trace_router
 from .transactions import router as transactions_router
 from .workflow_requests import WORKFLOW_TOPIC, workflow_handlers
 
@@ -50,7 +51,7 @@ def create(
         settings,
         title="Inventory service",
         version=__version__,
-        routers=[router, transactions_router, stock_router],
+        routers=[router, transactions_router, stock_router, trace_router],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

@@ -168,6 +168,13 @@ class StockOut(BaseModel):
     expired: bool
     received_at: datetime
     supplier_code: str | None = None  # the batch code on the supplier's label (latest, for a topped-up lot)
+    # the receipt (or production issue) that brought the stock in: the first one, for a topped-up lot
+    source_type: str | None = None
+    source_id: UUID | None = None
+    source_number: str | None = None
+    # the inspection that passed or failed this quantity (None while pending, or when no QC was needed)
+    qc_document_id: UUID | None = None
+    qc_number: str | None = None
 
 
 # A supplier code is registered on a lot, or on the first item of a pack; every item of the pack shares it.
@@ -175,6 +182,18 @@ _SUPPLIER_CODE = (
     "LEFT JOIN LATERAL (SELECT c.code FROM inventory.supplier_codes c "
     "WHERE c.tenant_id = i.tenant_id AND (c.stock_item_id = i.id OR c.pack_id = i.pack_id) "
     "ORDER BY c.received_at DESC LIMIT 1) sc ON true "
+)
+# Units serialised later were created by a serialize transaction; their pack was received.
+_SOURCE = (
+    "LEFT JOIN inventory.transactions src ON src.tenant_id = i.tenant_id "
+    "AND src.id = coalesce(p.transaction_id, i.transaction_id) "
+)
+_QC = (
+    "LEFT JOIN LATERAL (SELECT qt.document_id, qt.document_number FROM inventory.ledger_entries qe "
+    "JOIN inventory.transactions qt ON qt.tenant_id = qe.tenant_id AND qt.id = qe.transaction_id "
+    "WHERE qe.tenant_id = h.tenant_id AND qe.stock_item_id = h.stock_item_id AND qe.direction = 'in' "
+    "AND qe.kind IN ('qc_pass', 'qc_fail') AND qe.qc_status = h.qc_status "
+    "ORDER BY qe.occurred_at DESC LIMIT 1) qc ON true "
 )
 
 
@@ -227,11 +246,16 @@ async def list_stock(
         "SELECT h.id AS holding_id, h.stock_item_id, i.kind, i.code, h.sku_id, k.sku_code, i.pack_id, "
         "p.code AS pack_code, i.unit_index, h.facility_id, f.code AS facility_code, h.store_id, "
         "st.code AS store_code, h.qc_status, h.quantity, h.reserved, i.manufacture_date, i.expiry_date, "
-        "coalesce(i.expiry_date < current_date, false) AS expired, i.received_at, sc.code AS supplier_code "
+        "coalesce(i.expiry_date < current_date, false) AS expired, i.received_at, sc.code AS supplier_code, "
+        "src.document_type AS source_type, src.document_id AS source_id, "
+        "src.document_number AS source_number, qc.document_id AS qc_document_id, "
+        "qc.document_number AS qc_number "
         "FROM inventory.holdings h "
         "JOIN inventory.stock_items i ON i.tenant_id = h.tenant_id AND i.id = h.stock_item_id "
         "LEFT JOIN inventory.packs p ON p.tenant_id = i.tenant_id AND p.id = i.pack_id "
         + _SUPPLIER_CODE
+        + _SOURCE
+        + _QC
         + _JOINS.format(a="h")
     )
     orders = {
@@ -393,6 +417,7 @@ class LedgerOut(BaseModel):
     store_code: str
     document_type: str | None
     document_id: UUID | None
+    document_number: str | None = None
     actor: str
 
 
@@ -430,9 +455,10 @@ async def list_ledger(
             where.append(f"e.{column} = :{column}")
             params[column] = value
     select = (
-        "SELECT e.*, k.sku_code, i.code, f.code AS facility_code, st.code AS store_code "
-        "FROM inventory.ledger_entries e "
+        "SELECT e.*, k.sku_code, i.code, f.code AS facility_code, st.code AS store_code, "  # noqa: S608
+        "tx.document_number FROM inventory.ledger_entries e "
         "JOIN inventory.stock_items i ON i.tenant_id = e.tenant_id AND i.id = e.stock_item_id "
+        "JOIN inventory.transactions tx ON tx.tenant_id = e.tenant_id AND tx.id = e.transaction_id "
         + _JOINS.format(a="e")
     )
     total, rows = await _page(

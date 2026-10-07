@@ -402,6 +402,23 @@ def inspect(qc: Client, inspection_id: str, fail: Callable[[Json], Json | None] 
     log(f"  {done['number']} completed ({len(decisions)} line(s) failed)")
 
 
+def produce(operator: Client, supervisor: Client, qc: Client, facility: str, product: str, quantity: str, lot: str, cost_center: str) -> Json:
+    """A production run: issue the recipe's materials, then receive what was made against the issue."""
+    issue = operator.post("workflow/v1/issues", {"facility_id": facility, "cost_center": cost_center, "produce": {"sku_id": product, "quantity": quantity}})
+    path = f"workflow/v1/issues/{issue['id']}"
+    operator.post(f"{path}/submit")
+    act(supervisor, path, "approve", {"approved"}, f"approving {issue['number']}")
+    act(operator, path, "fulfill", {"fulfilled"}, f"fulfilling {issue['number']}", {"only_picked": False})
+    operator.post(f"{path}/output", {"quantity": quantity, "lot_code": lot, "manufacture_date": days(0)})
+    done = wait(operator, path, lambda d: bool(d.get("outputs")) or bool(d.get("last_error")), f"output of {issue['number']}")
+    if not done.get("outputs"):
+        raise SystemExit(f"[seed] output of {issue['number']} refused: {done.get('last_error')}")
+    inspections = qc.get("workflow/v1/inspections", source_id=issue["id"], limit=5)["items"]
+    for inspection in inspections:
+        inspect(qc, inspection["id"])
+    return done
+
+
 def seed_documents(ids: dict[str, dict[str, str]], operator: Client, qc: Client, supervisor: Client) -> None:
     receiving = Receiving(operator, ids)
     fac, store, sku = ids["facility"], ids["store"], ids["sku"]
@@ -423,6 +440,7 @@ def seed_documents(ids: dict[str, dict[str, str]], operator: Client, qc: Client,
             receiving.line("IPA-99", None, receiving.scanned("ACME", alcohol), lot=True),
             receiving.line("GLY-USP", None, receiving.scanned("ACME", glycerine), lot=True),
             receiving.line("PUMP-DOS10", "1", receiving.scanned("ACME", pump)),
+            receiving.line("WTR-DM", "300", lot_code="DM-0930", expiry_date=days(25)),
         ],
         notes="Tanker delivery; seals checked at the gate.",
     )
@@ -562,16 +580,21 @@ def seed_documents(ids: dict[str, dict[str, str]], operator: Client, qc: Client,
     )
     operator.post(f"workflow/v1/issues/{waiting['id']}/submit")
     log(f"  {waiting['number']} waiting for approval")
+    log("production (each batch made traces back to the supplier batches it was made from)")
+    solution = produce(operator, supervisor, qc, fac["WH-MUM"], sku["CLEAN-SOL"], "250", "CS-2610", "PROD-LINE-1")
+    log(f"  {solution['number']} made 250 L of cleaning solution, batch CS-2610")
+    gel = produce(operator, supervisor, qc, fac["WH-MUM"], sku["GEL-500"], "100", "GEL-2610", "PROD-LINE-3")
+    log(f"  {gel['number']} made 100 bottles of sanitiser gel from it, batch GEL-2610 (inspected)")
     batch = operator.post(
         "workflow/v1/issues",
         {
             "facility_id": fac["WH-MUM"],
             "cost_center": "PROD-LINE-1",
             "needed_by": days(2),
-            "produce": {"sku_id": sku["CLEAN-SOL"], "quantity": "250"},
+            "produce": {"sku_id": sku["CLEAN-SOL"], "quantity": "100"},
         },
     )
-    log(f"  {batch['number']} draft for 250 L of cleaning solution (from its recipe)")
+    log(f"  {batch['number']} draft for 100 L more cleaning solution (from its recipe)")
 
     log("transfers")
     move = operator.post(

@@ -93,8 +93,8 @@ async def execute(session: AsyncSession, principal: Principal, body: Any) -> tup
         await session.execute(
             text(
                 "INSERT INTO inventory.transactions (tenant_id, id, idempotency_key, kind, document_type, "
-                "document_id, reason, request_hash, actor, occurred_at) "
-                "VALUES (:t, :id, :key, :kind, :dt, :di, :reason, :hash, :actor, :at) "
+                "document_id, document_number, reason, request_hash, actor, occurred_at) "
+                "VALUES (:t, :id, :key, :kind, :dt, :di, :dn, :reason, :hash, :actor, :at) "
                 "ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id"
             ),
             {
@@ -104,6 +104,7 @@ async def execute(session: AsyncSession, principal: Principal, body: Any) -> tup
                 "kind": body.kind,
                 "dt": body.document_type,
                 "di": body.document_id,
+                "dn": body.document_number,
                 "reason": body.reason,
                 "hash": request_hash,
                 "actor": principal.user_id,
@@ -132,6 +133,7 @@ async def execute(session: AsyncSession, principal: Principal, body: Any) -> tup
         idempotency_key=body.idempotency_key,
         document_type=body.document_type,
         document_id=body.document_id,
+        document_number=body.document_number,
         reason=body.reason,
         occurred_at=occurred_at,
         movements=posting.movements,

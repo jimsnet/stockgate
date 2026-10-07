@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { useState } from "react";
@@ -565,6 +565,83 @@ describe("inventory items", () => {
     const dialog = await screen.findByRole("dialog", { name: "Stock item P-000007-2" });
     expect(dialog.querySelector('a[href="/app/inventory?tab=stock&code=P-000007"]')).toHaveTextContent("P-000007");
     expect(dialog.querySelector('a[href="/app/inventory?tab=stock&sku=sensor&sku_code=SENSOR"]')).toHaveTextContent("SENSOR");
+    vi.unstubAllGlobals();
+  });
+
+  it("names the receipt and inspection behind a rejected batch, and traces it both ways", async () => {
+    nav.go("/app/inventory?tab=stock");
+    const rejected = {
+      ...unit,
+      kind: "lot",
+      code: "L-COOL-1",
+      pack_id: null,
+      pack_code: null,
+      unit_index: null,
+      qc_status: "failed",
+      quantity: "50.500000",
+      source_type: "inbound_receipt",
+      source_id: "rc1",
+      source_number: "RC-000004",
+      qc_document_id: "qc1",
+      qc_number: "QC-000004",
+    };
+    const item = (id: string, code: string, sku: string, origin: [string, string, string, string]) => ({
+      stock_item_id: id,
+      kind: "lot",
+      code,
+      sku_id: sku,
+      sku_code: sku,
+      sku_name: sku,
+      uom_code: "L",
+      pack_id: null,
+      pack_code: null,
+      manufacture_date: null,
+      expiry_date: null,
+      origins: [
+        { kind: origin[0], document_type: origin[1], document_id: origin[2], document_number: origin[3], quantity: "10.000000", occurred_at: "2026-09-01T09:00:00Z" },
+      ],
+    });
+    const flour = item("i2", "IS-000001", "FLOUR", ["production", "stock_issue", "is1", "IS-000001"]);
+    const trace = {
+      item: flour,
+      on_hand: [],
+      events: [],
+      inputs: [{ item: item("i1", "L-WHEAT", "WHEAT", ["receipt", "inbound_receipt", "rc1", "RC-000001"]), document: { document_type: "stock_issue", document_id: "is1", document_number: "IS-000001" }, quantity: "12.000000", inputs: [] }],
+      used_in: [
+        {
+          document: { document_type: "stock_issue", document_id: "is2", document_number: "IS-000002" },
+          quantity: "4.000000",
+          occurred_at: "2026-09-02T09:00:00Z",
+          outputs: [{ item: item("i3", "FIN-1", "BREAD", ["production", "stock_issue", "is2", "IS-000002"]), quantity: "8.000000", used_in: [] }],
+        },
+      ],
+      truncated: false,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/trace")) return json(trace);
+        if (url.includes("/inventory/v1/stock?")) return json({ items: [rejected], total: 1, limit: 50, offset: 0 });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ops: en.ops, catalog: en.catalog }}>
+        <InventoryView canPrint />
+      </NextIntlClientProvider>,
+    );
+    const row = (await screen.findByRole("link", { name: "L-COOL-1" })).closest("tr")!;
+    expect(row.querySelector('a[href="/app/inbound/rc1"]')).toHaveTextContent("RC-000004");
+    expect(row.querySelector('a[href="/app/qc/qc1"]')).toHaveTextContent("QC-000004");
+
+    act(() => nav.go("/app/inventory?tab=trace&item=i2&item_code=IS-000001"));
+    expect(await screen.findByRole("heading", { name: "Trace of IS-000001" })).toBeInTheDocument();
+    const raw = (await screen.findByRole("table", { name: en.ops.trace.rawMaterials })).querySelector("tbody tr")!;
+    expect(raw).toHaveTextContent("L-WHEAT");
+    expect(raw.querySelector('a[href="/app/inbound/rc1"]')).toHaveTextContent("RC-000001");
+    const made = (await screen.findByRole("table", { name: en.ops.trace.productsMade })).querySelector("tbody tr")!;
+    expect(made).toHaveTextContent("FIN-1");
+    expect(made.querySelector('a[href="/app/consumption/is2"]')).toHaveTextContent("IS-000002");
     vi.unstubAllGlobals();
   });
 });
