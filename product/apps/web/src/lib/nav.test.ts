@@ -6,7 +6,7 @@ const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 describe("navigation", () => {
   it("lists modules in the specified order", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
-      "overview", "inventory", "items", "suppliers", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "settings",
+      "overview", "inventory", "items", "suppliers", "inbound", "qc", "consumption", "transfers", "facilities", "scan", "print", "operations", "settings",
     ]);
   });
 
@@ -27,6 +27,7 @@ describe("navigation", () => {
     expect(visible).toEqual(expect.arrayContaining(["inbound", "scan", "transfers", "consumption"]));
     expect(visible).not.toContain("qc");
     expect(visible).not.toContain("settings");
+    expect(visible).not.toContain("operations");
   });
 
   it("gives a viewer read-only pages only", () => {
@@ -48,6 +49,8 @@ describe("navigation", () => {
   it("checks direct access the same way", () => {
     expect(canAccess(moduleById("settings")!, ["operator"])).toBe(false);
     expect(canAccess(moduleById("settings")!, ["tenant_admin"])).toBe(true);
+    expect(canAccess(moduleById("operations")!, ["supervisor"])).toBe(false);
+    expect(canAccess(moduleById("operations")!, ["tenant_admin"])).toBe(true);
     expect(moduleById("nope")).toBeUndefined();
   });
 

@@ -49,7 +49,8 @@
     "facilities": "Facilities",
     "scan": "Scan",
     "print": "Print",
-    "settings": "Settings"
+    "settings": "Settings",
+    "operations": "Operations settings"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -131,9 +132,14 @@
       "emptyBody": "Labels you can print appear here once goods have been received."
     },
     "settings": {
-      "description": "Organisation settings: units of measure, departments, store kinds, branding, language and time zone.",
+      "description": "Organisation settings: units of measure, branding, themes, language and time zone.",
       "emptyTitle": "Settings are coming soon",
       "emptyBody": "Organisation, user and branding settings will be managed here."
+    },
+    "operations": {
+      "description": "How stock moves through the organisation: approvals and controls, departments and store kinds.",
+      "emptyTitle": "Operations settings",
+      "emptyBody": "Approvals, departments and store kinds are managed here."
     }
   },
   "empty": {
@@ -270,7 +276,8 @@
       "branding": "Branding",
       "regional": "Language and time zone",
       "workflow": "Approvals and controls",
-      "themes": "Themes"
+      "themes": "Themes",
+      "operationsLabel": "Operations settings sections"
     },
     "facilities": {
       "listLabel": "Locations",

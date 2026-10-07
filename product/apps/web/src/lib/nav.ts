@@ -20,6 +20,7 @@ export type ModuleId =
   | "facilities"
   | "scan"
   | "print"
+  | "operations"
   | "settings";
 
 export interface ModuleDef {
@@ -51,6 +52,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "facilities", href: "/app/facilities", icon: "facilities", roles: [...ADMINS, "supervisor", "viewer"] },
   { id: "scan", href: "/app/scan", icon: "scan", roles: [...ADMINS, "supervisor", "quality_inspector", "operator"] },
   { id: "print", href: "/app/print", icon: "print", roles: [...ADMINS, "supervisor", "operator"] },
+  { id: "operations", href: "/app/operations", icon: "sliders", roles: ADMINS },
   { id: "settings", href: "/app/settings", icon: "settings", roles: ADMINS },
 ];
 
