@@ -607,30 +607,31 @@ textarea.input {
   block-size: 2rem;
   border-radius: 999px;
   cursor: default;
+  color: #fff;
+}
+.status-icon svg {
+  stroke-width: 2.5;
 }
 .status-icon:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline: 2px solid var(--color-foreground);
+  outline-offset: 2px;
 }
+/* Fixed colours, not theme tokens: in-progress must never share the brand colour with done. */
 .status-ok {
-  color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+  background: #15803d;
 }
 .status-danger {
-  color: var(--color-danger);
-  background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+  background: #dc2626;
 }
 .status-warning {
-  color: color-mix(in srgb, var(--color-warning) 65%, var(--color-foreground));
-  background: color-mix(in srgb, var(--color-warning) 18%, var(--color-surface));
+  background: #f59e0b;
+  color: #1c1917;
 }
 .status-primary {
-  color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  background: #2563eb;
 }
 .status-muted {
-  color: color-mix(in srgb, var(--color-foreground) 60%, var(--color-surface));
-  background: var(--color-muted);
+  background: #64748b;
 }
 .status-icon + .cell-meta {
   margin-inline-start: var(--space-2);
