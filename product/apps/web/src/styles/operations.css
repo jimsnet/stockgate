@@ -182,6 +182,27 @@ button.subnav-link {
 .stock-batch .cell-meta {
   overflow-wrap: anywhere;
 }
+.place-cell {
+  min-inline-size: 12rem;
+}
+.place-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-path li + li::before {
+  content: "› ";
+}
+[dir="rtl"] .place-path li + li::before {
+  content: "‹ ";
+}
+.place-level {
+  margin-inline-end: 0.25em;
+  font-weight: 600;
+}
 .choice-row {
   display: flex;
   flex-wrap: wrap;

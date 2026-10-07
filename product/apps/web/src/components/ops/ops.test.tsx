@@ -352,6 +352,78 @@ describe("consumption from a recipe", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows the warehouse, zone, rack and bin of reserved stock", async () => {
+    const location = [
+      { id: "wh", code: "WH-MUM", name: "Mumbai warehouse", type: "warehouse" },
+      { id: "z", code: "MUM-DRY", name: "Dry goods", type: "zone" },
+      { id: "r", code: "MUM-DRY-R1", name: "A-12", type: "rack" },
+      { id: "b", code: "MUM-DRY-R1-B1", name: "Bin 1", type: "bin" },
+    ];
+    const issue = {
+      id: "is1",
+      number: "IS-000009",
+      status: "approved",
+      facility_id: "wh",
+      facility_code: "WH-MUM",
+      store_id: null,
+      strategy: "fefo",
+      cost_center: null,
+      needed_by: null,
+      notes: null,
+      recipe_id: null,
+      recipe_code: null,
+      produce_sku_id: null,
+      produce_sku_code: null,
+      produce_quantity: null,
+      line_count: 1,
+      last_error: null,
+      version: 3,
+      created_by: "u2",
+      created_at: "2026-10-07T10:00:00Z",
+      updated_at: "2026-10-07T10:00:00Z",
+      approved_by: "u1",
+      approved_at: "2026-10-07T10:00:00Z",
+      reserved_until: null,
+      lines: [{ line_no: 1, sku_id: "bolt", sku_code: "BOLT", quantity: "4.000000", wastage_quantity: "0.000000", fulfilled_quantity: "0.000000" }],
+      reservations: [
+        {
+          id: "res1",
+          stock_item_id: "it1",
+          code: "NS-0917",
+          sku_id: "bolt",
+          facility_id: "b",
+          store_id: "main",
+          location: location.map(({ id, code, name }) => ({ id, code, name })),
+          quantity: "4.000000",
+          open_quantity: "4.000000",
+          picked_quantity: "0.000000",
+          status: "active",
+          expiry_date: null,
+        },
+      ],
+      consumed: [],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/issues/is1")) return json(issue);
+        if (url.includes("/settings")) return json({ require_issue_approval: true, allow_self_approval: false });
+        if (url.includes("catalog/v1/facilities")) return json({ items: location.map((f) => ({ ...f, path: f.code })), total: 4, limit: 200, offset: 0 });
+        if (url.includes("catalog/v1/stores")) return json({ items: [{ id: "main", code: "MAIN" }], total: 1, limit: 200, offset: 0 });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(wrap(<IssueView id="is1" userId="u1" canWrite canApprove />));
+    const table = await screen.findByRole("table", { name: en.ops.issues.reservations });
+    await waitFor(() => expect(table).toHaveTextContent("MUM-DRY-R1-B1 / MAIN"));
+    const path = screen.getByRole("list", { name: en.ops.issues.placePath });
+    await waitFor(() => expect(path).toHaveTextContent("WarehouseMumbai warehouse"));
+    expect(path).toHaveTextContent("ZoneDry goods");
+    expect(path).toHaveTextContent("RackA-12");
+    expect([...path.querySelectorAll("li")].at(-1)?.textContent).toBe("Bin 1");
+    vi.unstubAllGlobals();
+  });
+
   it("shows a recipe's materials and wastage to people who cannot change it", async () => {
     stub(1);
     render(wrap(<RecipeView id="rc1" canEdit={false} />));

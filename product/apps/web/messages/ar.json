@@ -834,7 +834,8 @@
       "toIssue": "للصرف",
       "makes": "يصنع",
       "recipe": "الوصفة",
-      "wastageIncluded": "منها هدر"
+      "wastageIncluded": "منها هدر",
+      "placePath": "الموقع من المستودع نزولاً"
     },
     "transfers": {
       "list": "التحويلات",

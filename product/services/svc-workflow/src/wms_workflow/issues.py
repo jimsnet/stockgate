@@ -128,6 +128,14 @@ class IssueLineOut(BaseModel):
     fulfilled_quantity: Qty
 
 
+class PlaceStep(BaseModel):
+    """One level of where stock sits (warehouse, zone, rack, bin ...)."""
+
+    id: UUID
+    code: str
+    name: str
+
+
 class IssueReservationOut(BaseModel):
     id: UUID
     stock_item_id: UUID
@@ -135,6 +143,7 @@ class IssueReservationOut(BaseModel):
     sku_id: UUID
     facility_id: UUID
     store_id: UUID
+    location: list[PlaceStep]  # the facility and the ones containing it, outermost first
     quantity: Qty
     open_quantity: Qty
     picked_quantity: Qty
@@ -152,6 +161,7 @@ class IssueConsumptionOut(BaseModel):
     sku_code: str
     facility_id: UUID
     store_id: UUID
+    location: list[PlaceStep]
     quantity: Qty
     expiry_date: date | None
     last_issued_at: datetime
@@ -318,13 +328,57 @@ async def _out(session: AsyncSession, row: Row) -> IssueOut:
         .mappings()
         .one()
     )
+    held, consumed = await reservations(session, row), await _consumed(session, row)
+    places = await _locations(session, row["tenant_id"], {r["facility_id"] for r in [*held, *consumed]})
     return IssueOut(
         **_summary_fields({**row, **produce}, facility.code, len(lines)),
         notes=row["notes"],
         lines=[IssueLineOut.model_validate(dict(line)) for line in lines],
-        reservations=[IssueReservationOut.model_validate(dict(r)) for r in await reservations(session, row)],
-        consumed=[IssueConsumptionOut.model_validate(dict(c)) for c in await _consumed(session, row)],
+        reservations=[
+            IssueReservationOut.model_validate({**r, "location": places.get(r["facility_id"], [])})
+            for r in held
+        ],
+        consumed=[
+            IssueConsumptionOut.model_validate({**c, "location": places.get(c["facility_id"], [])})
+            for c in consumed
+        ],
     )
+
+
+async def _locations(
+    session: AsyncSession, tenant_id: UUID, ids: set[UUID]
+) -> dict[UUID, list[dict[str, Any]]]:
+    """Each facility with the ones containing it, outermost first (paths are dotted codes from the root)."""
+    if not ids:
+        return {}
+    paths = {
+        r["id"]: r["path"]
+        for r in (
+            await session.execute(
+                text("SELECT id, path FROM workflow.facilities WHERE tenant_id = :t AND id = ANY(:ids)"),
+                {"t": tenant_id, "ids": list(ids)},
+            )
+        ).mappings()
+    }
+    prefixes = {".".join(p.split(".")[:n]) for p in paths.values() for n in range(1, p.count(".") + 2)}
+    by_path = {
+        r["path"]: dict(r)
+        for r in (
+            await session.execute(
+                text(
+                    "SELECT id, code, name, path FROM workflow.facilities "
+                    "WHERE tenant_id = :t AND path = ANY(:p)"
+                ),
+                {"t": tenant_id, "p": list(prefixes)},
+            )
+        ).mappings()
+    }
+    out: dict[UUID, list[dict[str, Any]]] = {}
+    for facility_id, path in paths.items():
+        parts = path.split(".")
+        steps = (by_path.get(".".join(parts[:n])) for n in range(1, len(parts) + 1))
+        out[facility_id] = [s for s in steps if s is not None]
+    return out
 
 
 async def _consumed(session: AsyncSession, row: Row) -> list[Row]:

@@ -125,6 +125,13 @@ export interface IssueLine {
   fulfilled_quantity: string;
 }
 
+/** One level of where stock sits (warehouse, zone, rack, bin ...). */
+export interface PlaceStep {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface Reservation {
   id: string;
   stock_item_id: string;
@@ -132,6 +139,8 @@ export interface Reservation {
   sku_id: string;
   facility_id: string;
   store_id: string;
+  /** the facility and the ones containing it, outermost first */
+  location?: PlaceStep[];
   quantity: string;
   open_quantity: string;
   picked_quantity: string;
@@ -213,6 +222,7 @@ export interface Consumed {
   sku_code: string;
   facility_id: string;
   store_id: string;
+  location?: PlaceStep[];
   quantity: string;
   expiry_date: string | null;
   last_issued_at: string;

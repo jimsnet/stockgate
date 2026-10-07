@@ -5,18 +5,20 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from .helpers import BOLT, MAIN, NUT, WH1, Env, movement, ok
+from .helpers import BOLT, MAIN, NUT, WH1, WH1_A, Env, movement, ok
 
 ITEM = str(uuid.uuid4())
 
 
-def reservation(quantity: str, open_quantity: str | None = None, status: str = "active") -> dict[str, Any]:
+def reservation(
+    quantity: str, open_quantity: str | None = None, status: str = "active", facility_id: str = WH1
+) -> dict[str, Any]:
     return {
         "id": "50000000-0000-4000-8000-000000000001",
         "stock_item_id": ITEM,
         "code": "L-20261006-001",
         "sku_id": NUT,
-        "facility_id": WH1,
+        "facility_id": facility_id,
         "store_id": MAIN,
         "quantity": quantity,
         "open_quantity": open_quantity or quantity,
@@ -92,6 +94,28 @@ async def test_issue_is_reserved_on_approval_and_consumed_on_fulfilment(env: Env
         "3.000000",
     )
     assert consumed["stock_item_id"] == ITEM and consumed["store_id"] == MAIN
+    assert consumed["location"] == [{"id": WH1, "code": "WH-01", "name": "WH-01"}]
+
+
+async def test_reserved_and_issued_stock_shows_its_location_from_the_outermost_level(env: Env) -> None:
+    issue = ok(
+        await env.post("/issues", {"facility_id": WH1, "lines": [{"sku_id": NUT, "quantity": "3"}]}), 201
+    )
+    ok(await env.post(f"/issues/{issue['id']}/submit"))
+    ok(await env.post(f"/issues/{issue['id']}/approve", headers=env.supervisor), 202)
+    held = reservation("3", facility_id=WH1_A)
+    await env.answer("inventory.stock_reserved", await env.last_request(), reservations=[held])
+    issue = ok(await env.get(f"/issues/{issue['id']}"))
+    chain = [{"id": WH1, "code": "WH-01", "name": "WH-01"}, {"id": WH1_A, "code": "A", "name": "A"}]
+    assert issue["reservations"][0]["location"] == chain
+    ok(await env.post(f"/issues/{issue['id']}/fulfill"), 202)
+    await env.answer(
+        "inventory.stock_consumed",
+        await env.last_request(),
+        movements=[movement(ITEM, NUT, "3", None, "passed", facility=WH1_A)],
+        reservations=[{**held, "open_quantity": "0", "status": "consumed"}],
+    )
+    assert ok(await env.get(f"/issues/{issue['id']}"))["consumed"][0]["location"] == chain
 
 
 async def test_cancelling_an_approved_issue_releases_its_reservations(env: Env) -> None:

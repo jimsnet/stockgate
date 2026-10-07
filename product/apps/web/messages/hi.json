@@ -834,7 +834,8 @@
       "toIssue": "जारी करना है",
       "makes": "बनाता है",
       "recipe": "रेसिपी",
-      "wastageIncluded": "जिसमें अपव्यय"
+      "wastageIncluded": "जिसमें अपव्यय",
+      "placePath": "गोदाम से नीचे तक स्थान"
     },
     "transfers": {
       "list": "स्थानांतरण",

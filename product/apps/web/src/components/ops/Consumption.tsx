@@ -9,7 +9,7 @@ import { editableQty, isQuantity, useAction, useDates, useDocument, useLoad, use
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
-import type { Issue, Recipe, Requirements, WorkflowSettings } from "./types";
+import type { Issue, PlaceStep, Recipe, Requirements, WorkflowSettings } from "./types";
 import { ConfirmButton, DocStatus, ErrorBanner, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/issues";
@@ -360,6 +360,48 @@ function ProduceFields({ draft, setDraft }: { draft: Draft; setDraft: React.Disp
   );
 }
 
+/** Where stock sits: its exact place and store, then each level from the outermost down to it. */
+function PlaceCell({
+  label,
+  facilityId,
+  storeId,
+  location,
+  places,
+}: {
+  label: string;
+  facilityId: string;
+  storeId: string;
+  location: PlaceStep[] | undefined;
+  places: ReturnType<typeof usePlaces>;
+}) {
+  const t = useTranslations("ops.issues");
+  const tf = useTranslations("catalog.facilities");
+  const steps = location ?? [];
+  const here = steps.at(-1)?.code ?? places.facilityCode(facilityId);
+  return (
+    <td data-label={label} className="place-cell">
+      <span className="code">
+        {here} / {places.storeCode(storeId)}
+      </span>
+      {steps.length > 0 ? (
+        <ol className="place-path cell-meta" aria-label={t("placePath")}>
+          {steps.map((s) => {
+            const type = places.facilityType(s.id);
+            const level = type ? tf(`types.${type}`) : null;
+            const named = level !== null && s.name.toLocaleLowerCase().startsWith(level.toLocaleLowerCase());
+            return (
+              <li key={s.id}>
+                {level && !named ? <span className="place-level">{level}</span> : null}
+                {s.name}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+    </td>
+  );
+}
+
 function IssueDetail({
   issue,
   waiting,
@@ -557,9 +599,7 @@ function IssueDetail({
                     {c.code}
                   </td>
                   <td data-label={t("consumedKind")}>{ti(`kinds.${c.item_kind}`)}</td>
-                  <td data-label={tc("place")} className="code">
-                    {places.facilityCode(c.facility_id)} / {places.storeCode(c.store_id)}
-                  </td>
+                  <PlaceCell label={tc("place")} facilityId={c.facility_id} storeId={c.store_id} location={c.location} places={places} />
                   <td data-label={t("issuedQty")}>{qty(c.quantity)}</td>
                   <td data-label={t("expiry")}>{dates.date(c.expiry_date)}</td>
                   <td data-label={t("issuedAt")}>{dates.dateTime(c.last_issued_at)}</td>
@@ -589,9 +629,7 @@ function IssueDetail({
                 <td data-label={tc("code")} className="code">
                   {r.code}
                 </td>
-                <td data-label={tc("place")} className="code">
-                  {places.facilityCode(r.facility_id)} / {places.storeCode(r.store_id)}
-                </td>
+                <PlaceCell label={tc("place")} facilityId={r.facility_id} storeId={r.store_id} location={r.location} places={places} />
                 <td data-label={t("reserved")}>{qty(r.quantity)}</td>
                 <td data-label={t("open")}>{qty(r.open_quantity)}</td>
                 <td data-label={t("picked")}>{r.status === "active" ? qty(r.picked_quantity) : "—"}</td>

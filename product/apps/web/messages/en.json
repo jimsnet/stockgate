@@ -834,7 +834,8 @@
       "toIssue": "To issue",
       "makes": "Makes",
       "recipe": "Recipe",
-      "wastageIncluded": "Of which wastage"
+      "wastageIncluded": "Of which wastage",
+      "placePath": "Location from the warehouse down"
     },
     "transfers": {
       "list": "Transfers",

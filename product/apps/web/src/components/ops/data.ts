@@ -129,6 +129,7 @@ export function usePlaces() {
       stores,
       defaultStore: stores.find((s) => s.is_default) ?? null,
       facilityCode: (id: string | null | undefined) => (id ? (facility.get(id)?.code ?? "…") : "—"),
+      facilityType: (id: string) => facility.get(id)?.type ?? null,
       storeCode: (id: string | null | undefined) => (id ? (store.get(id)?.code ?? "…") : "—"),
     };
   }, [facilities, stores]);
