@@ -123,6 +123,38 @@ export interface IssueLine {
   /** the part of quantity expected to be wasted (from the recipe) */
   wastage_quantity: string;
   fulfilled_quantity: string;
+  /** really wasted, recorded after issuing; null = not recorded yet */
+  wasted_quantity: string | null;
+  wastage_notes: string | null;
+  wastage_recorded_by: string | null;
+  wastage_recorded_at: string | null;
+}
+
+/** A row of the wastage report: one material, one product and material, or one issue line. */
+export interface WastageRow {
+  material_sku_id: string;
+  material: string;
+  material_name: string;
+  uom: string;
+  product_sku_id: string | null;
+  product: string | null;
+  issue_id: string | null;
+  number: string | null;
+  line_no: number | null;
+  facility: string | null;
+  issued_at: string | null;
+  notes: string | null;
+  recorded_by: string | null;
+  recorded_at: string | null;
+  requests: number;
+  issued: string;
+  /** recipe wastage in proportion to what was issued */
+  expected: string;
+  actual: string | null;
+  variance: string | null;
+  expected_rate: number | null;
+  rate: number | null;
+  unrecorded: number;
 }
 
 /** One level of where stock sits (warehouse, zone, rack, bin ...). */

@@ -576,6 +576,67 @@ describe("consumption from a recipe", () => {
     vi.unstubAllGlobals();
   });
 
+  it("records actual wastage against what was issued", async () => {
+    const line = { sku_id: "flour", sku_code: "FLOUR", quantity: "2.600000", wastage_quantity: "0.100000", fulfilled_quantity: "2.600000" };
+    const issue = {
+      id: "is2",
+      number: "IS-000010",
+      status: "fulfilled",
+      facility_id: "wh",
+      facility_code: "WH-MUM",
+      store_id: null,
+      strategy: "fefo",
+      cost_center: null,
+      needed_by: null,
+      notes: null,
+      recipe_id: "rc1",
+      recipe_code: "BREAD-STD",
+      produce_sku_id: "bread",
+      produce_sku_code: "BREAD",
+      produce_quantity: "10.000000",
+      line_count: 2,
+      last_error: null,
+      version: 7,
+      created_by: "u2",
+      created_at: "2026-10-07T10:00:00Z",
+      updated_at: "2026-10-07T10:00:00Z",
+      approved_by: "u1",
+      approved_at: "2026-10-07T10:00:00Z",
+      reserved_until: null,
+      lines: [
+        { ...line, line_no: 1, wasted_quantity: null, wastage_notes: null, wastage_recorded_by: null, wastage_recorded_at: null },
+        { ...line, line_no: 2, sku_id: "salt", sku_code: "SALT", wasted_quantity: "0.000000", wastage_notes: null, wastage_recorded_by: "u1", wastage_recorded_at: "2026-10-07T11:00:00Z" },
+      ],
+      reservations: [],
+      consumed: [],
+    };
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        if (url.includes("/issues/is2")) return json(issue);
+        if (url.includes("/settings")) return json({ require_issue_approval: true, allow_self_approval: false });
+        return json({ items: [], total: 0, limit: 200, offset: 0 });
+      }),
+    );
+    render(wrap(<IssueView id="is2" userId="u1" canWrite canApprove />));
+    const input = await screen.findByLabelText(en.ops.issues.wastedFor.replace("{sku}", "FLOUR"));
+    await userEvent.type(input, "3");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    await userEvent.clear(input);
+    await userEvent.type(input, "0.25");
+    expect(screen.getByText("+0.15")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(en.ops.issues.wastageNotesFor.replace("{sku}", "FLOUR")), "Spilt");
+    await userEvent.click(screen.getByRole("button", { name: en.ops.issues.saveWastage }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/issues/is2/wastage"))).toBe(true));
+    const put = calls.find((c) => c.url.endsWith("/issues/is2/wastage"))!;
+    expect(put.init?.method).toBe("PUT");
+    expect(new Headers(put.init?.headers).get("If-Match")).toBe('"7"');
+    expect(JSON.parse(String(put.init?.body))).toEqual({ lines: [{ line_no: 1, wasted_quantity: "0.25", notes: "Spilt" }] });
+    vi.unstubAllGlobals();
+  });
+
   it("shows a recipe's materials and wastage to people who cannot change it", async () => {
     stub(1);
     render(wrap(<RecipeView id="rc1" canEdit={false} />));

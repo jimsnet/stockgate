@@ -65,11 +65,11 @@ export function useAction<T>(onDone: (doc: T) => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const run = useCallback(
-    async (name: string, path: string, body?: unknown, version?: number) => {
+    async (name: string, path: string, body?: unknown, version?: number, method: "POST" | "PUT" = "POST") => {
       setBusy(name);
       setError(null);
       try {
-        onDone(await api<T>(path, { method: "POST", body, version }));
+        onDone(await api<T>(path, { method, body, version }));
         return true;
       } catch (failure) {
         setError(failure);

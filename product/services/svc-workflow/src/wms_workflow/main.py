@@ -25,6 +25,7 @@ from .sweeper import Sweeper
 from .tenant_settings import router as tenant_settings_router
 from .transfer_routes import router as transfer_routes_router
 from .transfers import router as transfers_router
+from .wastage import router as wastage_router
 
 
 def create(
@@ -73,6 +74,7 @@ def create(
             transfer_routes_router,
             transfers_router,
             scans_router,
+            wastage_router,
         ],
         on_startup=on_startup,
         on_shutdown=on_shutdown,

@@ -49,6 +49,7 @@ from .common import (
     LimitQuery,
     LongText,
     LotCode,
+    NonNegative,
     OffsetQuery,
     Operator,
     Page,
@@ -135,6 +136,16 @@ class OutputIn(Body):
     store_id: UUID | None = None  # None = the issue's store, else the tenant's default store
 
 
+class WastageLineIn(Body):
+    line_no: int = Field(ge=1)
+    wasted_quantity: NonNegative  # of what this line issued
+    notes: ShortText | None = None
+
+
+class WastageIn(Body):
+    lines: list[WastageLineIn] = Field(min_length=1, max_length=500)
+
+
 class IssueLineOut(BaseModel):
     line_no: int
     sku_id: UUID
@@ -142,6 +153,10 @@ class IssueLineOut(BaseModel):
     quantity: Qty
     wastage_quantity: Qty  # the part of quantity expected to be wasted (from the recipe)
     fulfilled_quantity: Qty
+    wasted_quantity: Qty | None  # really wasted, as recorded after issuing; None = not recorded yet
+    wastage_notes: str | None
+    wastage_recorded_by: str | None
+    wastage_recorded_at: datetime | None
 
 
 class PlaceStep(BaseModel):
@@ -847,6 +862,73 @@ async def record_output(
         transaction={"kind": "receipt", "lines": [line]},
         status=row["status"],
     )
+    return _respond(response, await _out(session, row))
+
+
+@router.put(
+    "/issues/{issue_id}/wastage",
+    summary="Record how much of the issued material was really wasted (replaces the line's last figure)",
+)
+async def record_wastage(
+    issue_id: UUID,
+    body: WastageIn,
+    principal: Operator,
+    session: Session,
+    response: Response,
+    if_match: IfMatch = None,
+) -> IssueOut:
+    row = await visible(session, principal, issue_id, lock=True)
+    check_version(if_match, row["version"])
+    docs.require_status(row, "partially_fulfilled", "fulfilled", "closed")
+    lines = {line["line_no"]: line for line in await _lines(session, row)}
+    catalog = Catalog(session, principal.tenant_id)
+    seen: set[int] = set()
+    for n, entry in enumerate(body.lines):
+        line = lines.get(entry.line_no)
+        if line is None or entry.line_no in seen:
+            raise ProblemError(
+                f"Line {entry.line_no} is not on this issue or appears twice",
+                status=422,
+                code="UNKNOWN_LINE",
+                extras={"line": entry.line_no},
+            )
+        seen.add(entry.line_no)
+        issued = Decimal(line["fulfilled_quantity"])
+        if entry.wasted_quantity > issued:
+            raise ProblemError(
+                "More wasted than was issued on this line",
+                status=422,
+                code="WASTAGE_TOO_LARGE",
+                extras={"line": entry.line_no, "issued": str(issued)},
+            )
+        check_precision(
+            await catalog.sku(line["sku_id"]), entry.wasted_quantity, f"lines[{n}].wasted_quantity"
+        )
+    for entry in body.lines:
+        values = {
+            "t": principal.tenant_id,
+            "i": row["id"],
+            "n": entry.line_no,
+            "w": entry.wasted_quantity,
+            "notes": entry.notes,
+            "by": principal.user_id,
+        }
+        await session.execute(
+            text(
+                "UPDATE workflow.issue_lines SET wasted_quantity = :w, wastage_notes = :notes, "
+                "wastage_recorded_by = :by, wastage_recorded_at = now() "
+                "WHERE tenant_id = :t AND issue_id = :i AND line_no = :n"
+            ),
+            values,
+        )
+        await session.execute(
+            text(
+                "INSERT INTO workflow.issue_wastage_records (tenant_id, issue_id, line_no, wasted_quantity, "
+                "notes, recorded_by) VALUES (:t, :i, :n, :w, :notes, :by)"
+            ),
+            values,
+        )
+    row = await docs.update(session, DOC, row, principal.user_id, {})
     return _respond(response, await _out(session, row))
 
 

@@ -573,6 +573,9 @@ function IssueDetail({
           ))}
         </tbody>
       </table>
+      {ISSUED_STATES.includes(s) && (issue.lines ?? []).some((l) => Number(l.fulfilled_quantity) > 0) ? (
+        <ActualWastage issue={issue} canWrite={canWrite} onChange={onChange} />
+      ) : null}
       {(issue.consumed ?? []).length > 0 ? (
         <section aria-labelledby="consumed-title">
           <h3 id="consumed-title" className="section-title">
@@ -648,6 +651,149 @@ function IssueDetail({
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+const WASTED = /^\d{1,12}(\.\d{1,6})?$/;
+const ISSUED_STATES = ["partially_fulfilled", "fulfilled", "closed"];
+
+/** The recipe's wastage for a line in proportion to what was issued (half issued → half the wastage). */
+export function expectedWaste(line: { quantity: string; wastage_quantity: string; fulfilled_quantity: string }): number {
+  const asked = Number(line.quantity);
+  return asked > 0 ? (Number(line.wastage_quantity) * Number(line.fulfilled_quantity)) / asked : 0;
+}
+
+/** What was really wasted of each issued line, against what the recipe expected; editable until changed again. */
+function ActualWastage({ issue, canWrite, onChange }: { issue: Issue; canWrite: boolean; onChange: (i: Issue) => void }) {
+  const t = useTranslations("ops.issues");
+  const tc = useTranslations("ops.cols");
+  const qty = useQty();
+  const dates = useDates();
+  const action = useAction<Issue>(onChange);
+  const lines = useMemo(() => (issue.lines ?? []).filter((l) => Number(l.fulfilled_quantity) > 0), [issue.lines]);
+  const recorded = useMemo(
+    () => Object.fromEntries(lines.map((l) => [l.line_no, { wasted: l.wasted_quantity === null ? "" : editableQty(l.wasted_quantity), notes: l.wastage_notes ?? "" }])),
+    [lines],
+  );
+  const [draft, setDraft] = useState(recorded);
+  useEffect(() => setDraft(recorded), [recorded]);
+
+  const changed = lines.filter((l) => {
+    const d = draft[l.line_no];
+    const was = recorded[l.line_no];
+    return d && was && d.wasted.trim() !== "" && (d.wasted.trim() !== was.wasted || d.notes.trim() !== was.notes);
+  });
+  const invalid = lines.some((l) => {
+    const v = draft[l.line_no]?.wasted.trim() ?? "";
+    return v !== "" && (!WASTED.test(v) || Number(v) > Number(l.fulfilled_quantity));
+  });
+  const set = (line: number, patch: Partial<{ wasted: string; notes: string }>) =>
+    setDraft((d) => ({ ...d, [line]: { wasted: "", notes: "", ...d[line], ...patch } }));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (invalid || changed.length === 0) return;
+    await action.run(
+      "wastage",
+      `${BASE}/${issue.id}/wastage`,
+      { lines: changed.map((l) => ({ line_no: l.line_no, wasted_quantity: draft[l.line_no]!.wasted.trim(), notes: draft[l.line_no]!.notes.trim() || null })) },
+      issue.version,
+      "PUT",
+    );
+  }
+
+  return (
+    <section aria-labelledby="wastage-title">
+      <h3 id="wastage-title" className="section-title">
+        {t("actualTitle")}
+      </h3>
+      <p className="field-hint">
+        {t("actualHint")}{" "}
+        <Link href="/app/consumption/wastage" className="link">
+          {t("actualReport")}
+        </Link>
+      </p>
+      <form onSubmit={(e) => void save(e)}>
+        <ErrorBanner error={action.error} />
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{tc("sku")}</th>
+                <th scope="col">{t("issuedQty")}</th>
+                <th scope="col">{t("expectedWaste")}</th>
+                <th scope="col">{t("wasted")}</th>
+                <th scope="col">{t("difference")}</th>
+                <th scope="col">{t("wastageNotes")}</th>
+                <th scope="col">{t("wastageRecorded")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => {
+                const d = draft[l.line_no] ?? { wasted: "", notes: "" };
+                const expected = expectedWaste(l);
+                const value = d.wasted.trim();
+                const bad = value !== "" && (!WASTED.test(value) || Number(value) > Number(l.fulfilled_quantity));
+                const diff = value !== "" && !bad ? Number(value) - expected : null;
+                return (
+                  <tr key={l.line_no}>
+                    <td data-label={tc("sku")}>
+                      <SkuLink id={l.sku_id} code={l.sku_code} />
+                    </td>
+                    <td data-label={t("issuedQty")}>{qty(l.fulfilled_quantity)}</td>
+                    <td data-label={t("expectedWaste")}>{qty(expected.toFixed(6))}</td>
+                    <td data-label={t("wasted")}>
+                      {canWrite ? (
+                        <input
+                          className="input wastage-input"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          aria-label={t("wastedFor", { sku: l.sku_code })}
+                          aria-invalid={bad || undefined}
+                          title={bad ? t("wastedTooMuch", { issued: qty(l.fulfilled_quantity) }) : undefined}
+                          value={d.wasted}
+                          onChange={(e) => set(l.line_no, { wasted: e.target.value })}
+                        />
+                      ) : (
+                        qty(l.wasted_quantity)
+                      )}
+                    </td>
+                    <td data-label={t("difference")}>
+                      {diff === null ? "—" : (
+                        <span className={diff > 0 ? "text-danger" : diff < 0 ? "text-ok" : undefined}>
+                          {diff > 0 ? "+" : ""}
+                          {qty(diff.toFixed(6))}
+                        </span>
+                      )}
+                    </td>
+                    <td data-label={t("wastageNotes")}>
+                      {canWrite ? (
+                        <input
+                          className="input wastage-notes"
+                          maxLength={200}
+                          aria-label={t("wastageNotesFor", { sku: l.sku_code })}
+                          value={d.notes}
+                          onChange={(e) => set(l.line_no, { notes: e.target.value })}
+                        />
+                      ) : (
+                        (l.wastage_notes ?? "—")
+                      )}
+                    </td>
+                    <td data-label={t("wastageRecorded")}>{l.wastage_recorded_at ? dates.dateTime(l.wastage_recorded_at) : t("notRecorded")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {canWrite ? (
+          <div className="form-actions">
+            <button type="submit" className="button button-primary" disabled={invalid || changed.length === 0 || action.busy === "wastage"} aria-busy={action.busy === "wastage" || undefined}>
+              {t("saveWastage")}
+            </button>
+          </div>
+        ) : null}
+      </form>
+    </section>
+  );
+}
 
 /** What a production issue made: the product batches received against it, and the form to record more. */
 function ProductionOutput({ issue, canWrite, onChange }: { issue: Issue; canWrite: boolean; onChange: (i: Issue) => void }) {

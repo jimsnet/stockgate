@@ -879,7 +879,21 @@
       "outputLotHint": "Leave empty to use {number}.",
       "outputExpiryHint": "Leave empty to work it out from the product's shelf life.",
       "outputStoreDefault": "The issue's store",
-      "recordOutput": "Record output"
+      "recordOutput": "Record output",
+      "tabWastage": "Wastage",
+      "actualTitle": "Actual wastage",
+      "actualHint": "Record how much of each issued material was really wasted. Expected wastage comes from the recipe, in proportion to what was issued.",
+      "actualReport": "Open the wastage report",
+      "expectedWaste": "Expected",
+      "wasted": "Actually wasted",
+      "wastedFor": "Actually wasted of {sku}",
+      "wastedTooMuch": "Cannot be more than was issued ({issued})",
+      "difference": "Difference",
+      "wastageNotes": "Notes",
+      "wastageNotesFor": "Notes on the wastage of {sku}",
+      "wastageRecorded": "Recorded",
+      "notRecorded": "Not recorded",
+      "saveWastage": "Save wastage"
     },
     "transfers": {
       "list": "Transfers",
@@ -1185,7 +1199,9 @@
       "LOT_MANUFACTURE_MISMATCH": "This batch already exists with another manufacture date.",
       "NOT_PRODUCTION": "Only an issue raised to make a product can record what was made.",
       "OUTPUT_PENDING": "The last output is still being recorded. Try again in a moment.",
-      "PREFIX_DUPLICATE": "Two stages cannot use the same prefix. Give each stage its own."
+      "PREFIX_DUPLICATE": "Two stages cannot use the same prefix. Give each stage its own.",
+      "WASTAGE_TOO_LARGE": "More is recorded as wasted than was issued on that line.",
+      "UNKNOWN_LINE": "That line is not on this request, or it was entered twice."
     },
     "recipes": {
       "list": "Recipes",
@@ -1324,6 +1340,35 @@
           "hint": "When the supplier gives no batch number; uses the receiving date"
         }
       }
+    },
+    "wastage": {
+      "title": "Wastage",
+      "hint": "Expected wastage comes from the recipe, in proportion to what was issued. Actual wastage is what was recorded on each request after issuing. Lines without a record are counted as not recorded and left out of the difference and the actual rate.",
+      "groupBy": "Show",
+      "groups": {
+        "material": "By material",
+        "product": "By product",
+        "line": "Each request line"
+      },
+      "from": "Issued from",
+      "to": "Issued to",
+      "material": "Material",
+      "product": "Product",
+      "noProduct": "No product",
+      "request": "Request",
+      "issuedAt": "Issued on",
+      "issued": "Issued",
+      "expected": "Expected wastage",
+      "actual": "Actual wastage",
+      "variance": "Difference",
+      "expectedRate": "Expected %",
+      "rate": "Actual %",
+      "requests": "Requests",
+      "unrecorded": "Not recorded",
+      "notRecorded": "Not recorded",
+      "notes": "Notes",
+      "emptyTitle": "Nothing issued in this period",
+      "emptyBody": "Wastage appears here once consumption requests have issued material. Change the dates or the facility scope to see more."
     }
   },
   "scan": {

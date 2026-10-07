@@ -335,6 +335,8 @@ may be repeated (up to 50); each means that facility and everything below it.
 | POST | `/issues/{id}/close` | `partially_fulfilled → releasing → closed`: the rest of the reservations is given back |
 | POST | `/issues/{id}/extend` | Supervisor: `{days}` (1–90) added to `reserved_until` (`NO_HOLD_LIMIT` when held until used) |
 | POST | `/issues/{id}/cancel` | `draft`/`submitted` → `cancelled`; `approved` (supervisor) → `releasing → cancelled` |
+| PUT | `/issues/{id}/wastage` | Operator, `If-Match`: once something was issued (`partially_fulfilled`, `fulfilled`, `closed`), record or correct how much was really wasted, `{lines: [{line_no, wasted_quantity, notes?}]}`. No stock moves (the issued quantity already includes it); every change is kept in `issue_wastage_records` (`UNKNOWN_LINE`, `WASTAGE_TOO_LARGE` when above what was issued) |
+| GET | `/reports/wastage` | Expected against actual wastage. `group` = `material` (per SKU) \| `product` (per recipe output) \| `line` (each issued request line); `facility_id`, `from`/`to` (date last issued); `sort`, `filter`, paging. Expected = recipe wastage × issued ÷ requested. Lines with nothing recorded count in `unrecorded` and are left out of `variance` and `rate` |
 | GET / POST | `/transfer-routes` | List (templates are created on first use) / add a route |
 | GET / PUT | `/transfer-routes/{id}` | Read / replace (open transfers keep the controls they were created with) |
 | POST / GET | `/transfers` | Create a draft (`from_facility_id`, `from_store_id`, `to_facility_id`, `to_store_id`, `reason`, lines `{sku_id, stock_item_id?, qc_status, quantity}`); the route and `kind` are chosen here / list (`status`, `awaiting_approval=true` = drafts whose route needs an approval, `facility_id` = either end, `q`) |
@@ -360,7 +362,7 @@ issues whose hold ran out: `releasing`, then `expired` when nothing was issued, 
 `APPROVAL_NOT_REQUIRED`, `SELF_APPROVAL`, `QC_BY_OTHER_USER`, `REASON_REQUIRED`, `ROLE_NOT_ALLOWED`,
 `DUPLICATE_SKU`, `NOTHING_RESERVED`, `NOTHING_PICKED`, `NOTHING_CONFIRMED`, `NO_HOLD_LIMIT`,
 `UNDECIDED_LINES`, `UNDECIDED_COUNT_CHANGED`, `DECISION_TOTAL_MISMATCH`, `LINE_NOT_FOUND`,
-`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
+`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `UNKNOWN_LINE`, `WASTAGE_TOO_LARGE`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
 store is not in workflow's copy of the catalog yet), `*_INACTIVE`, `VERSION_MISMATCH`. Inventory's refusals
 arrive in `last_error.code` with inventory's codes.
 

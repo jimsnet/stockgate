@@ -767,6 +767,32 @@ button.subnav-link {
   align-items: center;
   gap: var(--space-1);
 }
+.text-danger {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+.text-ok {
+  color: var(--color-success);
+  font-weight: 600;
+}
+.wastage-input {
+  inline-size: 100%;
+  max-inline-size: 8rem;
+}
+.wastage-notes {
+  inline-size: 100%;
+  min-inline-size: 8rem;
+}
+.report-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+}
+.report-tools .field:has(input[type="date"]) {
+  inline-size: 10rem;
+}
 .scan-mode {
   display: grid;
   gap: var(--space-2);
