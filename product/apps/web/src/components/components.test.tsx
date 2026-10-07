@@ -65,6 +65,47 @@ describe("NavList", () => {
     expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Overview", "Inbound", "Inventory", "Settings"]);
   });
 
+  const grouped = [
+    { id: "inbound", href: "/app/inbound", icon: "inbound", label: "Inbound", group: "stock", groupLabel: "Stock movement" },
+    { id: "inventory", href: "/app/inventory", icon: "inventory", label: "Inventory", group: "stock", groupLabel: "Stock movement" },
+    { id: "items", href: "/app/items", icon: "items", label: "Products", group: "masters", groupLabel: "Master data" },
+    { id: "settings", href: "/app/settings", icon: "settings", label: "Settings", group: "admin", groupLabel: "Administration" },
+  ];
+
+  it("folds and unfolds a section, remembers it in a cookie and keeps the drawer's list in step", async () => {
+    document.cookie = "wms_nav_groups=; Max-Age=0; Path=/";
+    render(
+      <>
+        <NavList items={grouped} label="Sidebar" folded={["admin"]} />
+        <NavList items={grouped} label="Drawer" folded={["admin"]} />
+      </>,
+    );
+    const [sidebar, drawer] = [screen.getByRole("navigation", { name: "Sidebar" }), screen.getByRole("navigation", { name: "Drawer" })];
+    const admin = within(sidebar).getByRole("button", { name: "Administration" });
+    expect(admin).toHaveAttribute("aria-expanded", "false");
+    expect(admin.closest("li")).toHaveAttribute("data-open", "false");
+    expect(admin).toHaveAttribute("aria-controls", within(sidebar).getByRole("list", { name: "Administration" }).id);
+
+    const masters = within(sidebar).getByRole("button", { name: "Master data" });
+    expect(masters).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(masters);
+    expect(masters).toHaveAttribute("aria-expanded", "false");
+    expect(document.cookie).toContain("wms_nav_groups=admin,masters");
+    expect(within(drawer).getByRole("button", { name: "Master data" })).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(admin);
+    expect(admin).toHaveAttribute("aria-expanded", "true");
+    expect(document.cookie).toContain("wms_nav_groups=masters");
+  });
+
+  it("unfolds the section holding the current page", () => {
+    pathname = "/app/settings/branding";
+    render(<NavList items={grouped} label="Main navigation" folded={["admin", "masters"]} />);
+    expect(screen.getByRole("button", { name: "Administration" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Master data" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.cookie).toMatch(/wms_nav_groups=masters(;|$)/);
+  });
+
   it("gives icon-only (rail) links an accessible name", () => {
     render(<NavList items={items} label="Main navigation" />);
     for (const link of screen.getAllByRole("link")) expect(link).toHaveAccessibleName();

@@ -1,7 +1,7 @@
 import { getLocale as getIntlLocale, getTranslations } from "next-intl/server";
 import { LOCALE_INFO, type Locale } from "@/lib/locales";
 import { visibleModules } from "@/lib/nav";
-import { getBootstrap, getFacilitySelection, getNavCollapsed } from "@/lib/server";
+import { getBootstrap, getFacilitySelection, getFoldedNavGroups, getNavCollapsed } from "@/lib/server";
 import type { SessionUser } from "@/lib/session";
 import { Brand } from "./Brand";
 import { FacilityScopeProvider, FacilitySwitcher } from "./FacilityScope";
@@ -17,7 +17,12 @@ const ADMIN_ROLES = ["platform_admin", "tenant_admin"];
 export async function Shell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const t = await getTranslations();
   const locale = (await getIntlLocale()) as Locale;
-  const [{ data, degraded }, collapsed, facilities] = await Promise.all([getBootstrap(), getNavCollapsed(), getFacilitySelection()]);
+  const [{ data, degraded }, collapsed, folded, facilities] = await Promise.all([
+    getBootstrap(),
+    getNavCollapsed(),
+    getFoldedNavGroups(),
+    getFacilitySelection(),
+  ]);
 
   const items: NavItem[] = visibleModules(user.roles).map((m) => ({
     id: m.id,
@@ -39,6 +44,7 @@ export async function Shell({ user, children }: { user: SessionUser; children: R
         <header className="topbar">
           <MobileNav
             items={items}
+            folded={folded}
             navLabel={t("nav.label")}
             openLabel={t("common.openMenu")}
             closeLabel={t("common.closeMenu")}
@@ -63,7 +69,7 @@ export async function Shell({ user, children }: { user: SessionUser; children: R
         </header>
 
         <aside className="sidebar">
-          <NavList items={items} label={t("nav.label")} />
+          <NavList items={items} label={t("nav.label")} folded={folded} />
           <SidebarToggle
             initialCollapsed={collapsed}
             collapseLabel={t("common.collapseNav")}

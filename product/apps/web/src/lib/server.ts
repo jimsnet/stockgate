@@ -8,7 +8,18 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "./locales"
 import { resolvePublicOrigin, type PublicOrigin } from "./origin";
 import { toUser, type SessionUser } from "./session";
 import { safeReturnTo } from "./oidc";
-import { FACILITY_COOKIE, LOGIN_PATH, MAX_FACILITY_SELECTION, NAV_COOKIE, NONCE_HEADER, PATH_HEADER, THEME_COOKIE, THEME_ID } from "./constants";
+import {
+  FACILITY_COOKIE,
+  LOGIN_PATH,
+  MAX_FACILITY_SELECTION,
+  NAV_COOKIE,
+  NAV_GROUPS,
+  NAV_GROUPS_COOKIE,
+  NONCE_HEADER,
+  PATH_HEADER,
+  THEME_COOKIE,
+  THEME_ID,
+} from "./constants";
 
 export { NAV_COOKIE, NONCE_HEADER, PATH_HEADER };
 
@@ -58,6 +69,12 @@ export async function requireUser(): Promise<SessionUser> {
 
 export async function getNavCollapsed(): Promise<boolean> {
   return (await cookies()).get(NAV_COOKIE)?.value === "collapsed";
+}
+
+/** The sidebar sections the user folded. */
+export async function getFoldedNavGroups(): Promise<string[]> {
+  const value = (await cookies()).get(NAV_GROUPS_COOKIE)?.value;
+  return value && NAV_GROUPS.test(value) ? value.split(",") : [];
 }
 
 /** The theme the user picked ("default" when none); the stylesheet route checks it still exists. */

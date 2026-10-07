@@ -148,6 +148,45 @@
   text-transform: uppercase;
   color: color-mix(in srgb, var(--color-foreground) 65%, var(--color-surface));
 }
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0;
+  padding-inline-end: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.nav-group-toggle:hover {
+  background: var(--color-muted);
+}
+.nav-group-chevron {
+  display: inline-grid;
+  color: color-mix(in srgb, var(--color-foreground) 65%, var(--color-surface));
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+.nav-group[data-open="false"] .nav-group-chevron {
+  transform: none;
+}
+[dir="rtl"] .nav-group[data-open="false"] .nav-group-chevron {
+  transform: rotate(180deg);
+}
+.nav-group[data-open="false"] > .nav-list {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-group-chevron {
+    transition: none;
+  }
+}
 .nav-link {
   display: flex;
   align-items: center;

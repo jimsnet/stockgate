@@ -37,6 +37,13 @@
     padding-block-start: var(--space-2);
     border-block-start: 1px solid var(--color-border);
   }
+  /* the icon rail has no headings to unfold, so every icon stays visible */
+  .nav-group-toggle {
+    display: none;
+  }
+  .nav-group[data-open="false"] > .nav-list {
+    display: grid;
+  }
   .nav-link {
     justify-content: center;
     padding-inline: 0;
@@ -64,6 +71,12 @@
   }
   .shell:not([data-nav-collapsed="true"]) .nav-group-label {
     display: block;
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-group-toggle {
+    display: flex;
+  }
+  .shell:not([data-nav-collapsed="true"]) .nav-group[data-open="false"] > .nav-list {
+    display: none;
   }
   .shell:not([data-nav-collapsed="true"]) .nav-group {
     margin-block-start: var(--space-3);

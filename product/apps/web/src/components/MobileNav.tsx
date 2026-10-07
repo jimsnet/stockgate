@@ -7,6 +7,7 @@ import { NavList, type NavItem } from "./NavList";
 
 interface Props {
   items: NavItem[];
+  folded: string[];
   navLabel: string;
   openLabel: string;
   closeLabel: string;
@@ -14,7 +15,7 @@ interface Props {
 }
 
 /** Drawer for small screens. A modal <dialog> gives focus trapping, Esc to close and inert background. */
-export function MobileNav({ items, navLabel, openLabel, closeLabel, brand }: Props) {
+export function MobileNav({ items, folded, navLabel, openLabel, closeLabel, brand }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
 
@@ -44,7 +45,7 @@ export function MobileNav({ items, navLabel, openLabel, closeLabel, brand }: Pro
               <Icon name="close" />
             </button>
           </div>
-          <NavList items={items} label={navLabel} onNavigate={() => dialog.current?.close()} />
+          <NavList items={items} label={navLabel} folded={folded} onNavigate={() => dialog.current?.close()} />
         </div>
       </dialog>
     </>
