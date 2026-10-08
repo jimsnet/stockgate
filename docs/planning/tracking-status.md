@@ -1,7 +1,7 @@
 # Tracking status
 
-**Last updated:** 2026-10-06  
-**Current phase:** Phase 2 — Release 1 (catalog, inventory, workflows, QR, suppliers and their web screens done)  
+**Last updated:** 2026-10-08  
+**Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights added; notifications, stock corrections and the release tasks remain, see §3.1)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -14,7 +14,7 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 |-------|--------|---|-------|
 | Phase 0 Planning | In progress | 75% | All decisions settled; checklist sign-off left |
 | Phase 1 Foundation | Done | ~100% | Remaining: web telemetry (Node) and a log backend, not in R1 scope |
-| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes), workflow tenant settings, QR resolve/labels/print audit (P2-Q01/Q02), web screens for inventory, workflows, scan (camera + offline queue) and label printing, top-bar facility selection, theme library with per-user choice, suppliers with label formats and duplicate-code check (P2-Q03a), demo data scripts |
+| Phase 2 Release 1 | In progress | — | Done: P2-C01–C05, inventory P2-D01–D07 (API), workflows P2-F01–F04 (API: receipts, QC inspections, stock issues, transfers + routes), workflow tenant settings, QR resolve/labels/print audit (P2-Q01/Q02), web screens for inventory, workflows, scan (camera + offline queue) and label printing, top-bar facility selection, theme library with per-user choice, suppliers with label formats and duplicate-code check (P2-Q03a), demo data scripts; recipes, wastage, traceability, code numbering, sortable and filterable tables, Insights dashboards (2026-10-07/08). Open: see §3.1 |
 | Phase 3 Release 2 | Deferred | 0% | Helm still R2 unless pulled later |
 
 ---
@@ -50,6 +50,27 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 **In:** Single-tenant multi-warehouse; QC gate; block+suffix QR; camera scan; offline scan queue; full EN/HI/AR; Compose local+server; Keycloak; OpenBao volume; single-node Kafka; one Postgres multi-schema; Poetry; GHA; images as `release/images/*.tar.gz`; hosts localhost + stockgate.flagestrator.com; seed Stockgate/Flagestrator.  
 **Out (R2 unless changed):** Helm/K8s, remote registry, multi-tenant SaaS, ZPL printers (PDF/PNG OK).
 
+### 3.1 Remaining for R1 (review of 2026-10-08)
+
+Suggested order: R1-01, R1-02, R1-03 and R1-04, R1-05, then the release tasks.
+
+| ID | Item | Kind | Status | Notes |
+|----|------|------|--------|-------|
+| R1-01 | Approval and QC e-mails (P2-F06) | Feature | Todo | Mail path works end to end, but svc-notification consumes only `wms.notification.commands` (admin test e-mail). Nothing is sent when an issue or transfer waits for approval or stock waits for QC |
+| R1-02 | Stock correction screen | Feature | Todo | Inventory accepts `adjustment` transactions, but no screen lets a supervisor correct a quantity or write stock off; corrections need an API call. Full cycle counts stay R2 (P3-01) |
+| R1-03 | Facility or store deactivation checks stock | Gap | Todo | Catalog deactivates a facility or store with stock still in it (noted 2026-10-06) |
+| R1-04 | Unit and expiry-group expiry in the receipt form | Gap | Todo | Only lot-level expiry is editable on a receipt line |
+| R1-05 | Names instead of user IDs | Gap | Todo | `workflow.people` (2026-10-08) records names of people who decide QC; receipts, issues and transfers still show IDs where the document holds no name |
+| R1-06 | Facility and store codes beyond the first 200 | Gap | Todo | Lists look up the first 200 of each; larger tenants see "…" |
+| R1-07 | "Resend catalog" admin action | Gap | Todo | Copies in inventory and workflow recover only through the compacted topic |
+| R1-08 | Clean-up of orphaned branding images | Gap | Todo | An upload whose database write fails leaves the object in the bucket |
+| P2-T02 | E2E Playwright J1–J7 | Release | Todo | No Playwright set-up yet; every journey so far checked by hand in the browser |
+| P2-T04 | Telemetry on/off verification | Release | Todo | Verified by hand in P1-I05; not recorded as a test |
+| P2-T05 | R1 acceptance checklist on staging | Release | Todo | Needs a staging host |
+| P2-T06 | Backup and restore runbook drill | Release | Todo | No runbook yet |
+| P2-T07 | Tag `1.0.0-rc` / `1.0.0` + changelog | Release | Todo | No changelog yet |
+| P1-Q01 | First CI run | Release | Blocked (B5) | Workflow written, never run |
+
 ---
 
 ## 4. Blockers
@@ -57,8 +78,10 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 | ID | Blocker | Since | Resolution needed |
 |----|---------|-------|-------------------|
 | B1 | ~~Q8 unanswered~~ | 2026-10-05 | **Resolved: C′** |
-| B2 | Design sign-off checklist unchecked | 2026-10-05 | Owner |
-| B3 | Phase 1 not authorized (by policy Q20) | 2026-10-05 | P0-06 after B2 |
+| B2 | ~~Design sign-off checklist unchecked~~ | 2026-10-05 | **Resolved:** P0-03 signed off 2026-10-05 |
+| B3 | ~~Phase 1 not authorized (by policy Q20)~~ | 2026-10-05 | **Resolved:** P0-06 authorized 2026-10-05 |
+| B4 | R1 scope freeze (P0-04) still a draft | 2026-10-05 | Owner confirms §3 "R1 scope freeze", including the additions since (recipes, wastage, traceability, Insights) |
+| B5 | CI workflow never run (no git remote) | 2026-10-06 | Owner provides a remote; first run may need runner fixes |
 
 ---
 
@@ -110,6 +133,32 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-08 (wastage, Insights, review of what is left)
+
+- **Tables:** column filters open from a button in each header instead of a permanent filter row; status icons have solid, distinct colours.
+- **Consumption wastage:** actual wastage is recorded per issued line and reported against the recipe's expected wastage (Consumption › Wastage).
+- **Insights menu** (between Master data and Administration), each with a date range (30/90 days, 12 months or custom), day/week/month buckets, KPIs, trend charts and a sortable ranking:
+  - **Suppliers** (workflow): receipts, items inspected and rejected, pass rate, rejection reasons, days between deliveries. QC decides per stock item (lot, pack or unit), so the figures say "items", not "lines".
+  - **SKUs** (inventory): stock level, receipts, use, rejections, daily use and days of cover.
+  - **Facilities** (inventory): held stock, QC backlog, expiry and movements, each facility rolling up everything inside it; drill down level by level with a breadcrumb.
+  - **Production** (workflow): issued requests by the product the recipe makes; expected versus actual wastage per material line (rates, so units compare), materials wasted most above the recipe, planned and made quantities.
+  - **QC inspectors** (workflow, supervisors and administrators only, enforced by the service): decisions, rejects, corrections, scanning share, waiting time, open backlog. Names come from the new `workflow.people` table (migration 0011), filled when someone decides; earlier decisions show a short user ID.
+- **Fixed:** `test_wastage` compared against today's date while the test clock is fixed (it would have started failing).
+- **Review:** what is still missing for R1 is listed in §3.1; blockers B2/B3 marked resolved (they were closed on 2026-10-05), B4/B5 added.
+- **Checks:** workflow 48 tests, inventory 55, web 260. API rows for all Insights endpoints in 06-api-design.
+
+### 2026-10-07 (owner feedback: recipes, traceability, numbering, navigation)
+
+- **Scan everywhere:** scan-driven inbound, QC, transfers and print; issues record what was consumed per stock item; Suppliers has its own menu; Items renamed "Products (SKUs)".
+- **Products:** QR code per SKU in the list and a live preview in the form.
+- **Recipes:** product types, active and inactive recipes with expected wastage per material; consumption requests raised from a product's recipe.
+- **Inventory items:** manufacture date captured at receipt, batch or unit number, supplier batch and a QR code per item.
+- **Consumption:** full location (warehouse, zone, rack, bin) of reserved and issued stock.
+- **Traceability:** document numbers on stock, production output, batch trace forward and back; clickable rows and cross-links between tables.
+- **Code numbering:** one configurable naming convention for document and stock codes (Operations settings › Numbering); receipts and QC show each code's outcome.
+- **Navigation:** modules ordered by business workflow under section headings that fold and unfold (remembered per user); departments, store kinds and approvals moved to an Operations settings menu.
+- **Tables, receipt form, scan, print:** sort and filter every column (server-side for lists), page size, status icons with a label on hover, a friendlier receipt form, ad-hoc scan look-up without choosing a document; row actions as icon buttons with tooltips; scrollbars follow the theme.
 
 ### 2026-10-06 (owner feedback: scanning everywhere, naming)
 
