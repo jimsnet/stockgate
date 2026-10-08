@@ -187,7 +187,7 @@ Not built yet: `/dashboard` (aggregates for the overview page).
 | `receipt` | `service_worker` | `sku_id`, `facility_id`, `store_id`? (default store), `supplier_id`, `quantity`, `lot_code`?, `expiry_date`?, `block_size`?, `groups`? `[{quantity, expiry_date}]`, `unit_expiry`? `[date]`, `supplier_code`?, `supplier_raw`?, `override_reason`? + `override_by`? | Creates lots, packs, groups or units (see the data model; packs of `block_size`, default the SKU's usual pack size, the last pack holding the rest). Stock lands in `pending` when the SKU requires QC, otherwise `passed`. A `supplier_code` needs the line to make one lot or exactly one pack (`422 SUPPLIER_CODE_ONE_PACK`); one already received from that supplier is `409 DUPLICATE_SUPPLIER_CODE` unless the line carries a supervisor's `override_reason` |
 | `qc` | `service_worker` | `stock_item_id` or `pack_id`, `facility_id`, `store_id`, `quantity`? (item only; default all pending), `decision` `pass` \| `fail`, `reason_code`? | Moves pending stock to `passed` or `failed` |
 | `consumption` | `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `quantity`, `reservation_id`? | Takes passed, unexpired stock from an allocatable store; with a reservation it uses the reserved part first |
-| `adjustment` | admins, `supervisor`, `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `qc_status`, `delta` (signed, not zero) | Corrects a quantity; `reason` is required |
+| `adjustment` | admins, `supervisor`, `service_worker` | `stock_item_id`, `facility_id`, `store_id`, `qc_status`, `delta` (signed, not zero), `expected` (optional) | Corrects a quantity; `reason` is required. With `expected` (the quantity the count was made against), the line is refused with `STOCK_CHANGED` (409, `code`, `expected`, `current`) when the holding no longer matches |
 | `serialize` | `service_worker` | `stock_item_id` (a serialize-on-demand group), `facility_id`, `store_id`, `qc_status` (default `passed`), `quantity` (units) | Splits units off the group as `{pack}-{n}`, numbering on from the highest index |
 | `reserve` | `service_worker` | either a pick (`stock_item_id`, `facility_id`, `store_id`) or `sku_id` + `strategy`; `quantity` | Reserves available stock for the transaction's document (required) |
 | `release` | `service_worker` | `reservation_id`, `quantity`? (default all open) | Gives reserved stock back |
@@ -355,7 +355,14 @@ may be repeated (up to 50); each means that facility and everything below it.
 | POST | `/transfers/{id}/ship` | `draft`/`approved` → `shipping → in_transit` (inventory `transfer_out`) |
 | POST | `/transfers/{id}/receive` | `in_transit → receiving → received` (inventory `transfer_in`; with the route's re-QC, an inspection opens). Body `{only_confirmed: true}` receives only what was confirmed by scanning; the rest stays in transit (`NOTHING_CONFIRMED`) |
 | POST | `/transfers/{id}/cancel` | Cancel before shipping |
-| POST | `/cycle-counts` … | Later (cycle counts) |
+| POST / GET | `/corrections` | Operators: create a draft stock correction (`facility_id`, `reason_code` = `count_difference` \| `damaged` \| `expired` \| `lost` \| `found` \| `data_entry` \| `other`, `notes` (required for `other`), up to 500 lines `{stock_item_id, facility_id, store_id, qc_status, expected, counted}`, one per position; every line inside the header facility, `OUTSIDE_FACILITY`; a serial unit counts 0 or 1) / list (`status`, `reason_code`, `facility_id`, `q`, sort, paging) |
+| GET / PUT | `/corrections/{id}` | Read / replace while `draft` |
+| POST | `/corrections/{id}/submit` | `draft → submitted`; needs lines (`NO_LINES`) and at least one difference (`NO_CHANGE`) |
+| POST | `/corrections/{id}/withdraw` | The author only (`NOT_AUTHOR`): `submitted → draft`, e.g. to recount |
+| POST | `/corrections/{id}/approve` | Supervisors and admins, not one's own unless the tenant allows it (`SELF_APPROVAL`): `submitted → posting → posted` (202; inventory `adjustment` with `delta = counted − expected` and `expected` per line, reason `SC-… <reason>: <notes>`). If inventory refuses (e.g. `STOCK_CHANGED`), the correction returns to `submitted` with `last_error` |
+| POST | `/corrections/{id}/reject` | Supervisors and admins: `submitted → rejected`, body `{note}` (shown to the author) |
+| POST | `/corrections/{id}/cancel` | From `draft` or `submitted` |
+| POST | `/cycle-counts` … | Later (scheduled cycle counts) |
 
 **Transfer routes.** A route selects source and destination by store kind, store and/or facility subtree
 (empty = any) and carries `requires_approval_role`, `re_qc`, `allow_reverse`, `enabled`. The strictest
@@ -372,7 +379,7 @@ issues whose hold ran out: `releasing`, then `expired` when nothing was issued, 
 `APPROVAL_NOT_REQUIRED`, `SELF_APPROVAL`, `QC_BY_OTHER_USER`, `REASON_REQUIRED`, `ROLE_NOT_ALLOWED`,
 `DUPLICATE_SKU`, `NOTHING_RESERVED`, `NOTHING_PICKED`, `NOTHING_CONFIRMED`, `NO_HOLD_LIMIT`,
 `UNDECIDED_LINES`, `UNDECIDED_COUNT_CHANGED`, `DECISION_TOTAL_MISMATCH`, `LINE_NOT_FOUND`,
-`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `UNKNOWN_LINE`, `WASTAGE_TOO_LARGE`, `RANGE_INVALID`, `RANGE_TOO_LONG`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
+`FIELD_NOT_APPLICABLE`, `QUANTITY_PRECISION`, `SERIAL_QUANTITY`, `NO_CHANGE`, `NOT_AUTHOR`, `OUTSIDE_FACILITY`, `UNKNOWN_LINE`, `WASTAGE_TOO_LARGE`, `RANGE_INVALID`, `RANGE_TOO_LONG`, `DUPLICATE_CODE`, `*_NOT_FOUND` (422 when a SKU, facility or
 store is not in workflow's copy of the catalog yet), `*_INACTIVE`, `VERSION_MISMATCH`. Inventory's refusals
 arrive in `last_error.code` with inventory's codes.
 

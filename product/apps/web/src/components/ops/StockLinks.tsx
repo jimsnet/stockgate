@@ -42,11 +42,20 @@ export function TraceButton({ id, code }: { id: string; code: string }) {
   return <IconButton icon="trace" label={t("traceOf", { code })} onClick={() => router.push(traceHref(id, code))} />;
 }
 
+/** Start a stock correction for one stock position (its facility, found by its code). */
+export function CorrectButton({ code, facilityId, holdingId }: { code: string; facilityId: string; holdingId: string }) {
+  const t = useTranslations("ops.inventory");
+  const router = useRouter();
+  const query = new URLSearchParams({ facility: facilityId, code, holding: holdingId });
+  return <IconButton icon="correction" label={t("correctOf", { code })} onClick={() => router.push(`/app/corrections/new?${query}`)} />;
+}
+
 const DOC_PAGES: Record<string, string> = {
   inbound_receipt: "/app/inbound",
   quality_inspection: "/app/qc",
   stock_issue: "/app/consumption",
   transfer: "/app/transfers",
+  stock_correction: "/app/corrections",
 };
 
 /** A receipt, inspection, issue or transfer by its number, opening the document. */

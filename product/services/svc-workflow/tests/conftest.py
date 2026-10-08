@@ -21,6 +21,9 @@ SERVICE_ROOT = Path(__file__).resolve().parents[1]
 TABLES = [
     "workflow.scan_log",
     "workflow.settings",
+    "workflow.people",
+    "workflow.correction_lines",
+    "workflow.corrections",
     "workflow.numbering",
     "workflow.inspection_decisions",
     "workflow.transfer_transit",

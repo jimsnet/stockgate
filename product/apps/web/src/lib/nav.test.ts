@@ -6,7 +6,7 @@ const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 describe("navigation", () => {
   it("lists modules in business workflow order, each section in one block", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
-      "overview", "inbound", "qc", "inventory", "transfers", "consumption", "scan", "print", "items", "suppliers", "facilities",
+      "overview", "inbound", "qc", "inventory", "transfers", "consumption", "corrections", "scan", "print", "items", "suppliers", "facilities",
       "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "settings",
     ]);
     const groups = MODULES.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
@@ -27,7 +27,7 @@ describe("navigation", () => {
 
   it("keeps operators out of QC decisions and settings", () => {
     const visible = ids(["operator"]);
-    expect(visible).toEqual(expect.arrayContaining(["inbound", "scan", "transfers", "consumption"]));
+    expect(visible).toEqual(expect.arrayContaining(["inbound", "scan", "transfers", "consumption", "corrections"]));
     expect(visible).not.toContain("qc");
     expect(visible).not.toContain("settings");
     expect(visible).not.toContain("operations");

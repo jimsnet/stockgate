@@ -106,6 +106,8 @@ class ConsumptionLine(Position):
 class AdjustmentLine(Position):
     qc_status: QcStatus
     delta: Annotated[Decimal, Field(max_digits=18, decimal_places=6)]
+    # The quantity the position held when the correction was counted; refused if it has changed since.
+    expected: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6)] | None = None
 
     @model_validator(mode="after")
     def _non_zero(self) -> Self:

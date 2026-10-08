@@ -13,7 +13,7 @@ export default async function InventoryPage() {
   return (
     <>
       <PageHeader title={t("nav.inventory")} description={t("modules.inventory.description")} />
-      <InventoryView canPrint={canOperate(user.roles)} />
+      <InventoryView canPrint={canOperate(user.roles)} canCorrect={canOperate(user.roles)} />
     </>
   );
 }

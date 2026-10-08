@@ -11,6 +11,7 @@ from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
 from . import __version__
+from .corrections import router as corrections_router
 from .insights import router as insights_router
 from .inspections import router as inspections_router
 from .inspector_insights import router as inspector_insights_router
@@ -76,6 +77,7 @@ def create(
             recipes_router,
             transfer_routes_router,
             transfers_router,
+            corrections_router,
             scans_router,
             wastage_router,
             insights_router,

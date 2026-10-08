@@ -25,6 +25,7 @@ const TONE: Record<string, string> = {
   closed: "muted",
   expired: "muted",
   cancelled: "muted",
+  rejected: "danger",
 };
 
 export function DocStatus({ status }: { status: string }) {

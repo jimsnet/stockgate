@@ -1,7 +1,7 @@
 # Tracking status
 
 **Last updated:** 2026-10-08  
-**Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights added; notifications, stock corrections and the release tasks remain, see §3.1)  
+**Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights added; notifications and the release tasks remain, see §3.1)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -57,7 +57,7 @@ Suggested order: R1-01, R1-02, R1-03 and R1-04, R1-05, then the release tasks.
 | ID | Item | Kind | Status | Notes |
 |----|------|------|--------|-------|
 | R1-01 | Approval and QC e-mails (P2-F06) | Feature | Todo | Mail path works end to end, but svc-notification consumes only `wms.notification.commands` (admin test e-mail). Nothing is sent when an issue or transfer waits for approval or stock waits for QC |
-| R1-02 | Stock correction screen | Feature | Todo | Inventory accepts `adjustment` transactions, but no screen lets a supervisor correct a quantity or write stock off; corrections need an API call. Full cycle counts stay R2 (P3-01) |
+| R1-02 | Stock correction screen | Feature | Done (2026-10-08) | Stock corrections (`SC-…`): an operator counts stock (from the inventory row or by search), picks a reason, and sends it for approval; a supervisor or admin approves (not their own) or rejects with a note. Inventory applies the difference and refuses it with `STOCK_CHANGED` if stock moved since the count, and the author then recounts. Full cycle counts stay R2 (P3-01) |
 | R1-03 | Facility or store deactivation checks stock | Gap | Todo | Catalog deactivates a facility or store with stock still in it (noted 2026-10-06) |
 | R1-04 | Unit and expiry-group expiry in the receipt form | Gap | Todo | Only lot-level expiry is editable on a receipt line |
 | R1-05 | Names instead of user IDs | Gap | Todo | `workflow.people` (2026-10-08) records names of people who decide QC; receipts, issues and transfers still show IDs where the document holds no name |
@@ -147,6 +147,7 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - **Fixed:** `test_wastage` compared against today's date while the test clock is fixed (it would have started failing).
 - **Review:** what is still missing for R1 is listed in §3.1; blockers B2/B3 marked resolved (they were closed on 2026-10-05), B4/B5 added.
 - **Checks:** workflow 48 tests, inventory 55, web 260. API rows for all Insights endpoints in 06-api-design.
+- **Stock corrections (R1-02):** new document `SC-…` (workflow migration 0012, prefix in Numbering) under Stock movement, with a "Correct" button on each inventory row. Lines hold the system quantity counted against and the counted quantity. Approval follows the tenant's own-approval rule, and a rejection carries a note. Inventory adjustment lines accept `expected` and refuse with `STOCK_CHANGED` when stock moved since the count. Checked in the browser: supervisor counted 23 of 25, admin approved, holding now 23 with an `adjustment` transaction. Checks: workflow 53, inventory 56, web 262.
 
 ### 2026-10-07 (owner feedback: recipes, traceability, numbering, navigation)
 

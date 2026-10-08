@@ -235,6 +235,18 @@ async def test_adjustments_need_a_reason_and_cannot_dip_into_reserved_stock(env:
     assert twice.json()["code"] == "SERIAL_QUANTITY"
 
 
+async def test_an_adjustment_with_the_counted_quantity_is_refused_when_stock_changed(env: Env) -> None:
+    [lot] = await released(env, NUT, "5")
+    line = {**at(lot), "qc_status": "passed", "delta": "-1", "expected": "4"}
+    stale = await env.tx("adjustment", [line], env.supervisor, reason="Cycle count")
+    assert stale.status_code == 409 and stale.json()["code"] == "STOCK_CHANGED"
+    assert stale.json()["extras"]["current"] == "5.000000"
+    fresh = await env.tx("adjustment", [{**line, "expected": "5"}], env.supervisor, reason="Cycle count")
+    assert fresh.status_code == 201, fresh.text
+    stock = (await env.get("/stock", sku_id=NUT)).json()["items"]
+    assert [s["quantity"] for s in stock] == ["4.000000"]
+
+
 async def test_balances_and_stock_sort_and_filter_by_column(env: Env) -> None:
     await env.receive(NUT, "1", facility=WH1)
     await env.receive(NUT, "2", facility=WH2)

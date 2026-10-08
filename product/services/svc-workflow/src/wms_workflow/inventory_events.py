@@ -15,8 +15,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.consumer import Envelope, Handler
 
+from . import corrections, inspections, issues, receipts, transfers
 from . import documents as docs
-from . import inspections, issues, receipts, transfers
 from .common import Row
 
 INVENTORY_TOPIC = "wms.inventory.events"
@@ -30,6 +30,7 @@ ANSWERS = (
     "inventory.reservation_released",
     "inventory.transfer_shipped",
     "inventory.transfer_received",
+    "inventory.adjusted",
 )
 
 Posted = Callable[[AsyncSession, Row, str, dict[str, Any], str], Awaitable[None]]
@@ -39,6 +40,7 @@ _MODULES: dict[str, tuple[Posted, Rejected]] = {
     inspections.DOC: (inspections.on_posted, inspections.on_rejected),
     issues.DOC: (issues.on_posted, issues.on_rejected),
     transfers.DOC: (transfers.on_posted, transfers.on_rejected),
+    corrections.DOC: (corrections.on_posted, corrections.on_rejected),
 }
 
 

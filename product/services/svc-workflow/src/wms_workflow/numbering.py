@@ -2,8 +2,8 @@
 
 A document number is ``<prefix>-<6-digit sequence>``. The defaults name the stage the document belongs to:
 RC goods receipt, QC quality inspection, IS stock issue (materials used), PR production (an issue that makes
-a product), TR transfer. Each kind keeps its own sequence whatever its prefix, so the prefixes must differ
-from each other; a changed prefix applies to documents created from then on.
+a product), TR transfer, SC stock correction. Each kind keeps its own sequence whatever its prefix, so the
+prefixes must differ from each other; a changed prefix applies to documents created from then on.
 """
 
 from __future__ import annotations
@@ -25,13 +25,14 @@ from .common import Admin, Body, Reader
 
 router = APIRouter(tags=["settings"])
 
-Kind = Literal["receipt", "inspection", "issue", "production", "transfer"]
+Kind = Literal["receipt", "inspection", "issue", "production", "transfer", "correction"]
 DEFAULTS: dict[str, str] = {
     "receipt": "RC",
     "inspection": "QC",
     "issue": "IS",
     "production": "PR",
     "transfer": "TR",
+    "correction": "SC",
 }
 COUNTERS: dict[str, str] = {
     "receipt": "receipts",
@@ -39,6 +40,7 @@ COUNTERS: dict[str, str] = {
     "issue": "issues",
     "production": "production",
     "transfer": "transfers",
+    "correction": "corrections",
 }
 
 Prefix = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9]{0,5}$", description="1-6 capital letters or digits")]
@@ -50,6 +52,7 @@ class NumberingIn(Body):
     issue: Prefix
     production: Prefix
     transfer: Prefix
+    correction: Prefix = DEFAULTS["correction"]  # optional for clients written before corrections
 
 
 class NumberingOut(NumberingIn):

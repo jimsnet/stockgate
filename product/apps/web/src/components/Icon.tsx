@@ -7,6 +7,7 @@ const PATHS: Record<string, string> = {
   qc: "M12 3 4 6v5c0 4.5 3.2 8.4 8 10 4.8-1.6 8-5.5 8-10V6l-8-3Zm-3.5 9 2.5 2.5 4.5-5",
   consumption: "M5 7h14l-1 13H6L5 7Zm3 0V5a4 4 0 0 1 8 0v2",
   transfers: "M4 8h14m0 0-3-3m3 3-3 3M20 16H6m0 0 3-3m-3 3 3 3",
+  correction: "M9 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M9 15l1-4 8.5-8.5a2.1 2.1 0 0 1 3 3L13 14l-4 1Zm-2 3h6",
   facilities: "M3 21V9l6-3v15M9 21V4l12 5v12M3 21h18M13 13h4m-4 4h4",
   scan: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16",
   qr: "M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-2-2h2v2h-2v-2ZM6.5 6.5h1v1h-1v-1Zm10 0h1v1h-1v-1Zm-10 10h1v1h-1v-1Z",

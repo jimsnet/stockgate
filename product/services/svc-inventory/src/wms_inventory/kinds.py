@@ -556,6 +556,15 @@ async def post_adjustment(posting: Posting, body: AdjustmentTransaction) -> None
         item = await posting.item(line.stock_item_id)
         facility, store = await posting.position(line.facility_id, line.store_id)
         posting.check_quantity(await posting.catalog.sku(item.sku_id), abs(line.delta))
+        if line.expected is not None:
+            held = await posting.holding(item.id, facility.id, store.id, line.qc_status)
+            current = Decimal(held["quantity"]) if held else ZERO
+            if current != line.expected:
+                raise Conflict(
+                    "The stock changed after it was counted",
+                    code="STOCK_CHANGED",
+                    extras={"code": item.code, "expected": str(line.expected), "current": str(current)},
+                )
         if line.delta > 0:
             if item.kind == "serial_item":
                 on_hand = sum((Decimal(r["quantity"]) for r in await posting.holdings_of(item.id)), ZERO)

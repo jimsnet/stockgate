@@ -323,6 +323,44 @@ export interface Transfer extends DocBase {
   inspection_id?: string | null;
 }
 
+export const CORRECTION_REASONS = ["count_difference", "damaged", "expired", "lost", "found", "data_entry", "other"] as const;
+export type CorrectionReason = (typeof CORRECTION_REASONS)[number];
+
+export interface CorrectionLine {
+  line_no: number;
+  stock_item_id: string;
+  code: string;
+  sku_id: string;
+  sku_code: string;
+  uom_code: string | null;
+  facility_id: string;
+  store_id: string;
+  qc_status: "pending" | "passed" | "failed";
+  /** what the system showed when the line was added */
+  expected: string;
+  counted: string;
+  delta: string;
+}
+
+export interface Correction extends DocBase {
+  facility_id: string;
+  facility_code: string;
+  reason_code: CorrectionReason;
+  line_count: number;
+  increase_lines: number;
+  decrease_lines: number;
+  created_by: string;
+  submitted_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  rejected_by: string | null;
+  rejected_at: string | null;
+  posted_at: string | null;
+  notes?: string | null;
+  review_note?: string | null;
+  lines?: CorrectionLine[];
+}
+
 export interface Route {
   id: string;
   version: number;

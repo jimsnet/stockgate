@@ -12,7 +12,7 @@ import { NoMatches, TableHead, useTableQuery, type HeadColumn } from "../table/D
 import { useDates, useLoad, usePlaces, useQty } from "./data";
 import { stockHref, useInventoryUrl, type InventoryState } from "./inventoryUrl";
 import { ItemQrDialog, useIdentity } from "./ItemQr";
-import { DocLink, SkuLink, TraceButton } from "./StockLinks";
+import { CorrectButton, DocLink, SkuLink, TraceButton } from "./StockLinks";
 import { Traceability } from "./Traceability";
 import type { Balance, StockRow } from "./types";
 import { Empty, ErrorBanner, facilityOption, Loading, Pager, Picker, skuOption, StoreSelect } from "./ui";
@@ -23,7 +23,7 @@ const QC_STATES = ["passed", "pending", "failed"] as const;
 
 type Filters = Pick<InventoryState, "facility" | "sku" | "store_id">;
 
-export function InventoryView({ canPrint }: { canPrint: boolean }) {
+export function InventoryView({ canPrint, canCorrect = false }: { canPrint: boolean; canCorrect?: boolean }) {
   const t = useTranslations("ops.inventory");
   const view = useInventoryUrl();
   const { tab, go } = view;
@@ -78,7 +78,7 @@ export function InventoryView({ canPrint }: { canPrint: boolean }) {
       {tab === "balances" ? (
         <Balances filters={filters} />
       ) : (
-        <Stock filters={filters} code={view.code} onCode={(code) => go({ code })} qc={view.qc} onQc={(qc) => go({ qc })} canPrint={canPrint} />
+        <Stock filters={filters} code={view.code} onCode={(code) => go({ code })} qc={view.qc} onQc={(qc) => go({ qc })} canPrint={canPrint} canCorrect={canCorrect} />
       )}
         </>
       )}
@@ -192,6 +192,7 @@ function Stock({
   qc,
   onQc,
   canPrint,
+  canCorrect,
 }: {
   filters: Filters;
   code: string;
@@ -199,6 +200,7 @@ function Stock({
   qc: InventoryState["qc"];
   onQc: (qc: InventoryState["qc"]) => void;
   canPrint: boolean;
+  canCorrect: boolean;
 }) {
   const t = useTranslations("ops.inventory");
   const qty = useQty();
@@ -326,6 +328,7 @@ function Stock({
                       </Link>
                       <IconButton icon="qr" label={t("showQr", { code: s.code })} onClick={() => setQrItem(s)} />
                       <TraceButton id={s.stock_item_id} code={s.code} />
+                      {canCorrect ? <CorrectButton code={s.code} facilityId={s.facility_id} holdingId={s.holding_id} /> : null}
                     </span>
                     <span className="cell-meta">{t(`kinds.${s.kind}`)}</span>
                   </td>

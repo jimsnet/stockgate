@@ -62,7 +62,8 @@
     "skuInsights": "SKU insights",
     "facilityInsights": "Facility insights",
     "productionInsights": "Production insights",
-    "inspectorInsights": "QC inspector insights"
+    "inspectorInsights": "QC inspector insights",
+    "corrections": "Stock corrections"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -177,6 +178,11 @@
       "description": "Who decides on stock waiting for QC, how much they reject and how long stock waits.",
       "emptyTitle": "No QC decisions yet",
       "emptyBody": "Inspector trends appear here once stock has been inspected."
+    },
+    "corrections": {
+      "description": "Correct stock quantities after a count, damage, loss or stock found. A supervisor approves each correction.",
+      "emptyTitle": "No stock corrections yet",
+      "emptyBody": "When a count differs from the system, or stock is damaged or lost, record it here for approval."
     }
   },
   "empty": {
@@ -649,7 +655,8 @@
       "receiving": "Receiving",
       "received": "Received",
       "active": "Active",
-      "inactive": "Inactive"
+      "inactive": "Inactive",
+      "rejected": "Rejected"
     },
     "cols": {
       "number": "Number",
@@ -1093,10 +1100,12 @@
         "quality_inspection": "Inspection",
         "stock_issue": "Stock issue",
         "transfer": "Transfer",
-        "other": "Document"
+        "other": "Document",
+        "stock_correction": "Stock correction"
       },
       "groupOf": "Expiry group {part} of pack {pack}",
-      "showRejected": "Show the rejected batches of {code}"
+      "showRejected": "Show the rejected batches of {code}",
+      "correctOf": "Correct the quantity of {code}"
     },
     "overview": {
       "figures": "Key figures",
@@ -1235,7 +1244,12 @@
       "UNKNOWN_LINE": "That line is not on this request, or it was entered twice.",
       "RANGE_INVALID": "The start date is after the end date.",
       "RANGE_TOO_LONG": "That range has too many periods. Choose weeks or months, or a shorter range.",
-      "FACILITY_NOT_FOUND": "That facility no longer exists."
+      "FACILITY_NOT_FOUND": "That facility no longer exists.",
+      "STOCK_CHANGED": "The stock changed after it was counted (something was used, moved or received). Withdraw the correction and count again.",
+      "NO_CHANGE": "Some lines count exactly what the system shows. Change the counted quantity or remove those lines.",
+      "NOT_AUTHOR": "Only the person who raised this correction can do this.",
+      "OUTSIDE_FACILITY": "A line is in a different facility from the one chosen for this correction.",
+      "CORRECTION_NOT_FOUND": "This stock correction was not found."
     },
     "recipes": {
       "list": "Recipes",
@@ -1352,6 +1366,10 @@
         "transfer": {
           "label": "Transfer",
           "hint": "Stock moved between stores"
+        },
+        "correction": {
+          "label": "Stock correction",
+          "hint": "Quantities corrected after a count, damage or loss"
         }
       },
       "stock": {
@@ -1578,6 +1596,63 @@
         "focus": "Show only {name}",
         "rankingTitle": "Inspectors"
       }
+    },
+    "corrections": {
+      "list": "Stock corrections",
+      "search": "Search by number",
+      "emptyTitle": "No stock corrections yet",
+      "emptyBody": "Counts that differ from the system, damaged, lost or found stock are recorded here.",
+      "new": "New correction",
+      "back": "All stock corrections",
+      "reason": "Reason",
+      "reasons": {
+        "count_difference": "Count differs from the system",
+        "damaged": "Damaged",
+        "expired": "Expired, written off",
+        "lost": "Lost or missing",
+        "found": "Stock found",
+        "data_entry": "Entry mistake",
+        "other": "Other (explain in the notes)"
+      },
+      "upDown": "{up} up, {down} down",
+      "postedAt": "Applied",
+      "submittedAt": "Sent for approval",
+      "approvedAt": "Approved",
+      "facility": "Facility",
+      "facilityHint": "Where you counted; stock in places inside it can be added too.",
+      "notes": "Notes",
+      "pickFacilityFirst": "Choose the facility first, then add the stock you counted.",
+      "addStock": "Add stock to correct",
+      "findLabel": "Batch, pack or unit code",
+      "findPlaceholder": "Type or scan a code",
+      "findHint": "Scanning a label adds it at once when exactly one place holds it.",
+      "noStock": "No stock with this code in this facility.",
+      "found": "Stock found",
+      "add": "Add",
+      "added": "Added",
+      "noLines": "Nothing to correct yet. Find the stock above and add it.",
+      "toCount": "Counted stock",
+      "expected": "System quantity",
+      "counted": "Counted",
+      "difference": "Difference",
+      "remove": "Remove",
+      "removeLine": "Remove {code}",
+      "countedOf": "Counted quantity of {code}",
+      "submit": "Send for approval",
+      "submitTitle": "Send {number} for approval?",
+      "submitBody": "A supervisor checks the differences and applies them to stock. You can withdraw it until then.",
+      "approve": "Approve and apply",
+      "approveTitle": "Approve {number}?",
+      "approveBody": "Stock is set to the counted quantities. If the stock changed since it was counted, nothing is applied and the correction comes back.",
+      "ownCorrection": "You raised this correction, so another person must approve it (organisation rule).",
+      "reject": "Reject",
+      "rejectTitle": "Reject {number}?",
+      "rejectNote": "Why (the person who raised it will see this)",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw {number}?",
+      "withdrawBody": "It goes back to a draft so you can change it and send it again.",
+      "reviewNote": "Rejected:",
+      "recountHint": "Withdraw the correction, check the system quantity again and update the counted quantities."
     }
   },
   "scan": {
