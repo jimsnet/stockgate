@@ -22,6 +22,9 @@ export type ModuleId =
   | "print"
   | "supplierInsights"
   | "skuInsights"
+  | "facilityInsights"
+  | "productionInsights"
+  | "inspectorInsights"
   | "operations"
   | "settings";
 
@@ -62,6 +65,10 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
   { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
   { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },
+  { id: "facilityInsights", href: "/app/insights/facilities", icon: "insight-facilities", group: "insights", roles: ANALYSTS },
+  { id: "productionInsights", href: "/app/insights/production", icon: "insight-production", group: "insights", roles: ANALYSTS },
+  // compares people: supervisors and administrators only (the service enforces the same)
+  { id: "inspectorInsights", href: "/app/insights/inspectors", icon: "insight-inspectors", group: "insights", roles: [...ADMINS, "supervisor"] },
   { id: "operations", href: "/app/operations", icon: "sliders", group: "admin", roles: ADMINS },
   { id: "settings", href: "/app/settings", icon: "settings", group: "admin", roles: ADMINS },
 ];

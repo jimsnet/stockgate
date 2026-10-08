@@ -11,6 +11,7 @@ from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
 from . import __version__
+from .facility_insights import router as facility_insights_router
 from .insights import router as insights_router
 from .numbering import router as numbering_router
 from .replica import CATALOG_TOPIC, catalog_handlers
@@ -53,7 +54,15 @@ def create(
         settings,
         title="Inventory service",
         version=__version__,
-        routers=[router, transactions_router, stock_router, trace_router, numbering_router, insights_router],
+        routers=[
+            router,
+            transactions_router,
+            stock_router,
+            trace_router,
+            numbering_router,
+            insights_router,
+            facility_insights_router,
+        ],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

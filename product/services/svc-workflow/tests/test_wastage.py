@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
-from .helpers import FLOUR, MAIN, NUT, WH1, Env, movement, ok
+from .helpers import FLOUR, MAIN, NUT, OCCURRED, WH1, Env, movement, ok
 from .test_recipes import BREAD, products, recipe
 
 
@@ -119,8 +119,8 @@ async def test_the_report_compares_expected_and_actual_wastage(env: Env) -> None
         "WH-01",
     )
 
-    today = datetime.now(UTC).date()
-    assert ok(await env.get("/reports/wastage", **{"from": str(today - timedelta(days=1))}))["total"] == 2
-    assert ok(await env.get("/reports/wastage", **{"from": str(today + timedelta(days=2))}))["total"] == 0
+    issued_on = datetime.fromisoformat(OCCURRED).date()
+    assert ok(await env.get("/reports/wastage", **{"from": str(issued_on - timedelta(days=1))}))["total"] == 2
+    assert ok(await env.get("/reports/wastage", **{"from": str(issued_on + timedelta(days=1))}))["total"] == 0
     bad = await env.get("/reports/wastage", filter="nonsense:1")
     assert (bad.status_code, bad.json()["code"]) == (422, "FILTER_INVALID")

@@ -59,7 +59,10 @@
       "insights": "Insights"
     },
     "supplierInsights": "Supplier insights",
-    "skuInsights": "SKU insights"
+    "skuInsights": "SKU insights",
+    "facilityInsights": "Facility insights",
+    "productionInsights": "Production insights",
+    "inspectorInsights": "QC inspector insights"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -159,6 +162,21 @@
       "description": "How stock of each product comes in, is used and how long it will last, over time.",
       "emptyTitle": "No stock movements yet",
       "emptyBody": "Product trends appear here once stock has been received or used."
+    },
+    "facilityInsights": {
+      "description": "What each facility holds and how busy it is, over time.",
+      "emptyTitle": "No stock movements yet",
+      "emptyBody": "Facility trends appear here once stock has been received or moved."
+    },
+    "productionInsights": {
+      "description": "What each product consumed and how much was wasted against its recipe, over time.",
+      "emptyTitle": "Nothing issued yet",
+      "emptyBody": "Production trends appear here once material has been issued."
+    },
+    "inspectorInsights": {
+      "description": "Who decides on stock waiting for QC, how much they reject and how long stock waits.",
+      "emptyTitle": "No QC decisions yet",
+      "emptyBody": "Inspector trends appear here once stock has been inspected."
     }
   },
   "empty": {
@@ -1216,7 +1234,8 @@
       "WASTAGE_TOO_LARGE": "More is recorded as wasted than was issued on that line.",
       "UNKNOWN_LINE": "That line is not on this request, or it was entered twice.",
       "RANGE_INVALID": "The start date is after the end date.",
-      "RANGE_TOO_LONG": "That range has too many periods. Choose weeks or months, or a shorter range."
+      "RANGE_TOO_LONG": "That range has too many periods. Choose weeks or months, or a shorter range.",
+      "FACILITY_NOT_FOUND": "That facility no longer exists."
     },
     "recipes": {
       "list": "Recipes",
@@ -1468,6 +1487,96 @@
         "focus": "Show the trend of {code}",
         "notUsed": "Not used",
         "rankingTitle": "SKUs"
+      },
+      "facilities": {
+        "title": "Facility insights",
+        "hint": "Every stock movement and what is held now. A facility includes everything inside it. Choose a facility in the table to look inside it.",
+        "trail": "Where you are",
+        "all": "All facilities",
+        "skus": "SKUs held",
+        "items": "Stock items held",
+        "itemsHint": "Batches, groups and units",
+        "pending": "Waiting for QC",
+        "failed": "Failed QC, still held",
+        "movements": "Movements",
+        "emptyTitle": "No stock movements in this range",
+        "emptyBody": "Choose a longer range, or check the facility scope at the top of the page.",
+        "trendTitle": "Movements by kind",
+        "transfersIn": "Transfers in",
+        "transfersOut": "Transfers out",
+        "busiestTitle": "Busiest facilities",
+        "busiestHint": "Movements per period of the facilities listed below, the busiest first.",
+        "facility": "Facility",
+        "share": "Share of movements",
+        "focus": "Look inside {code}",
+        "children": "{count, plural, one {# facility inside} other {# facilities inside}}",
+        "inside": "Inside {code}",
+        "rankingTitle": "Facilities"
+      },
+      "production": {
+        "title": "Production insights",
+        "hint": "Issued materials by the day they were last issued, grouped by the product their recipe makes. Wastage rates are per material line, as a share of what was issued, so they compare across units. Choose a product in the table to see its materials.",
+        "noProduct": "Without a recipe",
+        "all": "All products",
+        "requests": "Requests issued",
+        "products": "Products",
+        "materials": "Materials",
+        "made": "Made",
+        "plannedOf": "Planned {planned}",
+        "recorded": "Wastage recorded",
+        "recordedOf": "{count, plural, one {of # line} other {of # lines}}",
+        "overExpected": "Lines over the recipe",
+        "expectedRate": "Expected wastage",
+        "actualRate": "Actual wastage",
+        "emptyTitle": "Nothing issued in this range",
+        "emptyBody": "Choose a longer range, or check the facility scope at the top of the page.",
+        "trendTitle": "Requests and wastage",
+        "overPlanTitle": "Wasted most above the recipe",
+        "overPlanHint": "Materials whose recorded wastage is furthest above what their recipes expect, in percentage points.",
+        "noneOverPlan": "No material was wasted above its recipe in this range.",
+        "points": "{value} pts",
+        "materialsTitle": "Materials of this product",
+        "material": "Material",
+        "issued": "Issued",
+        "expected": "Expected waste",
+        "actual": "Actual waste",
+        "notRecorded": "Not recorded",
+        "product": "Product",
+        "planned": "Planned",
+        "gap": "Above the recipe",
+        "lastIssued": "Last issued",
+        "focus": "Show only {code}",
+        "recordedShort": "{recorded} of {lines}",
+        "rankingTitle": "Products"
+      },
+      "inspectors": {
+        "title": "QC inspector insights",
+        "hint": "Every QC decision by the day it was made, for receipts and transfers alike. A decision on an item that was already decided is a correction. Waiting time runs from the inspection opening to an item's first decision. Choose an inspector in the table to see only their work.",
+        "unnamed": "User {id}",
+        "hours": "{value} h",
+        "all": "All inspectors",
+        "decisions": "Decisions",
+        "byPeople": "{count, plural, one {by # person} other {by # people}}",
+        "rejects": "Rejecting decisions",
+        "corrections": "Corrections",
+        "scanned": "Made by scanning",
+        "wait": "Average wait",
+        "waitHint": "Inspection opened to first decision",
+        "completed": "Inspections completed",
+        "openNow": "Open inspections now",
+        "waitingItems": "{count, plural, one {# item to decide} other {# items to decide}}",
+        "oldest": "Oldest open for",
+        "emptyTitle": "No QC decisions in this range",
+        "emptyBody": "Choose a longer range, or check the facility scope at the top of the page.",
+        "trendTitle": "Decisions and waiting time",
+        "channelsTitle": "How decisions were made",
+        "inspector": "Inspector",
+        "rejectRate": "Rejecting %",
+        "inspections": "Inspections",
+        "activeDays": "Days active",
+        "lastDecision": "Last decision",
+        "focus": "Show only {name}",
+        "rankingTitle": "Inspectors"
       }
     }
   },

@@ -31,7 +31,7 @@ from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_s
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
-from . import tenant_settings
+from . import people, tenant_settings
 from .common import (
     Body,
     Catalog,
@@ -563,6 +563,7 @@ async def record_decisions(
             "form",
             principal.user_id,
         )
+    await people.remember(session, principal)
     row = await docs.update(session, DOC, row, principal.user_id, {"last_error": None})
     return _respond(response, await _out(session, row))
 
@@ -593,6 +594,7 @@ async def decide_remaining(
         await _decide(
             session, row, line, passed, failed, body.reason_code, body.notes, "bulk", principal.user_id
         )
+    await people.remember(session, principal)
     row = await docs.update(session, DOC, row, principal.user_id, {"last_error": None})
     return _respond(response, await _out(session, row))
 
@@ -716,6 +718,7 @@ async def scan_decide(
         await _decide(
             session, row, line, passed, failed, body.reason_code, body.notes, "scan", principal.user_id
         )
+    await people.remember(session, principal)
     row = await docs.update(session, DOC, row, principal.user_id, {"last_error": None})
     return row, [line["line_no"] for line in lines]
 

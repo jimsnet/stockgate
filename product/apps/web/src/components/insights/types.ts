@@ -85,6 +85,133 @@ export interface SkuSummary {
   sku: { sku_id: string; sku_code: string; sku_name: string; uom: string } | null;
 }
 
+export interface FacilityRef {
+  facility_id: string;
+  code: string;
+  name: string;
+  type: string;
+}
+
+export interface FacilityCounts {
+  receipts: number;
+  consumptions: number;
+  rejections: number;
+  transfers_in: number;
+  transfers_out: number;
+  adjustments: number;
+}
+
+export interface FacilityHeld {
+  skus: number;
+  items: number;
+  pending_items: number;
+  failed_items: number;
+  expiring_soon: number;
+  expired: number;
+}
+
+export interface FacilitySummary {
+  bucket: Bucket;
+  first: string;
+  last: string;
+  totals: FacilityHeld & FacilityCounts & { movements: number };
+  trend: (FacilityCounts & { period: string })[];
+  busiest: { facility_id: string; code: string; name: string; movements: number[] }[];
+  focus: FacilityRef | null;
+  trail: FacilityRef[];
+}
+
+export interface FacilityInsightRow extends FacilityRef, FacilityHeld, FacilityCounts {
+  children: number;
+  movements: number;
+  share: number | null;
+  last_movement: string | null;
+  trend: number[];
+}
+
+export interface ProductionFigures {
+  requests: number;
+  lines: number;
+  recorded: number;
+  over_expected: number;
+  expected_rate: number | null;
+  actual_rate: number | null;
+}
+
+export interface MaterialWaste extends ProductionFigures {
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom: string;
+  issued: string;
+  expected: string;
+  actual: string | null;
+  gap: number | null;
+}
+
+export interface ProductionSummary {
+  bucket: Bucket;
+  first: string;
+  last: string;
+  totals: ProductionFigures & { products: number; materials: number };
+  trend: (ProductionFigures & { period: string })[];
+  over_plan: MaterialWaste[];
+  materials: MaterialWaste[] | null;
+  product: { sku_id: string | null; sku_code: string | null; sku_name: string | null; uom: string | null; planned: string | null; made: string | null } | null;
+}
+
+export interface ProductInsightRow extends ProductionFigures {
+  product_id: string | null;
+  sku_code: string | null;
+  sku_name: string | null;
+  uom: string | null;
+  planned: string | null;
+  made: string | null;
+  materials: number;
+  gap: number | null;
+  last_issued: string;
+  trend: number[];
+}
+
+export interface InspectorSummary {
+  bucket: Bucket;
+  first: string;
+  last: string;
+  totals: {
+    inspectors: number;
+    decisions: number;
+    rejects: number;
+    reject_rate: number | null;
+    corrections: number;
+    scanned: number | null;
+    wait_hours: number | null;
+    inspections: number;
+    completed: number;
+    open_now: number;
+    waiting_items: number;
+    oldest_open_hours: number | null;
+  };
+  trend: { period: string; decisions: number; rejects: number; corrections: number; wait_hours: number | null }[];
+  channels: { key: string | null; decisions: number }[];
+  reasons: { key: string | null; decisions: number }[];
+  inspector: { user_id: string; name: string | null } | null;
+}
+
+export interface InspectorInsightRow {
+  user_id: string;
+  name: string | null;
+  decisions: number;
+  rejects: number;
+  reject_rate: number | null;
+  corrections: number;
+  scanned: number | null;
+  wait_hours: number | null;
+  inspections: number;
+  active_days: number;
+  last_decision: string;
+  trend: number[];
+}
+
 export interface SkuInsightRow {
   sku_id: string;
   sku_code: string;
