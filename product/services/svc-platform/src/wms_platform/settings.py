@@ -23,6 +23,8 @@ class SeedSettings(Settings):
     seed_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
     seed_default_locale: str = "en"
     seed_default_timezone: str = "UTC"
+    seed_country: str = Field(default="IN", pattern=r"^[A-Z]{2}$")
+    seed_base_currency: str = Field(default="INR", pattern=r"^[A-Z]{3}$")
     seed_support_url: str | None = None
 
     @field_validator("seed_hosts", mode="before")

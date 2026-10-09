@@ -21,7 +21,7 @@ APPROLE_DIR="${APPROLE_DIR:-/approle}"
 POLICIES_DIR="${POLICIES_DIR:-/policies}"
 SHARES="${BAO_KEY_SHARES:-1}"
 THRESHOLD="${BAO_KEY_THRESHOLD:-1}"
-DB_SERVICES="platform catalog inventory workflow qr notification worker"
+DB_SERVICES="platform catalog inventory workflow commerce qr notification worker"
 # every service plus the one-shot db-bootstrap identity (reads db/* to create Postgres roles)
 SERVICES="$DB_SERVICES web db-bootstrap"
 

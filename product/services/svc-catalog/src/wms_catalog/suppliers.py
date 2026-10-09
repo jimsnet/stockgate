@@ -20,7 +20,7 @@ from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_s
 from .common import (
     IfMatch,
     Reader,
-    SkuWriter,
+    SupplierWriter,
     check_version,
     count_and_rows,
     fetch_row,
@@ -105,7 +105,7 @@ async def list_suppliers(
 
 @router.post("", status_code=201, summary="Create a supplier")
 async def create_supplier(
-    body: SupplierCreate, principal: SkuWriter, session: Session, request: Request, response: Response
+    body: SupplierCreate, principal: SupplierWriter, session: Session, request: Request, response: Response
 ) -> SupplierOut:
     values: dict[str, Any] = {
         "id": new_id(),
@@ -131,7 +131,7 @@ async def create_supplier(
 
 
 @router.post("/qr-profile/test", summary="Try a QR profile that is not saved yet on a sample scan")
-async def test_profile(body: ProfileTestIn, principal: SkuWriter) -> Parsed:
+async def test_profile(body: ProfileTestIn, principal: SupplierWriter) -> Parsed:
     return parse(body.qr_profile, body.value)
 
 
@@ -180,7 +180,7 @@ async def get_supplier(
 async def patch_supplier(
     supplier_id: UUID,
     body: SupplierPatch,
-    principal: SkuWriter,
+    principal: SupplierWriter,
     session: Session,
     response: Response,
     if_match: IfMatch = None,

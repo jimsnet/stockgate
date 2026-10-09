@@ -48,6 +48,18 @@
                                     "description":  "Read-only dashboards and inventory"
                                 },
                                 {
+                                    "name":  "purchasing",
+                                    "description":  "Raise and send purchase orders; enter supplier bills"
+                                },
+                                {
+                                    "name":  "sales",
+                                    "description":  "Take customer orders, start fulfilment and dispatch"
+                                },
+                                {
+                                    "name":  "accounts",
+                                    "description":  "Supplier bills, sales invoices, payments and tax exports"
+                                },
+                                {
                                     "name":  "service_worker",
                                     "description":  "Service account for outbox/async workers (least privilege)"
                                 }

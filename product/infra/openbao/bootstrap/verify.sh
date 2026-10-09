@@ -8,7 +8,7 @@ set -eu
 BAO_ADDR="${BAO_ADDR:-http://openbao:8200}"; export BAO_ADDR
 ENVN="${WMS_ENV:-dev}"
 APPROLE_DIR="${APPROLE_DIR:-/approle}"
-DB_SERVICES="platform catalog inventory workflow qr notification worker"
+DB_SERVICES="platform catalog inventory workflow commerce qr notification worker"
 fail=0
 
 # non-db paths each identity may read
@@ -18,6 +18,7 @@ allowed_other() {
     catalog)      echo "app" ;;
     inventory)    echo "app" ;;
     workflow)     echo "app" ;;
+    commerce)     echo "app" ;;
     qr)           echo "s3 app" ;;
     notification) echo "smtp app" ;;
     worker)       echo "smtp oidc/worker app" ;;

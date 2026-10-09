@@ -73,7 +73,26 @@ async def test_patch_updates_fields_bumps_version_and_emits_event(env: Env) -> N
         "tenant_code": "acme",
         "version": 2,
         "changed": ["default_locale", "default_timezone", "product_name", "support_url"],
+        "profile": {
+            "company_name": "Acme Corp",
+            "country": "IN",
+            "base_currency": "INR",
+            "default_timezone": "Asia/Dubai",
+        },
     }
+
+
+async def test_country_and_base_currency_are_tenant_fields(env: Env) -> None:
+    await env.seed()
+    response = await env.client.patch(
+        BRANDING, json={"country": "ae", "base_currency": "aed"}, headers=env.admin()
+    )
+    assert response.status_code == 200, response.text
+    assert (response.json()["country"], response.json()["base_currency"]) == ("AE", "AED")
+    [event] = await events(env)
+    assert event["payload"]["payload"]["profile"]["country"] == "AE"
+    bad = await env.client.patch(BRANDING, json={"country": "India"}, headers=env.admin())
+    assert bad.status_code == 422
     [row] = await env.rows("SELECT updated_by FROM platform.tenant_branding")
     assert row["updated_by"] == "user-1"
 

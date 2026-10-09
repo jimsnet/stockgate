@@ -42,8 +42,9 @@ async def apply_seed(session: AsyncSession, settings: SeedSettings) -> dict[str,
     result = await session.execute(
         text(
             """
-            INSERT INTO platform.tenants (id, code, name, default_locale, default_timezone)
-            VALUES (:id, :code, :name, :locale, :tz)
+            INSERT INTO platform.tenants
+                (id, code, name, default_locale, default_timezone, country, base_currency)
+            VALUES (:id, :code, :name, :locale, :tz, :country, :currency)
             ON CONFLICT (id) DO NOTHING
             """
         ),
@@ -53,6 +54,8 @@ async def apply_seed(session: AsyncSession, settings: SeedSettings) -> dict[str,
             "name": settings.seed_company_name,
             "locale": settings.seed_default_locale,
             "tz": settings.seed_default_timezone,
+            "country": settings.seed_country,
+            "currency": settings.seed_base_currency,
         },
     )
     created["tenant"] = _affected(result)

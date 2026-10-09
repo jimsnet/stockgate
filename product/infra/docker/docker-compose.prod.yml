@@ -163,6 +163,7 @@ services:
   migrate-catalog: *app
   migrate-inventory: *app
   migrate-workflow: *app
+  migrate-commerce: *app
   migrate-qr: *app
   migrate-notification: *app
   seed-platform: *app
@@ -172,6 +173,7 @@ services:
   svc-catalog: *app
   svc-inventory: *app
   svc-workflow: *app
+  svc-commerce: *app
   svc-qr: *app
   svc-notification: *app
   worker: *app

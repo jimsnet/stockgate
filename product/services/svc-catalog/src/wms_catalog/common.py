@@ -24,13 +24,22 @@ from .defaults import ensure_defaults
 # Reads: every role that works with stock needs the master data (and so does the service account).
 # Writes: tenant configuration is an administrator task; supervisors also maintain the item master.
 
+# purchasing keeps the supplier master; sales and accounts keep the customer master.
+
 ADMIN_ROLES = ("platform_admin", "tenant_admin")
-READ_ROLES = (*ADMIN_ROLES, "supervisor", "quality_inspector", "operator", "viewer", "service_worker")
+COMMERCE_ROLES = ("purchasing", "sales", "accounts")
+READ_ROLES = (
+    *ADMIN_ROLES, "supervisor", "quality_inspector", "operator", "viewer", "service_worker", *COMMERCE_ROLES
+)  # fmt: skip
 SKU_WRITE_ROLES = (*ADMIN_ROLES, "supervisor")
+SUPPLIER_WRITE_ROLES = (*SKU_WRITE_ROLES, "purchasing")
+CUSTOMER_WRITE_ROLES = (*SKU_WRITE_ROLES, "sales", "accounts")
 
 _read = require_roles(*READ_ROLES)
 _admin = require_roles(*ADMIN_ROLES)
 _sku_write = require_roles(*SKU_WRITE_ROLES)
+_supplier_write = require_roles(*SUPPLIER_WRITE_ROLES)
+_customer_write = require_roles(*CUSTOMER_WRITE_ROLES)
 
 
 async def reader(principal: Annotated[Principal, Depends(_read)], session: Session) -> Principal:
@@ -48,9 +57,25 @@ async def sku_writer(principal: Annotated[Principal, Depends(_sku_write)], sessi
     return principal
 
 
+async def supplier_writer(
+    principal: Annotated[Principal, Depends(_supplier_write)], session: Session
+) -> Principal:
+    await ensure_defaults(session, principal.tenant_id)
+    return principal
+
+
+async def customer_writer(
+    principal: Annotated[Principal, Depends(_customer_write)], session: Session
+) -> Principal:
+    await ensure_defaults(session, principal.tenant_id)
+    return principal
+
+
 Reader = Annotated[Principal, Depends(reader)]
 Admin = Annotated[Principal, Depends(admin)]
 SkuWriter = Annotated[Principal, Depends(sku_writer)]
+SupplierWriter = Annotated[Principal, Depends(supplier_writer)]
+CustomerWriter = Annotated[Principal, Depends(customer_writer)]
 
 # --- request helpers -------------------------------------------------------------------------------
 

@@ -8,7 +8,7 @@ from pydantic_settings import NoDecode
 from wms_common.settings import ServiceSettings
 
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
-DEFAULT_SCHEMAS = ["platform", "catalog", "inventory", "workflow", "qr", "notification"]
+DEFAULT_SCHEMAS = ["platform", "catalog", "inventory", "workflow", "commerce", "qr", "notification"]
 
 
 class Settings(ServiceSettings):

@@ -7,7 +7,7 @@
 --   3. The worker can SELECT/UPDATE/DELETE every outbox (but not INSERT) and read nothing else.
 --   4. Roles' search_path is "<schema>, public".
 WITH svc(name) AS (
-    VALUES ('platform'), ('catalog'), ('inventory'), ('workflow'), ('qr'), ('notification')
+    VALUES ('platform'), ('catalog'), ('inventory'), ('workflow'), ('commerce'), ('qr'), ('notification')
 ), violations AS (
     SELECT format('%s app role can use schema %s', a.name, b.name) AS violation
     FROM svc a CROSS JOIN (SELECT name FROM svc UNION ALL SELECT 'worker') b
@@ -41,7 +41,7 @@ WITH svc(name) AS (
     SELECT format('%s has unexpected search_path %s', r.rolname, s.setconfig)
     FROM pg_roles r
     JOIN pg_db_role_setting s ON s.setrole = r.oid
-    WHERE r.rolname ~ '^wms_(platform|catalog|inventory|workflow|qr|notification|worker)_(app|owner)$'
+    WHERE r.rolname ~ '^wms_(platform|catalog|inventory|workflow|commerce|qr|notification|worker)_(app|owner)$'
       AND s.setconfig::text NOT LIKE format('{"search_path=%s, public"}', split_part(r.rolname, '_', 2))
 )
 SELECT CASE WHEN count(*) = 0 THEN 'PASS: all privilege checks hold' ELSE 'FAIL' END AS result,

@@ -37,3 +37,13 @@ $KC update "clients/$id" -r "$REALM" \
   -s "redirectUris=[$uris]" -s "webOrigins=[$origins]" \
   -s "attributes.\"post.logout.redirect.uris\"=$logout"
 log "wms-web redirect URIs set for: $ORIGINS"
+
+# Realm roles added after the first import (the import never runs again on an existing realm).
+ensure_role() { # name description
+  if $KC get "roles/$1" -r "$REALM" >/dev/null 2>&1; then return; fi
+  $KC create roles -r "$REALM" -s "name=$1" -s "description=$2" >/dev/null
+  log "created realm role $1"
+}
+ensure_role purchasing "Raise and send purchase orders; enter supplier bills"
+ensure_role sales "Take customer orders, start fulfilment and dispatch"
+ensure_role accounts "Supplier bills, sales invoices, payments and tax exports"

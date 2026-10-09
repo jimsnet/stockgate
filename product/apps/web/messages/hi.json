@@ -56,7 +56,8 @@
       "tools": "स्कैनिंग और लेबल",
       "masters": "मास्टर डेटा",
       "admin": "प्रशासन",
-      "insights": "विश्लेषण"
+      "insights": "विश्लेषण",
+      "orders": "ऑर्डर"
     },
     "supplierInsights": "आपूर्तिकर्ता विश्लेषण",
     "skuInsights": "SKU विश्लेषण",
@@ -86,7 +87,10 @@
     "supervisor": "पर्यवेक्षक",
     "quality_inspector": "गुणवत्ता निरीक्षक",
     "operator": "ऑपरेटर",
-    "viewer": "दर्शक"
+    "viewer": "दर्शक",
+    "purchasing": "खरीद",
+    "sales": "बिक्री",
+    "accounts": "लेखा"
   },
   "modules": {
     "overview": {

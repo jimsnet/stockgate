@@ -24,6 +24,8 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
+      keycloak-config:  # creates the realm roles added after the first import
+        condition: service_completed_successfully
     environment:
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-wms}
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}

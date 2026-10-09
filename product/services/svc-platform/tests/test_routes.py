@@ -45,6 +45,8 @@ TENANT_ROW: dict[str, Any] = {
     "status": "active",
     "default_locale": "en",
     "default_timezone": "UTC",
+    "country": "IN",
+    "base_currency": "INR",
     "created_at": datetime(2026, 10, 6, tzinfo=UTC),
     "qr_uri_scheme": "wms://",
 }

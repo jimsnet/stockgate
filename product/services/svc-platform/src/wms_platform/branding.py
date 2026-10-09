@@ -26,6 +26,8 @@ class BrandingRecord:
     tenant_code: str
     default_locale: str
     default_timezone: str
+    country: str
+    base_currency: str
     product_name: str
     company_name: str
     logo_object_key: str | None
@@ -51,6 +53,7 @@ def normalize_host(raw: str | None) -> str | None:
 
 _SELECT = """
     SELECT t.id AS tenant_id, t.code AS tenant_code, t.default_locale, t.default_timezone,
+           t.country, t.base_currency,
            b.product_name, b.company_name, b.logo_object_key, b.favicon_object_key,
            b.theme_json, b.default_theme_id, b.qr_uri_scheme, b.support_url, b.updated_at, b.version
     FROM platform.tenants t
@@ -70,6 +73,8 @@ def _record(row: dict[str, Any]) -> BrandingRecord:
         tenant_code=str(row["tenant_code"]),
         default_locale=row["default_locale"],
         default_timezone=row["default_timezone"],
+        country=row["country"],
+        base_currency=row["base_currency"],
         product_name=row["product_name"],
         company_name=row["company_name"],
         logo_object_key=row["logo_object_key"],

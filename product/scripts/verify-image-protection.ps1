@@ -5,7 +5,7 @@
 #>
 param([string]$Version = 'dev', [string[]]$Images = @())
 $ErrorActionPreference = 'Stop'
-if (-not $Images) { $Images = 'svc-platform', 'svc-catalog', 'svc-inventory', 'svc-workflow', 'svc-qr', 'svc-notification', 'worker', 'web' | ForEach-Object { "wms/${_}:$Version" } }
+if (-not $Images) { $Images = 'svc-platform', 'svc-catalog', 'svc-inventory', 'svc-workflow', 'svc-commerce', 'svc-qr', 'svc-notification', 'worker', 'web' | ForEach-Object { "wms/${_}:$Version" } }
 $script = Join-Path $PSScriptRoot 'image-protection-check.sh'
 $failed = 0
 foreach ($image in $Images) {

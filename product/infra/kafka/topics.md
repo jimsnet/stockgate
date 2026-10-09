@@ -12,6 +12,8 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 | `wms.catalog.events` | svc-catalog (outbox) | inventory and workflow (local copies, groups `wms.inventory.catalog-events`, `wms.workflow.catalog-events`) | record id | 3 | compacted: latest event per record kept for good |
 | `wms.inventory.events` | svc-inventory (outbox) | workflow (answers to its posting requests, group `wms.workflow.inventory-events`), notification | transaction id (rejections: document id) | 6 | 7 d |
 | `wms.workflow.events` | svc-workflow (outbox) | inventory (posting requests, group `wms.inventory.workflow-events`), notification | document id (one document's events stay ordered) | 3 | 7 d |
+| `wms.commerce.events` | svc-commerce (outbox) | workflow (purchase and customer order copies, fulfilment requests, group `wms.workflow.commerce-events`) | document id | 3 | 7 d |
+| `wms.commerce.commands` | svc-commerce (outbox) | svc-commerce e-invoice consumer (group `wms.commerce.commands`) | invoice id | 3 | 3 d |
 | `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
 | `wms.notification.commands` | any service (outbox) | svc-notification (group `wms.notification.commands`) | aggregate id | 3 | 3 d |
 | `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |

@@ -20,14 +20,14 @@ Set-Location $product
 $env:WMS_VERSION = $Version
 
 Write-Host "== building application images $Version" -ForegroundColor Cyan
-cmd /c "docker compose --env-file `"$EnvFile`" -f infra/docker/docker-compose.yml build svc-platform svc-catalog svc-inventory svc-workflow svc-qr svc-notification worker web 2>&1"
+cmd /c "docker compose --env-file `"$EnvFile`" -f infra/docker/docker-compose.yml build svc-platform svc-catalog svc-inventory svc-workflow svc-commerce svc-qr svc-notification worker web 2>&1"
 if ($LASTEXITCODE -ne 0) { throw 'image build failed' }
 
 Write-Host '== checking code protection (ADR-017)' -ForegroundColor Cyan
 & (Join-Path $PSScriptRoot 'verify-image-protection.ps1') -Version $Version
 if ($LASTEXITCODE -ne 0) { throw 'an image contains readable source; not releasing' }
 
-$images = @('svc-platform', 'svc-catalog', 'svc-inventory', 'svc-workflow', 'svc-qr', 'svc-notification', 'worker', 'web') |
+$images = @('svc-platform', 'svc-catalog', 'svc-inventory', 'svc-workflow', 'svc-commerce', 'svc-qr', 'svc-notification', 'worker', 'web') |
     ForEach-Object { @{ Name = $_; Ref = "wms/${_}:$Version" } }
 if ($IncludeInfra) {
     $infra = cmd /c "docker compose --env-file `"$EnvFile`" -f infra/docker/docker-compose.yml config --images 2>&1" |

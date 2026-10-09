@@ -17,7 +17,7 @@ export interface WebConfig {
   serviceBaseUrl(service: string): string;
 }
 
-export const SERVICES = ["platform", "catalog", "inventory", "workflow", "qr", "notification"] as const;
+export const SERVICES = ["platform", "catalog", "inventory", "workflow", "commerce", "qr", "notification"] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
 function required(name: string, env: NodeJS.ProcessEnv): string {

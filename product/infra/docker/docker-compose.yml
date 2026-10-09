@@ -110,6 +110,26 @@ x-approle-workflow: &approle-workflow
     read_only: true
     volume: { subpath: workflow }
 
+x-svc-env-commerce: &svc-env-commerce
+  <<: *svc-env
+  SERVICE: commerce
+
+x-py-build-commerce: &py-build-commerce
+  image: wms/svc-commerce:${WMS_VERSION:-dev}
+  build:
+    context: ../..
+    dockerfile: infra/docker/python-service.Dockerfile
+    args:
+      SERVICE_DIR: svc-commerce
+      APP_MODULE: wms_commerce.main:create
+
+x-approle-commerce: &approle-commerce
+  - type: volume
+    source: openbao-approle
+    target: /approle
+    read_only: true
+    volume: { subpath: commerce }
+
 x-svc-env-qr: &svc-env-qr
   <<: *svc-env
   SERVICE: qr
@@ -567,6 +587,28 @@ services:
       kafka-init:
         condition: service_completed_successfully
     volumes: *approle-workflow
+    healthcheck: *svc-healthcheck
+    networks: [backend]
+
+  migrate-commerce:
+    <<: *py-build-commerce
+    command: ["alembic", "upgrade", "head"]
+    environment: *svc-env-commerce
+    depends_on: *svc-deps
+    volumes: *approle-commerce
+    restart: "no"
+    networks: [backend]
+
+  svc-commerce:
+    <<: [*restart, *py-build-commerce]
+    environment: *svc-env-commerce
+    depends_on:
+      <<: *svc-deps
+      migrate-commerce:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    volumes: *approle-commerce
     healthcheck: *svc-healthcheck
     networks: [backend]
 

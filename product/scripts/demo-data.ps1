@@ -2,7 +2,7 @@
   NON-PROD ONLY. Loads demo data into the running dev stack (scripts/seed_demo.py, through the public APIs).
     scripts\demo-data.ps1              # load into a tenant that has no items or suppliers yet
     scripts\demo-data.ps1 -Reset       # first wipe master data, stock and documents (asks; -Yes skips the question)
-  -Reset empties the catalog, inventory, workflow, qr and notification schemas (not their migration state),
+  -Reset empties the catalog, inventory, workflow, commerce, qr and notification schemas (not their migration state),
   deletes their Kafka topics and every consumer group's offsets, and recreates the topics. It keeps the
   Keycloak users and the platform settings (branding, themes, language and time zone).
   Sign-in uses the dev users (DEV_USER_PASSWORD in .env) and the dev-only Keycloak client wms-dev-cli, which
@@ -38,7 +38,7 @@ try {
             $answer = Read-Host 'This deletes all items, suppliers, locations, stock and documents of every tenant. Type RESET to continue'
             if ($answer -cne 'RESET') { Write-Host 'Nothing changed.'; return }
         }
-        $consumers = @('svc-platform', 'svc-catalog', 'svc-inventory', 'svc-workflow', 'svc-qr', 'svc-notification', 'worker')
+        $consumers = @('svc-platform', 'svc-catalog', 'svc-inventory', 'svc-workflow', 'svc-commerce', 'svc-qr', 'svc-notification', 'worker')
         Write-Host '== stopping the services'
         Compose stop @consumers
 
@@ -49,7 +49,7 @@ DO $$
 DECLARE tables text;
 BEGIN
   SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables FROM pg_tables
-   WHERE schemaname IN ('catalog', 'inventory', 'workflow', 'qr', 'notification') AND tablename <> 'alembic_version';
+   WHERE schemaname IN ('catalog', 'inventory', 'workflow', 'commerce', 'qr', 'notification') AND tablename <> 'alembic_version';
   EXECUTE 'TRUNCATE ' || tables || ' CASCADE';
 END $$;
 '@
@@ -63,7 +63,7 @@ B=kafka:9092; K=/opt/kafka/bin
 for g in $($K/kafka-consumer-groups.sh --bootstrap-server $B --list); do
   $K/kafka-consumer-groups.sh --bootstrap-server $B --delete --group "$g" >/dev/null
 done
-TOPICS="wms.catalog.events wms.inventory.events wms.workflow.events wms.qr.events wms.notification.commands wms.dead-letter"
+TOPICS="wms.catalog.events wms.inventory.events wms.workflow.events wms.commerce.events wms.commerce.commands wms.qr.events wms.notification.commands wms.dead-letter"
 for t in $TOPICS; do $K/kafka-topics.sh --bootstrap-server $B --delete --if-exists --topic "$t"; done
 for i in $(seq 1 60); do
   left=0

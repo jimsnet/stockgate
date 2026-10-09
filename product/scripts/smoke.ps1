@@ -14,7 +14,7 @@ param(
     [switch]$Prod,
     [switch]$Insecure,
     [string]$Project = '',
-    [string[]]$Services = @('platform', 'catalog', 'inventory', 'workflow', 'qr', 'notification'),
+    [string[]]$Services = @('platform', 'catalog', 'inventory', 'workflow', 'commerce', 'qr', 'notification'),
     [string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env')
 )
 

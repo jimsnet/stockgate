@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, StringConstraints
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
@@ -49,6 +49,10 @@ def _time_zone(value: str) -> str:
     return value
 
 
+def _upper(value: object) -> object:
+    return value.strip().upper() if isinstance(value, str) else value
+
+
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 SupportUrl = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=500), AfterValidator(_http_url)
@@ -56,6 +60,8 @@ SupportUrl = Annotated[
 TimeZone = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64), AfterValidator(_time_zone)
 ]
+Country = Annotated[str, BeforeValidator(_upper), StringConstraints(pattern=r"^[A-Z]{2}$")]
+Currency = Annotated[str, BeforeValidator(_upper), StringConstraints(pattern=r"^[A-Z]{3}$")]
 
 
 class BrandingResponse(BaseModel):
@@ -72,6 +78,10 @@ class BrandingResponse(BaseModel):
     default_theme_id: str
     default_locale: str
     default_timezone: str
+    # ISO 3166 country: picks the tax regime for orders and invoices
+    country: str
+    # ISO 4217 currency the books are kept in
+    base_currency: str
     updated_at: datetime
     version: int
 
@@ -86,6 +96,11 @@ class BrandingPatch(BaseModel):
     support_url: SupportUrl | None = None
     default_locale: Literal["en", "hi", "ar"] | None = None
     default_timezone: TimeZone | None = None
+    country: Country | None = None
+    base_currency: Currency | None = None
+
+
+_TENANT_FIELDS = ("default_locale", "default_timezone", "country", "base_currency")
 
 
 def _response(record: BrandingRecord, response: Response) -> BrandingResponse:
@@ -102,6 +117,8 @@ def _response(record: BrandingRecord, response: Response) -> BrandingResponse:
         default_theme_id=record.default_theme_id,
         default_locale=record.default_locale,
         default_timezone=record.default_timezone,
+        country=record.country,
+        base_currency=record.base_currency,
         updated_at=record.updated_at,
         version=record.version,
     )
@@ -149,7 +166,18 @@ async def save_branding(
         event_type="platform.branding_updated",
         aggregate_type="tenant_branding",
         aggregate_id=str(record.tenant_id),
-        payload={"tenant_code": record.tenant_code, "version": fresh.version, "changed": sorted(changed)},
+        # The profile rides along so consumers (commerce) can keep a copy without calling back.
+        payload={
+            "tenant_code": record.tenant_code,
+            "version": fresh.version,
+            "changed": sorted(changed),
+            "profile": {
+                "company_name": fresh.company_name,
+                "country": fresh.country,
+                "base_currency": fresh.base_currency,
+                "default_timezone": fresh.default_timezone,
+            },
+        },
         actor=principal.user_id,
     )
     return fresh
@@ -179,7 +207,7 @@ async def patch_branding(
     branding: dict[str, Any] = {}
     tenant: dict[str, Any] = {}
     for name, value in values.items():
-        if name in ("default_locale", "default_timezone"):
+        if name in _TENANT_FIELDS:
             tenant[name] = value
         else:
             branding[name] = value

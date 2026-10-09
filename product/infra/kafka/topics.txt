@@ -7,6 +7,8 @@ wms.platform.events        3  604800000   delete
 wms.catalog.events         3  604800000   compact
 wms.inventory.events       6  604800000   delete
 wms.workflow.events        3  604800000   delete
+wms.commerce.events        3  604800000   delete
+wms.commerce.commands      3  259200000   delete
 wms.qr.events              3  604800000   delete
 wms.notification.commands  3  259200000   delete
 wms.dead-letter            1  2592000000  delete

@@ -40,6 +40,9 @@ seed_user supervisor@example.com Demo Supervisor supervisor
 seed_user qc@example.com         Demo Inspector  quality_inspector
 seed_user operator@example.com   Demo Operator   operator
 seed_user viewer@example.com     Demo Viewer     viewer
+seed_user purchasing@example.com Demo Buyer      purchasing
+seed_user sales@example.com      Demo Seller     sales
+seed_user accounts@example.com   Demo Accountant accounts
 
 # Public client with the password grant, for scripts/demo-data.ps1 (signs in as the demo users to load demo
 # data through the APIs). Same claims as wms-web. Dev only: production never runs this script.

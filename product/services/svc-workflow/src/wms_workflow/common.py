@@ -20,7 +20,11 @@ from wms_common.errors import Conflict, ProblemError
 
 ADMIN_ROLES = ("platform_admin", "tenant_admin")
 SERVICE_ROLES = ("service_worker",)
-READ_ROLES = (*ADMIN_ROLES, "supervisor", "quality_inspector", "operator", "viewer", *SERVICE_ROLES)
+# purchasing, sales and accounts follow receipts, production and dispatches of their orders
+COMMERCE_ROLES = ("purchasing", "sales", "accounts")
+READ_ROLES = (
+    *ADMIN_ROLES, "supervisor", "quality_inspector", "operator", "viewer", *SERVICE_ROLES, *COMMERCE_ROLES
+)  # fmt: skip
 OPERATE_ROLES = (*ADMIN_ROLES, "supervisor", "operator", *SERVICE_ROLES)
 QC_ROLES = (*ADMIN_ROLES, "supervisor", "quality_inspector", *SERVICE_ROLES)
 APPROVE_ROLES = (*ADMIN_ROLES, "supervisor")

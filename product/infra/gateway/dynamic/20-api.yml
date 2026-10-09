@@ -18,6 +18,10 @@ http:
       rule: "PathPrefix(`/api/workflow/`)"
       entryPoints: [web]
       service: svc-workflow
+    api-commerce:
+      rule: "PathPrefix(`/api/commerce/`)"
+      entryPoints: [web]
+      service: svc-commerce
     api-qr:
       rule: "PathPrefix(`/api/qr/`)"
       entryPoints: [web]
@@ -45,6 +49,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://svc-workflow:8000"
+    svc-commerce:
+      loadBalancer:
+        servers:
+          - url: "http://svc-commerce:8000"
     svc-qr:
       loadBalancer:
         servers:

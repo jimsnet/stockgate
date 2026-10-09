@@ -5,6 +5,9 @@ export const ROLES = [
   "quality_inspector",
   "operator",
   "viewer",
+  "purchasing",
+  "sales",
+  "accounts",
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -30,7 +33,7 @@ export type ModuleId =
   | "settings";
 
 /** Sidebar sections; labels are `nav.groups.<id>`, except "home", which has no heading. */
-export type NavGroup = "home" | "stock" | "tools" | "masters" | "insights" | "admin";
+export type NavGroup = "home" | "stock" | "tools" | "masters" | "orders" | "insights" | "admin";
 
 export interface ModuleDef {
   id: ModuleId;

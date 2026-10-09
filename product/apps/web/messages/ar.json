@@ -56,7 +56,8 @@
       "tools": "المسح والملصقات",
       "masters": "البيانات الرئيسية",
       "admin": "الإدارة",
-      "insights": "التحليلات"
+      "insights": "التحليلات",
+      "orders": "الطلبات"
     },
     "supplierInsights": "تحليلات الموردين",
     "skuInsights": "تحليلات الأصناف",
@@ -86,7 +87,10 @@
     "supervisor": "مشرف",
     "quality_inspector": "مفتش جودة",
     "operator": "مشغّل",
-    "viewer": "مشاهد"
+    "viewer": "مشاهد",
+    "purchasing": "المشتريات",
+    "sales": "المبيعات",
+    "accounts": "الحسابات"
   },
   "modules": {
     "overview": {

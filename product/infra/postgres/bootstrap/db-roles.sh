@@ -14,7 +14,7 @@ set -eu
 BAO_ADDR="${BAO_ADDR:-http://openbao:8200}"
 WMS_ENV="${WMS_ENV:-dev}"
 APPROLE_DIR="${APPROLE_DIR:-/approle}"
-SERVICES="platform catalog inventory workflow qr notification worker"
+SERVICES="platform catalog inventory workflow commerce qr notification worker"
 export PGHOST="${PGHOST:-postgres}" PGUSER="${POSTGRES_USER:?}" PGPASSWORD="${POSTGRES_PASSWORD:?}" PGDATABASE="${POSTGRES_DB:-wms}"
 
 log() { echo "[db-roles] $*"; }

@@ -40,6 +40,8 @@ class TenantResponse(BaseModel):
     status: str
     default_locale: str
     default_timezone: str
+    country: str
+    base_currency: str
     created_at: datetime
     # Prefix of the QR payloads printed on labels (fixed at provisioning); signed-in users only.
     qr_uri_scheme: str | None
@@ -63,7 +65,7 @@ async def get_my_tenant(principal: CurrentPrincipal, session: Session) -> Tenant
             await session.execute(
                 text(
                     "SELECT t.id, t.code, t.name, t.status, t.default_locale, t.default_timezone, "
-                    "t.created_at, b.qr_uri_scheme FROM platform.tenants t "
+                    "t.country, t.base_currency, t.created_at, b.qr_uri_scheme FROM platform.tenants t "
                     "LEFT JOIN platform.tenant_branding b ON b.tenant_id = t.id WHERE t.id = :tenant_id"
                 ),
                 {"tenant_id": principal.tenant_id},

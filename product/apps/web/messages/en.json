@@ -56,7 +56,8 @@
       "tools": "Scanning and labels",
       "masters": "Master data",
       "admin": "Administration",
-      "insights": "Insights"
+      "insights": "Insights",
+      "orders": "Orders"
     },
     "supplierInsights": "Supplier insights",
     "skuInsights": "SKU insights",
@@ -86,7 +87,10 @@
     "supervisor": "Supervisor",
     "quality_inspector": "Quality inspector",
     "operator": "Operator",
-    "viewer": "Viewer"
+    "viewer": "Viewer",
+    "purchasing": "Purchasing",
+    "sales": "Sales",
+    "accounts": "Accounts"
   },
   "modules": {
     "overview": {
