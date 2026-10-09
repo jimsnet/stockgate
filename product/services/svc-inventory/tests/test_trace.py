@@ -104,6 +104,51 @@ async def test_batches_are_found_by_code_or_receipt_number_even_when_used_up(env
     assert hidden.status_code == 404
 
 
+CUSTOMER = {
+    "customer_id": str(uuid.uuid4()),
+    "customer_code": "BLR-RETAIL",
+    "customer_name": "Bengaluru Retail",
+}
+
+
+async def test_dispatch_takes_passed_stock_and_traces_it_to_the_customer(env: Env) -> None:
+    lot = (await receive(env, BOLT, "10", "B-7", "RC-000007"))["stock_items"][0]["id"]
+    order_id = str(uuid.uuid4())
+    note = {**doc("dispatch", "DN-000001"), **CUSTOMER, "customer_order_id": order_id}
+
+    pending = await env.tx("dispatch", [at(lot, "2")], **note)
+    assert (pending.status_code, pending.json()["code"]) == (409, "QC_PENDING")
+
+    await env.ok("qc", [{**at(lot, "8"), "decision": "pass"}], **doc("quality_inspection", "QC-000007"))
+    reserved = await env.ok(
+        "reserve", [{**at(lot), "quantity": "5"}], **doc("customer_order", "SO-000001", order_id)
+    )
+    reservation = reserved["reservations"][0]["id"]
+
+    sent = await env.ok(
+        "dispatch",
+        [{**at(lot, "6"), "reservation_id": reservation}],
+        **note,
+        customer_order_number="SO-000001",
+    )
+    assert [
+        (m["ledger_kind"], m["from_status"], m["to_status"], m["quantity"]) for m in sent["movements"]
+    ] == [("dispatch", "passed", None, "6.000000")]
+    assert [(r["status"], r["open_quantity"]) for r in sent["reservations"]] == [("consumed", "0.000000")]
+
+    too_much = await env.tx("dispatch", [at(lot, "3")], **note)
+    assert (too_much.status_code, too_much.json()["code"]) == (409, "INSUFFICIENT_STOCK")
+
+    trace = (await env.get(f"/stock-items/{lot}/trace")).json()
+    [delivery] = trace["delivered_to"]
+    assert (delivery["customer_code"], delivery["customer_order_number"], delivery["quantity"]) == (
+        "BLR-RETAIL",
+        "SO-000001",
+        "6.000000",
+    )
+    assert ("dispatch", "DN-000001") in [(e["kind"], e["document_number"]) for e in trace["events"]]
+
+
 async def test_only_production_receives_without_a_supplier(env: Env) -> None:
     refused = await env.tx(
         "receipt", [{"sku_id": NUT, "facility_id": WH1, "quantity": "1", "supplier_id": None}]

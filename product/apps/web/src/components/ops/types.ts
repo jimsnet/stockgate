@@ -550,7 +550,7 @@ export interface StockItemHit {
   source_number: string | null;
 }
 
-export type ScanAction = "qc" | "pick" | "transfer_add" | "transfer_confirm";
+export type ScanAction = "qc" | "pick" | "dispatch_pick" | "transfer_add" | "transfer_confirm";
 
 export interface ResolvedAction {
   action: ScanAction | "print_label";
@@ -613,4 +613,4 @@ export interface LabelBatch {
 }
 
 /** Statuses in which a document waits for inventory's answer over Kafka */
-export const WAITING = new Set(["posting", "reserving", "fulfilling", "releasing", "shipping", "receiving"]);
+export const WAITING = new Set(["posting", "reserving", "fulfilling", "releasing", "shipping", "receiving", "dispatching"]);

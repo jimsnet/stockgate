@@ -31,6 +31,7 @@ One event per posted transaction (aggregate `transaction`, key = transaction id)
 | `serialize` | `inventory.units_serialized` |
 | `reserve` | `inventory.stock_reserved` |
 | `release` | `inventory.reservation_released` |
+| `dispatch` | `inventory.stock_dispatched` (QC-passed stock to a customer; recorded with the customer and order) |
 | `transfer_out` | `inventory.transfer_shipped` (with `transit`) |
 | `transfer_in` | `inventory.transfer_received` |
 

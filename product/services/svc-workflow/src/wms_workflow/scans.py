@@ -29,13 +29,14 @@ from wms_common.auth import Principal
 from wms_common.context import Session
 from wms_common.errors import Conflict
 
-from . import inspections, issues, receipts, transfers
+from . import dispatches, inspections, issues, receipts, transfers
 from .common import Body, Inspector, LimitQuery, Operator, Quantity, Reader, Row, StockCode
 
 router = APIRouter(tags=["scan"])
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9._:-]{8,128}$")]
-Action = Literal["qc", "pick", "transfer_add", "transfer_confirm"]
+Action = Literal["qc", "pick", "dispatch_pick", "transfer_add", "transfer_confirm"]
 _VISIBLE: dict[str, Callable[[AsyncSession, Principal, UUID], Awaitable[Row]]] = {
+    dispatches.DOC: dispatches.visible,
     inspections.DOC: inspections.visible,
     issues.DOC: issues.visible,
     receipts.DOC: receipts.visible,
@@ -54,6 +55,11 @@ class QcScan(_Scan, inspections.ScanDecision):
 
 class PickScan(_Scan):
     issue_id: UUID
+    quantity: Quantity | None = None  # None = everything left to pick from the scanned stock
+
+
+class DispatchPickScan(_Scan):
+    dispatch_id: UUID
     quantity: Quantity | None = None  # None = everything left to pick from the scanned stock
 
 
@@ -198,6 +204,25 @@ async def scan_pick(
     )
     detail = {"picked": picked, "left_to_pick": str(left)}
     return await _record(session, principal, idempotency_key, "pick", body, issues.DOC, row, detail)
+
+
+@router.post("/scan/dispatch-pick", summary="Confirm picking scanned stock for a dispatch")
+async def scan_dispatch_pick(
+    body: DispatchPickScan,
+    principal: Operator,
+    session: Session,
+    response: Response,
+    idempotency_key: IdempotencyKey,
+) -> ScanResult:
+    if (
+        replay := await _replayed(session, principal, idempotency_key, "dispatch_pick", body, response)
+    ) is not None:
+        return replay
+    row, picked = await dispatches.scan_pick(session, principal, body.dispatch_id, body.code, body.quantity)
+    detail = {"picked": picked, "left_to_pick": str(await dispatches.left_to_pick(session, row))}
+    return await _record(
+        session, principal, idempotency_key, "dispatch_pick", body, dispatches.DOC, row, detail
+    )
 
 
 @router.post("/scan/transfer-add", summary="Add scanned stock to a draft transfer")

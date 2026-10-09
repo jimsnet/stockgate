@@ -1,6 +1,7 @@
 /** Shapes returned by the commerce service (services/svc-commerce/src/wms_commerce). */
 
 import type { Address } from "../catalog/types";
+import type { Problem } from "../ops/types";
 
 export interface TaxPart {
   code: string;
@@ -383,6 +384,95 @@ export interface SubAssembly {
   required: string;
   raised: string;
   made: string;
+}
+
+/** Dispatches are workflow documents (services/svc-workflow dispatches). */
+export const DISPATCH_STATUSES = ["draft", "reserving", "ready", "dispatching", "dispatched", "releasing", "cancelled"] as const;
+export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
+
+export interface Transport {
+  mode: "road" | "rail" | "air" | "ship";
+  vehicle_number: string | null;
+  transporter_name: string | null;
+  transporter_id: string | null;
+  document_number: string | null;
+  document_date: string | null;
+  distance_km: number | null;
+}
+
+export interface DispatchSummary {
+  id: string;
+  number: string;
+  status: DispatchStatus;
+  customer_order_id: string;
+  customer_order_number: string;
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  facility_id: string;
+  facility_code: string;
+  line_count: number;
+  dispatched_at: string | null;
+  last_error: Problem | null;
+  version: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Dispatch extends DispatchSummary {
+  transport: Transport | null;
+  notes: string | null;
+  lines: {
+    id: string;
+    line_no: number;
+    order_line_id: string;
+    order_line_no: number;
+    sku_id: string;
+    sku_code: string;
+    sku_name: string;
+    uom_code: string;
+    mode: FulfilmentMode;
+    quantity: string;
+    dispatched_quantity: string;
+  }[];
+  allocations: {
+    reservation_id: string;
+    source: "order" | "dispatch";
+    stock_item_id: string;
+    code: string;
+    sku_id: string;
+    facility_id: string;
+    store_id: string;
+    quantity: string;
+    picked_quantity: string;
+    status: "active" | "released" | "consumed";
+    expiry_date: string | null;
+  }[];
+  items: { stock_item_id: string; code: string; item_kind: string; sku_id: string; sku_code: string; quantity: string; expiry_date: string | null }[];
+}
+
+export interface DispatchPlan {
+  customer_order_id: string;
+  number: string;
+  order_status: string;
+  customer_code: string;
+  customer_name: string;
+  facility_id: string;
+  lines: {
+    order_line_id: string;
+    line_no: number;
+    sku_id: string;
+    sku_code: string;
+    sku_name: string;
+    uom_code: string;
+    mode: FulfilmentMode;
+    ordered: string;
+    dispatched: string;
+    on_open_dispatches: string;
+    remaining: string;
+    held: string;
+  }[];
 }
 
 export interface CommerceSettings {

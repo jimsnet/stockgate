@@ -21,6 +21,7 @@ SERVICE_ROOT = Path(__file__).resolve().parents[1]
 TABLES = [
     "inventory.numbering",
     "inventory.supplier_codes",
+    "inventory.dispatch_lines",
     "inventory.transit",
     "inventory.reservations",
     "inventory.ledger_entries",

@@ -26,6 +26,7 @@ export const MAX_QUEUED = 500;
 export const ENDPOINT: Record<ScanAction, string> = {
   qc: "workflow/v1/scan/qc",
   pick: "workflow/v1/scan/pick",
+  dispatch_pick: "workflow/v1/scan/dispatch-pick",
   transfer_add: "workflow/v1/scan/transfer-add",
   transfer_confirm: "workflow/v1/scan/transfer-confirm",
 };

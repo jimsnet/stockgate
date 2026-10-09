@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from .helpers import AWAYCO, BOLT, FLOUR, HOMECO, WH1, WIDGET, Env, ok, problem
 
 PROGRESS = "workflow.customer_order_progress"
+DISPATCHED = "workflow.dispatch_posted"
 
 
 def order_body(customer: str = HOMECO, **extra: Any) -> dict[str, Any]:
@@ -153,6 +155,55 @@ async def test_cancel_until_dispatched(env: Env) -> None:
     )
     response = await env.post(f"/customer-orders/{other['id']}/cancel", {"reason": "x"}, env.sales)
     problem(response, 409, "ORDER_HAS_DISPATCHES")
+
+
+def dispatch(order: dict[str, Any], number: str, **quantities: str) -> dict[str, Any]:
+    lines = {line["sku_code"]: line for line in order["lines"]}
+    return {
+        "id": str(uuid.uuid4()),
+        "number": number,
+        "customer_order_id": order["id"],
+        "customer_id": order["customer_id"],
+        "facility_id": WH1,
+        "dispatched_at": "2026-10-09T10:00:00+00:00",
+        "transport": {"vehicle_number": "MH12AB1234"},
+        "lines": [
+            {"order_line_id": lines[code]["id"], "sku_id": lines[code]["sku_id"], "quantity": q}
+            for code, q in quantities.items()
+        ],
+        "items": [],
+    }
+
+
+async def test_dispatches_move_the_order_on_and_are_kept_for_invoicing(env: Env) -> None:
+    order = await create(env)
+    order = await act(env, order, "confirm", env.sales)
+    order = await act(env, order, "start", env.sales)
+    first = dispatch(order, "DN-000001", BOLT="60")
+    await env.event(DISPATCHED, first)
+    await env.event(DISPATCHED, first)  # delivered twice: counted once
+    order = ok(await env.get(f"/customer-orders/{order['id']}"))
+    assert order["status"] == "partially_dispatched"
+    assert {line["sku_code"]: line["dispatched_qty"] for line in order["lines"]} == {
+        "WIDGET": "0.000000",
+        "BOLT": "60.000000",
+    }
+    assert (await env.outbox("commerce.customer_order_changed"))[-1]["status"] == "partially_dispatched"
+    cancel = await env.post(f"/customer-orders/{order['id']}/cancel", {"reason": "x"}, env.sales)
+    problem(cancel, 409, "INVALID_STATUS")
+
+    await env.event(DISPATCHED, dispatch(order, "DN-000002", BOLT="40", WIDGET="10"))
+    order = ok(await env.get(f"/customer-orders/{order['id']}"))
+    assert order["status"] == "dispatched"
+    assert [h["note"] for h in order["history"] if h["action"] == "dispatch"] == ["DN-000001", "DN-000002"]
+    kept = await env.rows(
+        "SELECT number, invoice_status FROM commerce.dispatches WHERE customer_order_id = :o ORDER BY number",
+        o=order["id"],
+    )
+    assert [(r["number"], r["invoice_status"]) for r in kept] == [
+        ("DN-000001", "open"),
+        ("DN-000002", "open"),
+    ]
 
 
 async def test_workflow_problems_are_shown(env: Env) -> None:

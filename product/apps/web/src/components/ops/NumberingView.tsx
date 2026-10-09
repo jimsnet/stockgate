@@ -25,7 +25,7 @@ interface FieldDef {
 const PREFIX = /^[A-Z][A-Z0-9]{0,5}$/;
 const MARKER = /^[A-Z]{1,3}$/;
 
-const DOCUMENTS: FieldDef[] = ["receipt", "inspection", "issue", "production", "transfer", "correction"].map((name) => ({
+const DOCUMENTS: FieldDef[] = ["receipt", "inspection", "issue", "production", "transfer", "correction", "dispatch"].map((name) => ({
   name,
   pattern: PREFIX,
   max: 6,

@@ -70,7 +70,8 @@
     "purchaseOrders": "Purchase orders",
     "supplierBills": "Supplier bills",
     "payments": "Payments",
-    "customerOrders": "Customer orders"
+    "customerOrders": "Customer orders",
+    "dispatches": "Dispatches"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -223,6 +224,11 @@
       "description": "Orders received from customers: prices and tax, credit check, stock reserved or production raised, and what has been dispatched.",
       "emptyTitle": "No customer orders yet",
       "emptyBody": "Record an order a customer has placed. Once started, stock is reserved and production is raised for what has to be made."
+    },
+    "dispatches": {
+      "description": "Goods leaving for customers: stock allotted to an order, picked by scan and posted, with a delivery note listing batches and serials.",
+      "emptyTitle": "No dispatches yet",
+      "emptyBody": "Start a dispatch from a customer order to send the goods made or reserved for it."
     }
   },
   "empty": {
@@ -797,7 +803,8 @@
       "ready": "Ready",
       "partially_dispatched": "Partly dispatched",
       "dispatched": "Dispatched",
-      "invoiced": "Invoiced"
+      "invoiced": "Invoiced",
+      "dispatching": "Dispatching"
     },
     "cols": {
       "number": "Number",
@@ -1415,7 +1422,12 @@
       "NOTHING_TO_RESERVE": "Everything on the order is already reserved or dispatched.",
       "NOT_A_SUB_ASSEMBLY": "That product is not a sub-assembly of this order's production.",
       "CUSTOMER_ORDER_NOT_FOUND": "Customer order not found.",
-      "CUSTOMER_INACTIVE": "The customer is inactive."
+      "CUSTOMER_INACTIVE": "The customer is inactive.",
+      "OVER_DISPATCH": "That is more than is left to dispatch on the order line.",
+      "ORDER_NOT_DISPATCHABLE": "Goods can only be dispatched for orders handed to the floor and not yet completed or cancelled.",
+      "NOT_ALLOTTED": "This stock is not allotted to the dispatch. Pick one of the allotted codes.",
+      "ORDER_CHANGED": "A dispatch cannot be moved to another order. Start a new dispatch instead.",
+      "DISPATCH_NOT_FOUND": "The dispatch was not found."
     },
     "recipes": {
       "list": "Recipes",
@@ -1536,6 +1548,10 @@
         "correction": {
           "label": "Stock correction",
           "hint": "Quantities corrected after a count, damage or loss"
+        },
+        "dispatch": {
+          "label": "Dispatch",
+          "hint": "Goods sent to a customer; also the delivery note number"
         }
       },
       "stock": {
@@ -1844,7 +1860,8 @@
       "qc": "Inspect",
       "pick": "Pick for issue",
       "transfer_add": "Add to transfer",
-      "transfer_confirm": "Confirm arrival"
+      "transfer_confirm": "Confirm arrival",
+      "dispatch_pick": "Pick for dispatch"
     },
     "taskHelp": {
       "qc": "Lists open inspections from Quality control (one opens for each receipt with stock that needs QC). Leave it on \"any open inspection\" to decide whichever inspection holds the scanned stock. Each scan passes or fails that stock.",
@@ -2140,7 +2157,8 @@
         "payment_cancelled": "Payment cancelled",
         "confirm": "Confirmed",
         "start": "Handed to the floor",
-        "progress": "Progress updated"
+        "progress": "Progress updated",
+        "dispatch": "Goods dispatched"
       },
       "totals": "Totals",
       "subtotal": "Taxable value",
@@ -2235,7 +2253,10 @@
       "taxRate": "Tax rate",
       "tax": "Tax",
       "authorised": "For {name}",
-      "signatory": "Authorised signatory"
+      "signatory": "Authorised signatory",
+      "deliveryNote": "Delivery note",
+      "from": "From",
+      "shipTo": "Ship to"
     },
     "bill": {
       "list": "Supplier bills",
@@ -2436,6 +2457,66 @@
       "inProduction": "In production",
       "short": "Short",
       "raiseMissing": "{count, plural, one {Raise production for # sub-assembly} other {Raise production for # sub-assemblies}}"
+    },
+    "dn": {
+      "list": "Dispatches",
+      "search": "Search by dispatch or order number, or customer",
+      "emptyTitle": "No dispatches yet",
+      "emptyBody": "Start a dispatch from a customer order to send the goods made or reserved for it.",
+      "new": "New dispatch",
+      "back": "Dispatches",
+      "order": "Customer order",
+      "orderHint": "Orders handed to the floor and not yet fully dispatched.",
+      "noOrders": "No orders are waiting to be dispatched",
+      "customer": "Customer",
+      "customerRef": "Customer reference",
+      "facility": "Facility",
+      "dispatchedAt": "Dispatched",
+      "ofOrder": "Dispatches",
+      "noneYet": "Nothing has been dispatched for this order yet.",
+      "ordered": "Ordered",
+      "alreadyDispatched": "Dispatched",
+      "onOpen": "On open dispatches",
+      "held": "Reserved for the order",
+      "toDispatch": "To dispatch",
+      "toDispatchOf": "Quantity to dispatch for line {line}",
+      "transport": "Transport",
+      "mode": "Mode",
+      "modes": {
+        "road": "Road",
+        "rail": "Rail",
+        "air": "Air",
+        "ship": "Ship"
+      },
+      "vehicle": "Vehicle number",
+      "transporter": "Transporter",
+      "transporterId": "Transporter ID",
+      "transporterIdHint": "GSTIN or transporter ID, for the e-way bill",
+      "lr": "LR / RR / AWB number",
+      "lrDate": "LR date",
+      "distance": "Distance (km)",
+      "notes": "Notes",
+      "saveTransport": "Save transport",
+      "reserve": "Allot stock",
+      "reserveTitle": "Allot stock to {number}?",
+      "reserveBody": "Stock already reserved for the order is allotted first; the rest is reserved now, earliest expiry first.",
+      "pickByScan": "Pick by scan",
+      "dispatch": "Dispatch",
+      "dispatchTitle": "Dispatch {number}?",
+      "dispatchBody": "The allotted stock leaves the warehouse and the order is updated. This cannot be undone.",
+      "dispatchUnpicked": "Some allotted stock has not been picked by scan. Dispatch anyway? The stock leaves the warehouse and this cannot be undone.",
+      "cancelBody": "Stock reserved by this dispatch is released; stock reserved for the order stays with the order.",
+      "deliveryNote": "Delivery note",
+      "orderLine": "Order line",
+      "sent": "Sent",
+      "allotted": "Allotted stock",
+      "store": "Store",
+      "picked": "Picked",
+      "expiry": "Expiry",
+      "items": "Batches and serials sent",
+      "batches": "Batches / serials",
+      "expires": "expires {date}",
+      "receivedBy": "Received in good condition by (name, signature, date)"
     }
   }
 }

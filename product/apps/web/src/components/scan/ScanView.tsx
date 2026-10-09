@@ -123,7 +123,7 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
   // Fill in the document number of a task given only by id (link from a document page).
   useEffect(() => {
     if (!task?.id || task.number) return;
-    const path = task.action === "pick" ? "issues" : task.action === "qc" ? "inspections" : "transfers";
+    const path = { pick: "issues", dispatch_pick: "dispatches", qc: "inspections", transfer_add: "transfers", transfer_confirm: "transfers" }[task.action];
     api<{ number: string }>(`workflow/v1/${path}/${task.id}`)
       .then((doc) => setTask((current) => (current && current.id === task.id ? { ...current, number: doc.number } : current)))
       .catch(() => undefined);
@@ -154,6 +154,7 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
         case "qc":
           return t("done.qc", { number: result.number, lines: (d.line_nos as number[] | undefined)?.length ?? 0, left: Number(d.undecided ?? 0) });
         case "pick":
+        case "dispatch_pick":
           return t("done.pick", { number: result.number, left: qty((d.left_to_pick as string | undefined) ?? "0") });
         case "transfer_add":
           return t("done.transferAdd", { number: result.number, quantity: qty(d.quantity as string | undefined) });
@@ -202,6 +203,8 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
           };
         case "pick":
           return { issue_id: current.id, ...(isQuantity(pickQty) ? { quantity: pickQty.trim() } : {}) };
+        case "dispatch_pick":
+          return { dispatch_id: current.id, ...(isQuantity(pickQty) ? { quantity: pickQty.trim() } : {}) };
         case "transfer_confirm":
           return { transfer_id: current.id };
         case "transfer_add":
@@ -325,7 +328,7 @@ export function ScanView({ owner, canQc, canOperate, initialTask, initialCode }:
           ) : null}
         </div>
       ) : null}
-      {task?.action === "pick" ? (
+      {task?.action === "pick" || task?.action === "dispatch_pick" ? (
         <div className="toolbar">
           <label className="field-inline">
             <span>{t("pickQuantity")}</span>
@@ -528,6 +531,7 @@ function HowTo() {
 
 const TASK_SOURCES: Record<ScanAction, { path: string; statuses: string[] }> = {
   pick: { path: "workflow/v1/issues", statuses: ["approved", "partially_fulfilled"] },
+  dispatch_pick: { path: "workflow/v1/dispatches", statuses: ["ready"] },
   transfer_confirm: { path: "workflow/v1/transfers", statuses: ["in_transit"] },
   transfer_add: { path: "workflow/v1/transfers", statuses: ["draft"] },
   qc: { path: "workflow/v1/inspections", statuses: ["open"] },
@@ -537,7 +541,7 @@ function TaskPicker({ canQc, canOperate, onPick, onCancel }: { canQc: boolean; c
   const t = useTranslations("scan");
   const message = useOpsError();
   const ids = { action: useId(), doc: useId() };
-  const actions = ([...(canOperate ? ["pick", "transfer_confirm", "transfer_add"] : []), ...(canQc ? ["qc"] : [])] as ScanAction[]);
+  const actions = ([...(canOperate ? ["pick", "dispatch_pick", "transfer_confirm", "transfer_add"] : []), ...(canQc ? ["qc"] : [])] as ScanAction[]);
   const [action, setAction] = useState<ScanAction>(actions[0] ?? "qc");
   const [docs, setDocs] = useState<{ id: string; number: string }[] | null>(null);
   const [error, setError] = useState<unknown>(null);

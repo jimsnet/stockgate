@@ -71,6 +71,7 @@ router = APIRouter(tags=["customer orders"])
 DOC = "customer_order"
 CHANGED = "commerce.customer_order_changed"
 PROGRESS = "workflow.customer_order_progress"
+DISPATCHED = "workflow.dispatch_posted"
 
 Status = Literal[
     "draft",
@@ -827,5 +828,79 @@ async def on_progress(session: AsyncSession, envelope: Envelope) -> None:
     await docs.update(session, DOC, row, actor, values, action="progress")
 
 
+async def on_dispatched(session: AsyncSession, envelope: Envelope) -> None:
+    """A dispatch left: keep it for invoicing and move the order to (partially) dispatched."""
+    p = envelope.payload
+    try:
+        dispatch_id, order_id = UUID(str(p["id"])), UUID(str(p["customer_order_id"]))
+    except (KeyError, ValueError):
+        return
+    tenant = envelope.tenant_id
+    row = (
+        (
+            await session.execute(
+                text("SELECT * FROM commerce.customer_orders WHERE tenant_id = :t AND id = :i FOR UPDATE"),
+                {"t": tenant, "i": order_id},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        return
+    inserted = (
+        await session.execute(
+            text(
+                "INSERT INTO commerce.dispatches (tenant_id, id, number, customer_order_id, customer_id, "
+                "facility_id, dispatched_at, transport, items) VALUES (:t, :i, :n, :o, :c, :f, :at, "
+                "CAST(:tr AS jsonb), CAST(:items AS jsonb)) "
+                "ON CONFLICT (tenant_id, id) DO NOTHING RETURNING id"
+            ),
+            {
+                "t": tenant,
+                "i": dispatch_id,
+                "n": p["number"],
+                "o": order_id,
+                "c": row["customer_id"],
+                "f": UUID(str(p["facility_id"])),
+                "at": datetime.fromisoformat(p["dispatched_at"]),
+                "tr": docs.jsonable(p.get("transport")) if p.get("transport") else None,
+                "items": docs.jsonable(p.get("items", [])),
+            },
+        )
+    ).scalar_one_or_none()
+    if inserted is None:
+        return  # delivered again
+    for line in p.get("lines", []):
+        params = {
+            "t": tenant,
+            "d": dispatch_id,
+            "o": order_id,
+            "l": UUID(str(line["order_line_id"])),
+            "sku": UUID(str(line["sku_id"])),
+            "q": Decimal(str(line["quantity"])),
+        }
+        await session.execute(
+            text(
+                "INSERT INTO commerce.dispatch_lines (tenant_id, dispatch_id, order_line_id, sku_id, "
+                "quantity) VALUES (:t, :d, :l, :sku, :q)"
+            ),
+            params,
+        )
+        await session.execute(
+            text(
+                "UPDATE commerce.customer_order_lines SET dispatched_qty = dispatched_qty + :q "
+                "WHERE tenant_id = :t AND customer_order_id = :o AND id = :l"
+            ),
+            params,
+        )
+    values: dict[str, Any] = {}
+    if row["status"] in HANDED_OVER:
+        lines = await lines_of(session, row)
+        done = all(Decimal(line["dispatched_qty"]) >= Decimal(line["quantity"]) for line in lines)
+        values["status"] = "dispatched" if done else "partially_dispatched"
+    await _transition(session, row, envelope.actor or "workflow", values, action="dispatch", note=p["number"])
+
+
 def workflow_handlers() -> dict[str, Handler]:
-    return {PROGRESS: on_progress}
+    return {PROGRESS: on_progress, DISPATCHED: on_dispatched}

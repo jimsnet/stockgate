@@ -21,6 +21,7 @@ export type ModuleId =
   | "qc"
   | "consumption"
   | "transfers"
+  | "dispatches"
   | "corrections"
   | "facilities"
   | "purchaseOrders"
@@ -67,6 +68,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "qc", href: "/app/qc", icon: "qc", group: "stock", roles: [...ADMINS, "supervisor", "quality_inspector"], next: "inventory" },
   { id: "inventory", href: "/app/inventory", icon: "inventory", group: "stock", roles: null, next: "inbound" },
   { id: "transfers", href: "/app/transfers", icon: "transfers", group: "stock", roles: [...ADMINS, "supervisor", "operator"] },
+  { id: "dispatches", href: "/app/dispatches", icon: "dispatch", group: "stock", roles: [...ANALYSTS, "operator", "sales", "accounts"] },
   { id: "consumption", href: "/app/consumption", icon: "consumption", group: "stock", roles: [...ADMINS, "supervisor", "operator"] },
   { id: "corrections", href: "/app/corrections", icon: "correction", group: "stock", roles: [...ADMINS, "supervisor", "operator"] },
   { id: "scan", href: "/app/scan", icon: "scan", group: "tools", roles: [...ADMINS, "supervisor", "quality_inspector", "operator"] },

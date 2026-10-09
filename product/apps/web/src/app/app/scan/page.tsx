@@ -8,7 +8,7 @@ import { isUuid, one } from "@/lib/params";
 
 export const generateMetadata = () => moduleMetadata("scan");
 
-const TASKS = new Set(["qc", "pick", "transfer_add", "transfer_confirm"]);
+const TASKS = new Set(["qc", "pick", "dispatch_pick", "transfer_add", "transfer_confirm"]);
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 

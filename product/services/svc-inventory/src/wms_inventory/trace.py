@@ -116,12 +116,30 @@ class OnHand(BaseModel):
     quantity: Qty
 
 
+class Delivery(BaseModel):
+    """Stock of the batch, or of something made from it, dispatched to a customer."""
+
+    stock_item_id: UUID
+    code: str
+    sku_code: str
+    customer_id: UUID
+    customer_code: str
+    customer_name: str
+    customer_order_id: UUID | None
+    customer_order_number: str | None
+    document_id: UUID
+    document_number: str | None
+    quantity: Qty
+    dispatched_at: datetime
+
+
 class TraceOut(BaseModel):
     item: TraceItem
     on_hand: list[OnHand]
     events: list[TraceEvent]  # oldest first
     inputs: list[InputNode]
     used_in: list[UseNode]
+    delivered_to: list[Delivery] = []  # newest first
     truncated: bool  # the chain is longer than what is listed
 
 
@@ -539,11 +557,29 @@ async def trace_stock_item(stock_item_id: UUID, principal: Reader, session: Sess
             {"t": tenant, "i": stock_item_id},
         )
     ).mappings()
+    delivered = (
+        await session.execute(
+            text(
+                "SELECT d.stock_item_id, i.code, k.sku_code, d.customer_id, d.customer_code, "
+                "d.customer_name, d.customer_order_id, d.customer_order_number, d.document_id, "
+                "d.document_number, sum(d.quantity) AS quantity, max(d.dispatched_at) AS dispatched_at "
+                "FROM inventory.dispatch_lines d "
+                "JOIN inventory.stock_items i ON i.tenant_id = d.tenant_id AND i.id = d.stock_item_id "
+                "JOIN inventory.skus k ON k.tenant_id = d.tenant_id AND k.id = d.sku_id "
+                "WHERE d.tenant_id = :t AND d.stock_item_id = ANY(:ids) "
+                "GROUP BY d.stock_item_id, i.code, k.sku_code, d.customer_id, d.customer_code, "
+                "d.customer_name, d.customer_order_id, d.customer_order_number, d.document_id, "
+                "d.document_number ORDER BY dispatched_at DESC LIMIT :n"
+            ),
+            {"t": tenant, "ids": list(forward_seen), "n": MAX_NODES},
+        )
+    ).mappings()
     return TraceOut(
         item=items[stock_item_id],
         on_hand=[OnHand.model_validate(dict(r)) for r in on_hand],
         events=[TraceEvent.model_validate(dict(r)) for r in events],
         inputs=inputs,
         used_in=used_in,
+        delivered_to=[Delivery.model_validate(dict(r)) for r in delivered],
         truncated=back_cut or forward_cut or budget.truncated,
     )

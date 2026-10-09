@@ -259,6 +259,19 @@ class _DocumentTransaction(_Transaction):
         return self
 
 
+class DispatchTransaction(_DocumentTransaction):
+    """QC-passed stock leaving to a customer (a dispatch note). Lines may draw on reservations, as consumption
+    does; each line is recorded against the customer and the customer order for tracing."""
+
+    kind: Literal["dispatch"]
+    customer_id: UUID
+    customer_code: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    customer_name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    customer_order_id: UUID | None = None
+    customer_order_number: DocumentNumber | None = None
+    lines: list[ConsumptionLine] = Lines
+
+
 class TransferOutTransaction(_DocumentTransaction):
     kind: Literal["transfer_out"]
     lines: list[TransferOutLine] = Lines
@@ -277,6 +290,7 @@ TransactionIn = Annotated[
     | SerializeTransaction
     | ReserveTransaction
     | ReleaseTransaction
+    | DispatchTransaction
     | TransferOutTransaction
     | TransferInTransaction,
     Field(discriminator="kind"),

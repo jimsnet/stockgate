@@ -396,7 +396,7 @@ describe("NumberingView", () => {
           return json({ ...(JSON.parse(String(init.body)) as object), version: 2, updated_at: "2026-10-07T10:00:00Z" });
         }
         if (url.includes("workflow/v1/numbering"))
-          return json({ receipt: "RC", inspection: "QC", issue: "IS", production: "PR", transfer: "TR", correction: "SC", version: 1, updated_at: null });
+          return json({ receipt: "RC", inspection: "QC", issue: "IS", production: "PR", transfer: "TR", correction: "SC", dispatch: "DN", version: 1, updated_at: null });
         return json({ pack: "PK", group: "G", unit: "U", lot: "LT", version: 1, updated_at: null });
       }),
     );

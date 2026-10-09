@@ -14,7 +14,9 @@ from .common import Row, Sku
 from .models import (
     MAX_UNITS_PER_LINE,
     AdjustmentTransaction,
+    ConsumptionLine,
     ConsumptionTransaction,
+    DispatchTransaction,
     QcStatus,
     QcTransaction,
     ReceiptLine,
@@ -477,30 +479,72 @@ async def post_qc(posting: Posting, body: QcTransaction) -> None:
 
 async def post_consumption(posting: Posting, body: ConsumptionTransaction) -> None:
     for line in body.lines:
-        item = await posting.item(line.stock_item_id)
-        facility, store = await posting.position(line.facility_id, line.store_id)
-        posting.check_quantity(await posting.catalog.sku(item.sku_id), line.quantity)
-        posting.check_usable(item, store, posting.today)
-        holding = await posting.holding(item.id, facility.id, store.id, "passed")
-        if holding is None or Decimal(holding["quantity"]) == 0:
-            await _explain_unreleased(posting, item, facility.id, store.id)
-        assert holding is not None
-        from_reserved = ZERO
-        if line.reservation_id is not None:
-            reservation = await _reservation(posting, line.reservation_id)
-            if reservation["holding_id"] != holding["id"] or reservation["status"] != "active":
-                raise Conflict("The reservation does not cover this stock", code="RESERVATION_MISMATCH")
-            from_reserved = min(line.quantity, Decimal(str(reservation["open_quantity"])))
-            await _reduce_reservation(posting, reservation, from_reserved, closed_as="consumed")
-        await posting.move(
-            item,
-            facility.id,
-            store.id,
-            "passed",
-            None,
-            line.quantity,
-            "consumption",
-            from_reserved=from_reserved,
+        await _take_passed(posting, line, "consumption")
+
+
+async def _take_passed(posting: Posting, line: ConsumptionLine, ledger_kind: str) -> Item:
+    """QC-passed, usable stock leaves its position, from its reservation first when one is named."""
+    item = await posting.item(line.stock_item_id)
+    facility, store = await posting.position(line.facility_id, line.store_id)
+    posting.check_quantity(await posting.catalog.sku(item.sku_id), line.quantity)
+    posting.check_usable(item, store, posting.today)
+    holding = await posting.holding(item.id, facility.id, store.id, "passed")
+    if holding is None or Decimal(holding["quantity"]) == 0:
+        await _explain_unreleased(posting, item, facility.id, store.id)
+    assert holding is not None
+    from_reserved = ZERO
+    if line.reservation_id is not None:
+        reservation = await _reservation(posting, line.reservation_id)
+        if reservation["holding_id"] != holding["id"] or reservation["status"] != "active":
+            raise Conflict("The reservation does not cover this stock", code="RESERVATION_MISMATCH")
+        from_reserved = min(line.quantity, Decimal(str(reservation["open_quantity"])))
+        await _reduce_reservation(posting, reservation, from_reserved, closed_as="consumed")
+    await posting.move(
+        item,
+        facility.id,
+        store.id,
+        "passed",
+        None,
+        line.quantity,
+        ledger_kind,
+        from_reserved=from_reserved,
+    )
+    return item
+
+
+# --- dispatch ------------------------------------------------------------------------------------------
+
+
+async def post_dispatch(posting: Posting, body: DispatchTransaction) -> None:
+    for line in body.lines:
+        item = await _take_passed(posting, line, "dispatch")
+        await posting.session.execute(
+            text(
+                "INSERT INTO inventory.dispatch_lines (tenant_id, id, transaction_id, stock_item_id, sku_id, "
+                "facility_id, store_id, quantity, customer_id, customer_code, customer_name, "
+                "customer_order_id, customer_order_number, document_type, document_id, document_number, "
+                "dispatched_at) VALUES (:t, :id, :tx, :item, :sku, :f, :s, :q, :c, :cc, :cn, :o, :on, "
+                ":dt, :di, :dn, :at)"
+            ),
+            {
+                "t": posting.tenant,
+                "id": uuid4(),
+                "tx": posting.transaction_id,
+                "item": item.id,
+                "sku": item.sku_id,
+                "f": line.facility_id,
+                "s": line.store_id,
+                "q": line.quantity,
+                "c": body.customer_id,
+                "cc": body.customer_code,
+                "cn": body.customer_name,
+                "o": body.customer_order_id,
+                "on": body.customer_order_number,
+                "dt": body.document_type,
+                "di": body.document_id,
+                "dn": body.document_number,
+                "at": posting.occurred_at,
+            },
         )
 
 

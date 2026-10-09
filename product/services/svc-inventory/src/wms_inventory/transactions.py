@@ -42,6 +42,7 @@ _POST: dict[str, Callable[[Posting, Any], Awaitable[None]]] = {
     "serialize": kinds.post_serialize,
     "reserve": kinds.post_reserve,
     "release": kinds.post_release,
+    "dispatch": kinds.post_dispatch,
     "transfer_out": transfers.post_transfer_out,
     "transfer_in": transfers.post_transfer_in,
 }
@@ -53,6 +54,7 @@ _EVENTS = {
     "serialize": "inventory.units_serialized",
     "reserve": "inventory.stock_reserved",
     "release": "inventory.reservation_released",
+    "dispatch": "inventory.stock_dispatched",
     "transfer_out": "inventory.transfer_shipped",
     "transfer_in": "inventory.transfer_received",
 }

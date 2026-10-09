@@ -40,6 +40,7 @@ DOCUMENTS: dict[str, tuple[str, numbering.Kind | None, str]] = {
     "transfer": ("transfers", "transfer", "TRANSFER_NOT_FOUND"),
     "stock_correction": ("corrections", "correction", "CORRECTION_NOT_FOUND"),
     "customer_order": ("customer_orders", None, "CUSTOMER_ORDER_NOT_FOUND"),
+    "dispatch": ("dispatches", "dispatch", "DISPATCH_NOT_FOUND"),
 }
 
 

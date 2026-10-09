@@ -14,6 +14,7 @@ import { SkuLink } from "../ops/StockLinks";
 import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { useCompany } from "./PrintDoc";
 import { SO_STATUSES, type CommerceSettings, type CustomerOrder, type CustomerOrderSummary, type FulfilmentMode, type OrderStock, type SubAssembly } from "./types";
+import { OrderDispatches } from "./Dispatches";
 import { HistoryList, LineDate, LineInput, LineSelect, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/customer-orders";
@@ -501,6 +502,7 @@ function CustomerOrderDetail({ order, actions, onRefresh, canOperate }: { order:
         </table>
       </div>
       {handedOver ? <SubAssemblies order={order} onRaised={onRefresh} canOperate={canOperate} /> : null}
+      {handedOver ? <OrderDispatches orderId={order.id} orderStatus={order.status} canCreate={canOperate} /> : null}
       <Totals subtotal={order.subtotal} taxes={order.taxes} taxTotal={order.tax_total} total={order.total} currency={order.currency} />
       <HistoryList history={order.history} />
     </DocFrame>

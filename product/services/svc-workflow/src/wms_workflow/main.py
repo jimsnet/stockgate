@@ -10,7 +10,7 @@ from wms_common.consumers import Consumers, ConsumerSpec
 from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
-from . import __version__, customer_orders, purchase_orders
+from . import __version__, customer_orders, dispatches, purchase_orders
 from .corrections import router as corrections_router
 from .insights import router as insights_router
 from .inspections import router as inspections_router
@@ -78,6 +78,7 @@ def create(
             receipts_router,
             purchase_orders.router,
             customer_orders.router,
+            dispatches.router,
             inspections_router,
             issues_router,
             recipes_router,

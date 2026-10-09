@@ -36,6 +36,7 @@ STOCK_EVENTS = (
     "inventory.units_serialized",
     "inventory.stock_reserved",
     "inventory.reservation_released",
+    "inventory.stock_dispatched",
     "inventory.transfer_shipped",
     "inventory.transfer_received",
 )
