@@ -2209,7 +2209,12 @@
       "subtotal": "Taxable value",
       "tax": "Tax",
       "total": "Total",
-      "reviewNote": "Approver's note:"
+      "reviewNote": "Approver's note:",
+      "actors": {
+        "threshold": "Automatically (within the approval limit)",
+        "workflow": "Warehouse",
+        "einvoice": "E-invoice portal"
+      }
     },
     "po": {
       "list": "Purchase orders",
@@ -2714,7 +2719,7 @@
         "on": "Switched on",
         "off": "Switched off",
         "notConfigured": "Not set up",
-        "updated": "changed by {by}, {at}",
+        "updated": "changed by <by></by>, {at}",
         "provider": "Provider",
         "providers": {
           "nic_irp": "NIC IRP (direct)",

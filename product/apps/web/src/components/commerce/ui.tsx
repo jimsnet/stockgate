@@ -1,9 +1,56 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { api } from "@/lib/api";
 import { useDates } from "../ops/data";
 import type { HistoryEntry, TaxPart } from "./types";
+
+/** Actors that are not people: approval below the limit, events from the warehouse, the e-invoice consumer. */
+const SYSTEM_ACTORS: Record<string, string> = { "system:threshold": "threshold", workflow: "workflow", einvoice: "einvoice" };
+
+// Documents record user ids; names are looked up once per id and shared by every <Person> on the page.
+const names = new Map<string, Promise<string | null>>();
+let batch: { ids: Set<string>; done: Promise<Record<string, string>> } | null = null;
+
+function nameOf(id: string): Promise<string | null> {
+  let found = names.get(id);
+  if (found) return found;
+  if (!batch) {
+    const ids = new Set<string>();
+    const done = Promise.resolve().then(() => {
+      batch = null;
+      return api<Record<string, string>>("commerce/v1/people", { query: { id: [...ids] } }).catch(() => ({}));
+    });
+    batch = { ids, done };
+  }
+  batch.ids.add(id);
+  found = batch.done.then((all) => {
+    if (typeof all[id] === "string") return all[id];
+    names.delete(id);
+    return null;
+  });
+  names.set(id, found);
+  return found;
+}
+
+/** A user's name in place of the id a document recorded (the id while unknown). */
+export function Person({ id }: { id: string | null | undefined }) {
+  const t = useTranslations("commerce.doc.actors");
+  const system = id ? SYSTEM_ACTORS[id] : undefined;
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id || system) return;
+    let live = true;
+    void nameOf(id).then((n) => live && setName(n));
+    return () => {
+      live = false;
+    };
+  }, [id, system]);
+  if (!id) return <>—</>;
+  if (system) return <>{t(system as never)}</>;
+  return name ? <span title={id}>{name}</span> : <span className="code">{id.length > 12 ? `${id.slice(0, 8)}…` : id}</span>;
+}
 
 /** Amounts arrive as decimal strings; shown in the document's currency and the user's locale. */
 export function useMoney() {
@@ -118,7 +165,10 @@ export function HistoryList({ history }: { history: HistoryEntry[] }) {
             <strong>{t.has(`actions.${h.action}` as never) ? t(`actions.${h.action}` as never) : h.action}</strong>
             {" → "}
             {ts.has(h.to_status as never) ? ts(h.to_status as never) : h.to_status}
-            <span className="cell-meta"> · {h.actor}</span>
+            <span className="cell-meta">
+              {" · "}
+              <Person id={h.actor} />
+            </span>
             {h.note ? <p className="history-note">{h.note}</p> : null}
           </li>
         ))}

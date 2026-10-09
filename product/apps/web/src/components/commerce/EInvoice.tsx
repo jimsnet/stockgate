@@ -8,7 +8,7 @@ import { Icon } from "../Icon";
 import { useAction, useDates, useLoad } from "../ops/data";
 import { ConfirmButton, ErrorBanner, Facts, Loading } from "../ops/ui";
 import type { DispatchEway, EInvoiceDelivery, EInvoiceSetting, PortalProblem, SalesInvoice } from "./types";
-import { ReasonButton, useMoney } from "./ui";
+import { Person, ReasonButton, useMoney } from "./ui";
 
 const BASE = "commerce/v1";
 const FINAL = new Set(["issued", "partially_paid", "paid"]);
@@ -429,7 +429,12 @@ function SettingForm({
       </h2>
       <p className="field-hint">
         {s.configured ? (s.enabled ? t("settings.on") : t("settings.off")) : t("settings.notConfigured")}
-        {s.updated_by ? ` · ${t("settings.updated", { by: s.updated_by, at: dates.dateTime(s.updated_at) })}` : null}
+        {s.updated_by ? (
+          <>
+            {" · "}
+            {t.rich("settings.updated", { by: () => <Person id={s.updated_by} />, at: dates.dateTime(s.updated_at) })}
+          </>
+        ) : null}
       </p>
       <div className="form-grid form-grid-3">
         <Field label={t("settings.provider")}>
@@ -567,7 +572,7 @@ function DeliveryLog({ refresh }: { refresh: number }) {
                 <tr key={d.id}>
                   <td data-label={t("log.when")}>
                     {dates.dateTime(d.created_at)}
-                    <span className="cell-meta">{d.created_by}</span>
+                    <span className="cell-meta"><Person id={d.created_by} /></span>
                   </td>
                   <td data-label={t("log.kind")}>{t(`log.kinds.${d.kind}`)}</td>
                   <td data-label={t("log.document")}>

@@ -20,6 +20,7 @@ from .helpers import Env, FakePortal, FakeSecrets
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 
 TABLES = [
+    "commerce.people",
     "commerce.einvoice_deliveries",
     "commerce.einvoice_settings",
     "commerce.sales_invoice_lines",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Generic, TypeVar
@@ -13,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstr
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
-from wms_common.context import require_roles
+from wms_common.context import get_session, require_roles
 from wms_common.errors import Conflict, ProblemError
 
 # --- roles -----------------------------------------------------------------------------------------
@@ -28,13 +29,46 @@ ACCOUNTS_ROLES = (*APPROVE_ROLES, "accounts")
 BILL_ROLES = (*APPROVE_ROLES, "purchasing", "accounts")
 READ_ROLES = (*APPROVE_ROLES, "purchasing", "sales", "accounts", "viewer")
 
+
+def display_name(principal: Principal) -> str | None:
+    name = str(principal.claims.get("name") or principal.username or "").strip()[:200]
+    return name or None
+
+
+async def remember(session: AsyncSession, principal: Principal) -> None:
+    """Keep the acting user's current name (documents store only the id); a no-op without one."""
+    name = display_name(principal)
+    if name is None:
+        return
+    await session.execute(
+        text(
+            "INSERT INTO commerce.people (tenant_id, user_id, name) VALUES (:t, :u, :n) "
+            "ON CONFLICT (tenant_id, user_id) DO UPDATE SET name = EXCLUDED.name, updated_at = now() "
+            "WHERE commerce.people.name IS DISTINCT FROM EXCLUDED.name"
+        ),
+        {"t": principal.tenant_id, "u": principal.user_id, "n": name},
+    )
+
+
+def _acting(*roles: str) -> Callable[..., Awaitable[Principal]]:
+    # defaults, not annotations: with postponed annotations FastAPI cannot see the local `allowed`
+    async def dependency(
+        principal: Principal = Depends(require_roles(*roles)),  # noqa: B008
+        session: AsyncSession = Depends(get_session, scope="function"),  # noqa: B008
+    ) -> Principal:
+        await remember(session, principal)
+        return principal
+
+    return dependency
+
+
 Reader = Annotated[Principal, Depends(require_roles(*READ_ROLES))]
-Purchaser = Annotated[Principal, Depends(require_roles(*PURCHASE_ROLES))]
-Seller = Annotated[Principal, Depends(require_roles(*SALES_ROLES))]
-Accountant = Annotated[Principal, Depends(require_roles(*ACCOUNTS_ROLES))]
-BillClerk = Annotated[Principal, Depends(require_roles(*BILL_ROLES))]
-Approver = Annotated[Principal, Depends(require_roles(*APPROVE_ROLES))]
-Admin = Annotated[Principal, Depends(require_roles(*ADMIN_ROLES))]
+Purchaser = Annotated[Principal, Depends(_acting(*PURCHASE_ROLES))]
+Seller = Annotated[Principal, Depends(_acting(*SALES_ROLES))]
+Accountant = Annotated[Principal, Depends(_acting(*ACCOUNTS_ROLES))]
+BillClerk = Annotated[Principal, Depends(_acting(*BILL_ROLES))]
+Approver = Annotated[Principal, Depends(_acting(*APPROVE_ROLES))]
+Admin = Annotated[Principal, Depends(_acting(*ADMIN_ROLES))]
 
 # --- fields ----------------------------------------------------------------------------------------
 

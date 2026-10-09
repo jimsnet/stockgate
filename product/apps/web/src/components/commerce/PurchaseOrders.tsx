@@ -13,7 +13,7 @@ import { LineEditor, newLine, type LineBase } from "../ops/LineEditor";
 import { SkuLink } from "../ops/StockLinks";
 import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { PO_STATUSES, type CommerceSettings, type PurchaseOrder, type PurchaseOrderSummary } from "./types";
-import { HistoryList, LineDate, LineInput, LineSelect, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
+import { HistoryList, LineDate, LineInput, LineSelect, Person, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/purchase-orders";
 const QTY = /^\d{1,12}(\.\d{1,6})?$/;
@@ -440,7 +440,7 @@ function PurchaseOrderDetail({ order, actions }: { order: PurchaseOrder; actions
           [t("paymentTerms"), t("days", { days: order.payment_terms_days })],
           [t("place"), order.place ? t(`places.${order.place}`) : "—"],
           [t("supplierRef"), order.supplier_ref ?? "—"],
-          [t("approvedBy"), order.approved_by ? `${order.approved_by} · ${dates.dateTime(order.approved_at)}` : "—"],
+          [t("approvedBy"), order.approved_by ? <span key="a"><Person id={order.approved_by} /> · {dates.dateTime(order.approved_at)}</span> : "—"],
           [t("tolerance"), `${order.over_receipt_tolerance_pct} %`],
           [t("notes"), order.notes ?? "—"],
         ]}

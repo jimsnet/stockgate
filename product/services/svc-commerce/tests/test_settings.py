@@ -53,3 +53,16 @@ async def test_profile_follows_platform(env: Env) -> None:
         },
     )
     assert ok(await env.get("/profile", env.viewer))["country"] == "AE"
+
+
+async def test_acting_users_names_are_kept(env: Env) -> None:
+    ok(await env.put("/settings", {"po_approval_threshold": "10"}, env.admin))
+    assert ok(await env.get("/people", env.viewer, id=["admin-1", "nobody"])) == {
+        "admin-1": "operator@example.com"
+    }
+
+    token = env.keys.token(roles=["tenant_admin"], facility_scopes=["*"], sub="admin-1", name="Asha Rao")
+    ok(await env.put("/settings", {"po_approval_threshold": "20"}, {"Authorization": f"Bearer {token}"}))
+    assert ok(await env.get("/people", env.viewer, id="admin-1")) == {"admin-1": "Asha Rao"}
+
+    problem(await env.get("/people", env.viewer), 422, "VALIDATION_ERROR")

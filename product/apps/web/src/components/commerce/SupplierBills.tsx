@@ -12,7 +12,7 @@ import { DocList } from "../ops/DocList";
 import { SkuLink } from "../ops/StockLinks";
 import { ConfirmButton, ErrorBanner, Facts, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { BILL_STATUSES, type Bill, type BillSummary, type CommerceSettings, type PurchaseOrder, type PurchaseOrderSummary } from "./types";
-import { HistoryList, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
+import { HistoryList, Person, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/supplier-bills";
 const ORDERS = "commerce/v1/purchase-orders";
@@ -491,7 +491,7 @@ function BillDetail({ bill, actions }: { bill: Bill; actions: React.ReactNode })
           [t("dueDate"), dates.date(bill.due_date)],
           [tp("currency"), bill.exchange_rate === "1" ? bill.currency : `${bill.currency} × ${bill.exchange_rate}`],
           [t("tolerance"), `${bill.price_tolerance_pct} %`],
-          [t("approvedBy"), bill.approved_by ? `${bill.approved_by} · ${dates.dateTime(bill.approved_at)}` : "—"],
+          [t("approvedBy"), bill.approved_by ? <span key="a"><Person id={bill.approved_by} /> · {dates.dateTime(bill.approved_at)}</span> : "—"],
           [t("overrideReason"), bill.override_reason ?? "—"],
           [t("paid"), money(bill.paid_amount, bill.currency)],
           [t("outstanding"), money(bill.outstanding, bill.currency)],

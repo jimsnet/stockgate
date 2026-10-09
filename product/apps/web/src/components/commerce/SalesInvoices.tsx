@@ -16,7 +16,7 @@ import { QrSvg } from "../print/QrSvg";
 import { EInvoicePanel } from "./EInvoice";
 import { PartyBlock, PrintFrame, useCompany } from "./PrintDoc";
 import { INVOICE_STATUSES, type InvoiceableDispatch, type SalesInvoice, type SalesInvoiceSummary } from "./types";
-import { HistoryList, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
+import { HistoryList, Person, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/sales-invoices";
 const OPEN = "commerce/v1/invoiceable-dispatches";
@@ -370,7 +370,7 @@ function InvoiceDetail({ invoice, onChange, canWrite }: { invoice: SalesInvoice;
           [t("place"), invoice.place ? `${t(`places.${invoice.place}`)}${invoice.supply_region ? ` · ${invoice.supply_region}` : ""}` : "—"],
           [tp("currency"), invoice.exchange_rate === "1" ? c : `${c} × ${invoice.exchange_rate}`],
           [t("einvoice"), <EInvoiceFact key="e" invoice={invoice} />],
-          [t("issuedBy"), invoice.issued_by ? `${invoice.issued_by} · ${dates.dateTime(invoice.issued_at)}` : "—"],
+          [t("issuedBy"), invoice.issued_by ? <span key="by"><Person id={invoice.issued_by} /> · {dates.dateTime(invoice.issued_at)}</span> : "—"],
           [t("paid"), money(invoice.paid_amount, c)],
           [t("outstanding"), money(invoice.outstanding, c)],
         ]}

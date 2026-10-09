@@ -493,6 +493,7 @@ it (§ tax below) and returns per-component tax and totals.
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/profile` | Legal name, country (tax regime) and base currency |
+| GET | `/people?id=` | Names for up to 200 user ids that documents record (`created_by`, `approved_by`, history `actor`); unknown ids are left out. Commerce keeps the name from the token of everyone who acts (`commerce.people`) |
 | GET / PUT | `/settings` | Commerce controls (see the table below), document prefixes and per-facility invoice prefixes (`PREFIX_DUPLICATE`) |
 | GET / PUT | `/tax/regime` | The tenant's regime (seeded from the country pack on first read): categories with dated rates, components, regions / rename it or change invoice rounding |
 | POST / PATCH | `/tax/categories`, `/tax/categories/{code}` | Add a category with its first rate (`TAX_CATEGORY_TAKEN`) / rename or (de)activate |

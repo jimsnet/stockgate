@@ -16,7 +16,7 @@ import { useCompany } from "./PrintDoc";
 import { SO_STATUSES, type CommerceSettings, type CustomerOrder, type CustomerOrderSummary, type FulfilmentMode, type OrderStock, type SubAssembly } from "./types";
 import { OrderDispatches } from "./Dispatches";
 import { OrderInvoices } from "./SalesInvoices";
-import { HistoryList, LineDate, LineInput, LineSelect, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
+import { HistoryList, LineDate, LineInput, LineSelect, Person, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/customer-orders";
 const STOCK = "workflow/v1/customer-orders";
@@ -434,7 +434,7 @@ function CustomerOrderDetail({ order, actions, onRefresh, canOperate, canInvoice
           [tp("place"), order.place ? tp(`places.${order.place}`) : "—"],
           [t("customerRef"), order.customer_ref ?? "—"],
           [t("credit"), order.credit ? <CreditFact key="credit" order={order} /> : "—"],
-          [tp("approvedBy"), order.approved_by ? `${order.approved_by} · ${dates.dateTime(order.approved_at)}` : "—"],
+          [tp("approvedBy"), order.approved_by ? <span key="a"><Person id={order.approved_by} /> · {dates.dateTime(order.approved_at)}</span> : "—"],
           [tp("notes"), order.notes ?? "—"],
         ]}
       />

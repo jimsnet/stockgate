@@ -11,7 +11,7 @@ import { DocList } from "../ops/DocList";
 import { ErrorBanner, Facts, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { useCompany } from "./PrintDoc";
 import { PAYMENT_METHODS, type AgeingRow, type BillSummary, type OpenDocument, type Payment, type PaymentDirection, type PaymentSummary, type SalesInvoiceSummary } from "./types";
-import { HistoryList, ReasonButton, ReviewNote, useMoney } from "./ui";
+import { HistoryList, Person, ReasonButton, ReviewNote, useMoney } from "./ui";
 
 const BASE = "commerce/v1/payments";
 const AMOUNT = /^\d{1,16}(\.\d{1,2})?$/;
@@ -507,7 +507,7 @@ function PaymentDetail({ payment, onChange, canWrite }: { payment: Payment; onCh
                   </td>
                   <td className="num">{money(a.amount, payment.currency)}</td>
                   <td>
-                    {dates.dateTime(a.created_at)} <span className="cell-meta">{a.created_by}</span>
+                    {dates.dateTime(a.created_at)} <span className="cell-meta"><Person id={a.created_by} /></span>
                   </td>
                 </tr>
               ))}

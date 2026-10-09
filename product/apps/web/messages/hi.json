@@ -2209,7 +2209,12 @@
       "subtotal": "कर योग्य मूल्य",
       "tax": "कर",
       "total": "कुल",
-      "reviewNote": "अनुमोदक की टिप्पणी:"
+      "reviewNote": "अनुमोदक की टिप्पणी:",
+      "actors": {
+        "threshold": "स्वचालित (अनुमोदन सीमा के भीतर)",
+        "workflow": "गोदाम",
+        "einvoice": "ई-इनवॉइस पोर्टल"
+      }
     },
     "po": {
       "list": "क्रय आदेश",
@@ -2714,7 +2719,7 @@
         "on": "चालू",
         "off": "बंद",
         "notConfigured": "सेट नहीं",
-        "updated": "{by} ने बदला, {at}",
+        "updated": "<by></by> ने बदला, {at}",
         "provider": "प्रदाता",
         "providers": {
           "nic_irp": "NIC IRP (सीधे)",
