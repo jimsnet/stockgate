@@ -362,6 +362,12 @@ may be repeated (up to 50); each means that facility and everything below it.
 | POST | `/corrections/{id}/approve` | Supervisors and admins, not one's own unless the tenant allows it (`SELF_APPROVAL`): `submitted → posting → posted` (202; inventory `adjustment` with `delta = counted − expected` and `expected` per line, reason `SC-… <reason>: <notes>`). If inventory refuses (e.g. `STOCK_CHANGED`), the correction returns to `submitted` with `last_error` |
 | POST | `/corrections/{id}/reject` | Supervisors and admins: `submitted → rejected`, body `{note}` (shown to the author) |
 | POST | `/corrections/{id}/cancel` | From `draft` or `submitted` |
+| POST / GET | `/dispatches` | Create a draft delivery note for a started customer order (`customer_order_id`, `facility_id`, `store_id`, lines `{order line, quantity}` within what the line has open) / list (`status`, `customer_order_id`, `facility_id`, `q`) |
+| GET / PUT | `/dispatches/{id}` | Read (lines, allotted stock, what left) / replace while `draft` |
+| PUT | `/dispatches/{id}/transport` | Mode, vehicle, transporter (and GSTIN), distance; until dispatched (used on the e-way bill) |
+| POST | `/dispatches/{id}/reserve` | `draft → reserving → ready` (inventory `reserve`, FEFO); pick by scanning (`POST /scan/dispatch-pick` with `dispatch_id`) |
+| POST | `/dispatches/{id}/dispatch` | `ready → dispatching → dispatched` (202; inventory `dispatch`: the stock leaves); publishes `workflow.dispatch_posted` |
+| POST | `/dispatches/{id}/cancel` | `draft` → `cancelled`; `ready` → `releasing → cancelled` |
 | POST | `/cycle-counts` … | Later (scheduled cycle counts) |
 
 **Transfer routes.** A route selects source and destination by store kind, store and/or facility subtree
@@ -467,6 +473,103 @@ Reason codes: `damaged`, `expired`, `wrong_item`, `contaminated`, `quantity_mism
 `other`. With `qc_by_other_user` (default on), whoever posted the stock may not decide on it
 (`403 QC_BY_OTHER_USER`). Scanning decisions: `POST /scan/qc` (§5b).
 
+## 6c. Commerce APIs
+
+Served by `svc-commerce` under `/api/commerce/v1` (R1-09 to R1-15). Commerce owns orders, bills, invoices,
+payments and tax; it never changes stock. It learns about receipts, QC, production and dispatches from
+`wms.workflow.events`, and keeps copies of the catalog and the tenant profile from their topics.
+
+**Roles.** Read: admins, supervisor, purchasing, sales, accounts and viewer. Purchase orders: purchasing;
+customer orders: sales; supplier bills: purchasing and accounts; payments, invoices, exports and e-invoice:
+accounts. Admins and supervisor may do all of these and approve; nobody approves their own document unless
+the tenant allows it (`SELF_APPROVAL`). Documents are limited to the caller's facility scope. Every change
+takes an optional `If-Match`; responses carry `ETag`; lists take `sort`, `filter`, `limit`, `offset`. Every
+document keeps a history (who, when, action, note), returned with it.
+
+**Money.** Amounts are decimals in the document currency with an `exchange_rate` to the base currency
+(`EXCHANGE_RATE_REQUIRED` for a foreign currency). Each line carries `tax_category`; the server prices and taxes
+it (§ tax below) and returns per-component tax and totals.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/profile` | Legal name, country (tax regime) and base currency |
+| GET / PUT | `/settings` | Commerce controls (see the table below), document prefixes and per-facility invoice prefixes (`PREFIX_DUPLICATE`) |
+| GET / PUT | `/tax/regime` | The tenant's regime (seeded from the country pack on first read): categories with dated rates, components, regions / rename it or change invoice rounding |
+| POST / PATCH | `/tax/categories`, `/tax/categories/{code}` | Add a category with its first rate (`TAX_CATEGORY_TAKEN`) / rename or (de)activate |
+| POST | `/tax/categories/{code}/rates` | A new rate from a date on (`TAX_RATE_OVERLAP`) |
+| PATCH | `/tax/rates/{id}` | Deactivate or reactivate a rate entered by mistake |
+| PUT | `/tax/components`, `/tax/regions` | Replace how rates split by place of supply (`TAX_SHARES_INVALID`: shares of a rule must add to 100 %) / the regions (states) |
+| GET | `/tax/preview` | The tax on an amount for a category between two regions on a date |
+| POST / GET | `/purchase-orders` | Create a draft (supplier, facility, currency, expected date, lines `{sku_id, quantity, unit_price, tax_category}`) / list |
+| GET / PUT | `/purchase-orders/{id}` | Read (lines with received, accepted, rejected and billed quantities; history) / replace while `draft` |
+| POST | `/purchase-orders/{id}/submit` | `draft → submitted`, or straight to `approved` at or below `po_approval_threshold` |
+| POST | `/purchase-orders/{id}/withdraw`, `/reject` | Author / approver: back to `draft` (reject needs a note) |
+| POST | `/purchase-orders/{id}/approve`, `/send` | `submitted → approved`; `approved → sent` |
+| POST | `/purchase-orders/{id}/cancel` | Before anything arrived (`ORDER_HAS_RECEIPTS`) |
+| POST | `/purchase-orders/{id}/short-close` | Close an order whose rest will not come |
+| POST / GET | `/supplier-bills` | Enter a supplier's invoice against a purchase order (`PURCHASE_ORDER_NOT_BILLABLE`, `DUPLICATE_SUPPLIER_INVOICE`) / list |
+| GET / PUT | `/supplier-bills/{id}` | Read (lines, match per line, payments) / replace while `draft` |
+| POST | `/supplier-bills/{id}/match` | Three-way match: `draft → matched` or `exception` (each line says why: price beyond `price_tolerance_pct`, quantity above accepted less billed, tax category differs) |
+| POST | `/supplier-bills/{id}/reopen` | `matched`/`exception → draft` |
+| POST | `/supplier-bills/{id}/approve` | `matched → approved`; an `exception` needs `reason` (`REASON_REQUIRED`); `BILL_MATCH_CHANGED` when the order moved since matching |
+| POST | `/supplier-bills/{id}/cancel` | Without payments (`BILL_HAS_PAYMENTS`) |
+| POST / GET | `/payments` | Record a payment (`direction` out\|in, party, date, method, amount, currency, reference, `allocations [{document_type, document_id, amount}]`) / list |
+| GET | `/payments/{id}` | A payment with its allocations and what is on account |
+| POST | `/payments/{id}/allocate` | Allocate what is left (`OVER_ALLOCATED`, `ALLOCATION_EXCEEDS_BALANCE`, `ALLOCATION_PARTY_MISMATCH`, `ALLOCATION_CURRENCY_MISMATCH`, `DOCUMENT_NOT_PAYABLE`) |
+| POST | `/payments/{id}/cancel` | Release its allocations |
+| GET | `/payments/ageing` | What is owed per party by days past due (`direction`, `as_of`): not due, 1–30, 31–60, 61–90, over 90, and what is on account |
+| POST / GET | `/customer-orders` | Create a draft (customer, facility, currency, requested date, lines `{sku_id, quantity, unit_price, tax_category, mode from_stock\|make}`) / list |
+| GET / PUT | `/customer-orders/{id}` | Read (lines with reserved, made, dispatched, invoiced; production issues; history) / replace while `draft` |
+| POST | `/customer-orders/{id}/confirm` | Price, tax and credit check: `draft → confirmed`, or `submitted` when the tenant wants approval or the customer's exposure would pass their credit limit (the answer says why) |
+| POST | `/customer-orders/{id}/withdraw`, `/approve`, `/reject` | As for purchase orders |
+| POST | `/customer-orders/{id}/start` | `confirmed → in_progress`: workflow reserves `from_stock` lines and raises production issues from the active recipe for `make` lines (only semi-finished and finished SKUs are made, `NOT_MADE`) |
+| POST | `/customer-orders/{id}/cancel` | Until something is dispatched (`ORDER_HAS_DISPATCHES`); workflow gives the stock back |
+| GET | `/invoiceable-dispatches` | Posted dispatches with goods still to invoice (`customer_id`, `facility_id`) |
+| POST / GET | `/sales-invoices` | Draft an invoice for up to 50 dispatches of one customer, facility and currency (`INVOICE_MIXED_CUSTOMERS`, `…_FACILITIES`, `…_CURRENCIES`, `NOTHING_TO_INVOICE`) / list |
+| GET / PUT | `/sales-invoices/{id}` | Read (lines, tax, payments, e-invoice state, history) / redo a draft |
+| POST | `/sales-invoices/{id}/issue` | Number (`INV/<fy>/<n>` per facility) and freeze; `INVOICE_OVER_DISPATCH` if someone else billed the goods first. B2B invoices of a registered seller then go to e-invoicing |
+| POST | `/sales-invoices/{id}/cancel` | A draft anytime; an issued one without payments (`INVOICE_HAS_PAYMENTS`) and without a registered IRN (`EINVOICE_REGISTERED`) |
+| GET | `/exports/invoices.csv`, `/exports/bills.csv`, `/exports/payments.csv` | Accounting exports for a date range (`from`, `to`, at most 366 days, `RANGE_TOO_LONG`) |
+| GET | `/exports/gstr1.csv` | GSTR-1 style summary for the same range: one CSV whose `section` column is `b2b` (invoices by rate), `b2cs` (totals by place of supply and rate) or `hsn` (HSN summary) |
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `po_approval_threshold` | `0` | Purchase orders above this total (base currency) need an approver; 0 = all |
+| `over_receipt_tolerance_pct` | `0` | How much more than ordered a receipt may bring in |
+| `price_tolerance_pct` | `0` | How far a bill's unit price may be above the order's and still match |
+| `order_approval_required` | `false` | Every customer order waits for an approver, not only those over the credit limit |
+| `allow_self_approval` | `false` | The author of a purchase order, bill or customer order may approve it |
+| `default_payment_terms_days` | `30` | Due date when the party has no terms |
+| `fiscal_year_start_month` | `4` | Start of the financial year (invoice series restart) |
+
+**E-invoice and e-way bill (India).** Off until an administrator configures a GSTIN. Credentials are kept only
+in OpenBao (`secret/wms/<env>/einvoice/<tenant>`, put there by operations); the API reports whether they
+are present but never accepts or returns them. Registering an invoice and making e-way bills is done by a
+consumer of `wms.commerce.commands`, so issuing an invoice never waits for the portal.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/einvoice/settings` | Accounts: per facility GSTIN, the saved settings and whether credentials are present |
+| PUT | `/einvoice/settings/{gstin}` | Admins, `If-Match`: `{provider nic_irp\|gsp, gsp_name?, mode sandbox\|production, api_base_url?, enabled, eway_enabled, eway_threshold}` (`UNKNOWN_GSTIN`, `EINVOICE_NO_URL`, `EINVOICE_NO_CREDENTIALS` when switching on without credentials, `EWAY_NEEDS_IRN`) |
+| POST | `/einvoice/settings/{gstin}/test` | Admins: authenticate with the portal; `{ok, error, duration_ms}`, logged as a `test` delivery |
+| GET | `/einvoice/deliveries` | Every portal call, newest first (`kind`, `status`, `document_id`) |
+| GET | `/sales-invoices/{id}/irp-json` | The invoice in the IRP schema as a download (`EINVOICE_INVALID` with `extras.problems`, e.g. a missing HSN or PIN code) |
+| POST | `/sales-invoices/{id}/irn` | Enter an IRN registered on the portal by hand: `{irn (64 hex), ack_no, ack_date, signed_qr?}` (`EINVOICE_NOT_EXPECTED`, `IRN_IN_USE`) |
+| POST | `/sales-invoices/{id}/einvoice/retry` | Send a `failed` invoice again (`EINVOICE_OFF`) |
+| POST | `/sales-invoices/{id}/irn-cancelled` | Record that the IRN was cancelled on the portal, within 24 hours of acknowledgement (`EINVOICE_NOT_REGISTERED`, `IRN_CANCEL_WINDOW`) |
+| GET | `/dispatches/{id}/eway` | A posted dispatch's goods value and e-way bill state |
+| POST | `/dispatches/{id}/eway-bill` | Enter an e-way bill made on the portal: `{eway_bill_no (12 digits), eway_bill_date, valid_until?}` (`EWAY_EXISTS`) |
+| POST | `/dispatches/{id}/eway-bill/retry` | Ask the portal again (`EWAY_NOT_READY` until the invoice has an IRN) |
+
+Portal failures are kept on the document as `{code, message, retryable}`: `EINVOICE_UNREACHABLE`,
+`EINVOICE_BAD_ANSWER`, `EINVOICE_BAD_KEY`, `DUPLICATE_IRN`, `EWAY_INVALID`, the portal's own error codes,
+and `EINVOICE_UNAVAILABLE` once retries are exhausted (dead letter).
+
+**Other error codes.** `INVALID_STATUS`, `NO_LINES`, `DUPLICATE_SKU`, `PRICE_REQUIRED`, `QUANTITY_PRECISION`,
+`PLACE_OF_SUPPLY_UNKNOWN` (an address has no region), `TAX_CATEGORY_UNKNOWN`, `TAX_CATEGORY_MISSING`,
+`TAX_RATE_MISSING` (no rate on the document date), `PO_LINE_NOT_FOUND`, `PO_LINE_REPEATED`, `ROLE_NOT_ALLOWED`,
+`*_NOT_FOUND`, `*_INACTIVE`, `VERSION_MISMATCH`.
+
 ## 7. Auth-facing (Keycloak)
 
 Not custom login APIs. Web uses OIDC Authorization Code + PKCE.
@@ -496,7 +599,14 @@ App may expose:
 | `workflow.document_status_changed` | A receipt, inspection, issue or transfer changed status: `{document_type, id, number, status, previous_status}` |
 | `inventory.adjusted` | Stock correction (cycle count or supervisor) |
 | `platform.branding_updated` | Branding change |
-| `catalog.<aggregate>_created` / `catalog.<aggregate>_updated` | Facility, store, store_kind, department, uom or sku changed (topic `wms.catalog.events`). Payload is the full record plus `changed` (field names) on updates, so consumers can keep a local copy without calling back |
+| `commerce.purchase_order_changed` | A purchase order was created or changed (topic `wms.commerce.events`); workflow keeps a copy so receipts can name its lines |
+| `workflow.po_line_progress` | Received, accepted and rejected quantity per purchase order line, after a receipt posts or QC completes |
+| `commerce.customer_order_changed` | A customer order started, changed or was cancelled; workflow reserves stock and raises production issues |
+| `workflow.customer_order_progress` | Reserved and made quantity per customer order line |
+| `workflow.dispatch_posted` | A dispatch left: its lines and quantities, so commerce can mark the order dispatched and invoice it |
+| `commerce.document_status_changed` | A purchase order, bill, payment, customer order or invoice changed status |
+| `commerce.einvoice_requested` / `commerce.ewaybill_requested` | Commands (topic `wms.commerce.commands`, consumed by commerce itself): register an invoice / make an e-way bill on the portal |
+| `catalog.<aggregate>_created` / `catalog.<aggregate>_updated` | Facility, store, store_kind, department, uom, sku, supplier or customer changed (topic `wms.catalog.events`). Payload is the full record plus `changed` (field names) on updates, so consumers can keep a local copy without calling back |
 
 Outbox table per service; worker/relay publishes to **Apache Kafka** topics. Consumers (notification, projections, integrations) process idempotently. See [ADR-008](../adr/008-kafka-decoupling.md).
 

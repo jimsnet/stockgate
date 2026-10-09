@@ -1,6 +1,6 @@
 # Tracking status
 
-**Last updated:** 2026-10-08  
+**Last updated:** 2026-10-09  
 **Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights added; notifications and the release tasks remain, see §3.1)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
@@ -48,7 +48,8 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 ### R1 scope freeze (draft)
 
 **In:** Single-tenant multi-warehouse; QC gate; block+suffix QR; camera scan; offline scan queue; full EN/HI/AR; Compose local+server; Keycloak; OpenBao volume; single-node Kafka; one Postgres multi-schema; Poetry; GHA; images as `release/images/*.tar.gz`; hosts localhost + stockgate.flagestrator.com; seed Stockgate/Flagestrator.  
-**Out (R2 unless changed):** Helm/K8s, remote registry, multi-tenant SaaS, ZPL printers (PDF/PNG OK).
+**Out (R2 unless changed):** Helm/K8s, remote registry, multi-tenant SaaS, ZPL printers (PDF/PNG OK).  
+**Added 2026-10-09 (orders):** purchase orders, supplier bills with three-way match, payments made and received, customer orders (from stock or made to order), dispatch, sales invoices with GST, exports, e-invoice and e-way bill (switched off until configured). Credit notes stay R2. See [decisions-2026-10-09-orders.md](decisions-2026-10-09-orders.md).
 
 ### 3.1 Remaining for R1 (review of 2026-10-08)
 
@@ -64,6 +65,13 @@ Suggested order: R1-01, R1-02, R1-03 and R1-04, R1-05, then the release tasks.
 | R1-06 | Facility and store codes beyond the first 200 | Gap | Todo | Lists look up the first 200 of each; larger tenants see "…" |
 | R1-07 | "Resend catalog" admin action | Gap | Todo | Copies in inventory and workflow recover only through the compacted topic |
 | R1-08 | Clean-up of orphaned branding images | Gap | Todo | An upload whose database write fails leaves the object in the bucket |
+| R1-09 | Commerce service, customers and tax engine | Feature | Done (2026-10-09) | New `svc-commerce` (schema `commerce`, `/api/commerce/v1`, outbox and inbox, catalog copy, numbering), roles `purchasing`, `sales`, `accounts`, Orders menu. Customers master; tax and address fields on suppliers, SKUs and facilities; tenant country and base currency; data-driven tax engine seeded with India GST; Administration > Tax |
+| R1-10 | Purchase orders | Feature | Done (2026-10-09) | `PO-…` with approval above a threshold, print; receipts name PO lines (over-receipt tolerance); received, accepted and rejected quantities from receipt and QC events |
+| R1-11 | Supplier bills and payments made | Feature | Done (2026-10-09) | `BILL-…` with three-way match and approved exceptions; payments with allocation, on-account balance and ageing |
+| R1-12 | Customer orders | Feature | Done (2026-10-09) | `SO-…` with price, tax and credit check; `from_stock` lines reserved, `make` lines raise production issues from the recipe (output linked back, sub-assembly shortages listed) |
+| R1-13 | Dispatch | Feature | Done (2026-10-09) | Delivery note `DN-…` in workflow, new inventory `dispatch` kind (QC-passed stock only), pick by scan, print |
+| R1-14 | Sales invoices, payments received and exports | Feature | Done (2026-10-09) | `INV/<fy>/<n>` per facility from posted dispatches, place-of-supply tax, print with amount in words, payments received, CSV and GSTR-1-style exports |
+| R1-15 | GST e-invoice and e-way bill | Feature | Done (2026-10-09) | Off until an admin configures a GSTIN (Administration > Integrations); credentials only in OpenBao. Off: IRP JSON download and IRN / e-way bill entered by hand. On: outbox command, commerce consumer, NIC IRP or GSP, delivery log, dead letter. Real portal calls not yet tried (needs sandbox credentials) |
 | P2-T02 | E2E Playwright J1–J7 | Release | Todo | No Playwright set-up yet; every journey so far checked by hand in the browser |
 | P2-T04 | Telemetry on/off verification | Release | Todo | Verified by hand in P1-I05; not recorded as a test |
 | P2-T05 | R1 acceptance checklist on staging | Release | Todo | Needs a staging host |
@@ -80,7 +88,7 @@ Suggested order: R1-01, R1-02, R1-03 and R1-04, R1-05, then the release tasks.
 | B1 | ~~Q8 unanswered~~ | 2026-10-05 | **Resolved: C′** |
 | B2 | ~~Design sign-off checklist unchecked~~ | 2026-10-05 | **Resolved:** P0-03 signed off 2026-10-05 |
 | B3 | ~~Phase 1 not authorized (by policy Q20)~~ | 2026-10-05 | **Resolved:** P0-06 authorized 2026-10-05 |
-| B4 | R1 scope freeze (P0-04) still a draft | 2026-10-05 | Owner confirms §3 "R1 scope freeze", including the additions since (recipes, wastage, traceability, Insights) |
+| B4 | R1 scope freeze (P0-04) still a draft | 2026-10-05 | Owner confirms §3 "R1 scope freeze", including the additions since (recipes, wastage, traceability, Insights). **Lifted for orders (2026-10-09):** the owner added orders, invoicing and tax to R1 (R1-09 to R1-15); the rest of the freeze still needs confirming |
 | B5 | CI workflow never run (no git remote) | 2026-10-06 | Owner provides a remote; first run may need runner fixes |
 
 ---
@@ -116,7 +124,9 @@ Suggested order: R1-01, R1-02, R1-03 and R1-04, R1-05, then the release tasks.
 | Q23 | Offline scan R1 | Yes | 2026-10-05 | Owner |
 | Q27 | OpenBao unseal custody (R1, single host) | Keep shares in the host key file with automatic unseal; operator backs them up offline; revisit before multi-site | 2026-10-06 | Owner |
 
-Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
+| O1–O20 | Orders, invoicing and tax | Separate `svc-commerce`; data-driven tax engine (India GST seed); invoice series per facility and financial year; e-invoice and e-way bill built but off until configured, credentials only in OpenBao; credit notes R2 | 2026-10-09 | Owner (plan) |
+
+Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md); orders: [decisions-2026-10-09-orders.md](decisions-2026-10-09-orders.md).
 
 ---
 
@@ -133,6 +143,17 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-09 (orders, invoicing and tax: R1-09 to R1-15)
+
+- **Scope:** orders added to R1 (B4 lifted for orders); decisions O1–O20 in [decisions-2026-10-09-orders.md](decisions-2026-10-09-orders.md); design in 04-domain-model §2.6 and §3.7–3.9 and 06-api-design §6c.
+- **New service `svc-commerce`** (28347a3, 24ddc37): schema `commerce`, gateway route, topics `wms.commerce.events` and `wms.commerce.commands`, `migrate-commerce`; roles `purchasing`, `sales`, `accounts`; Orders menu. Customers master; GSTIN, address and region on suppliers and facilities; tax category and HSN on SKUs; tenant country and base currency. Tax engine with dated rates and components, seeded with India GST; Administration > Tax.
+- **Purchase to pay** (48e7773, 2111687): purchase orders with approval and print; receipts name PO lines and refuse over-receipt beyond the tolerance; QC results flow back as accepted and rejected quantities. Supplier bills match three ways (exceptions approved with a reason); payments made are allocated across bills, with ageing.
+- **Order to cash** (2730008, f796086, eff4896): customer orders with credit check, reservation for stock lines and production issues for make lines; dispatch (`DN-…`) as a workflow document with a new inventory `dispatch` kind and pick by scan; sales invoices from dispatches (`INV/2627/00001`, per facility), payments received, CSV and GSTR-1-style exports.
+- **E-invoice and e-way bill** (e899b83): Administration > Integrations per GSTIN (provider, mode, e-way threshold, Test connection, delivery log). Off by default: download the IRP JSON (it lists what is missing, e.g. HSN or PIN code), enter the IRN and the e-way bill by hand, record an IRN cancelled on the portal within 24 hours. On: a commerce consumer registers invoices and makes e-way bills from the IRN, with retries and a dead letter. Credentials only in OpenBao (`secret/wms/<env>/einvoice/<tenant>`).
+- **Checked in the browser:** each step end to end as admin; Integrations refuses switching on without credentials; the invoice panel lists the IRP problems of the demo invoice.
+- **Not done yet:** a run against the NIC sandbox (needs credentials); credit notes (R2).
+- **Checks:** commerce 43 tests, web 269; ruff and mypy clean.
 
 ### 2026-10-08 (wastage, Insights, review of what is left)
 
@@ -341,3 +362,4 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md).
 - [Implementation plan](implementation-plan.md)  
 - [Tasks list](tasks-list.md)  
 - [Decisions](decisions-2026-10-05.md)
+- [Decisions: orders, invoicing and tax](decisions-2026-10-09-orders.md)

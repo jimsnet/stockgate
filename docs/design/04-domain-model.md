@@ -7,7 +7,8 @@
 | **Platform** | Tenant, branding, locale, feature flags |
 | **Catalog** | Facilities (physical locations), **Stores** (custody/ownership units), SKUs, UoM, categories, QR/QC policies |
 | **Inventory** | Stock balances, lots, serials/packs, reservations, allocation, ledger, QC hold |
-| **Workflow** | Documents: receipt, QC inspection, issue, transfer, cycle count |
+| **Workflow** | Documents: receipt, QC inspection, issue, transfer, stock correction, dispatch |
+| **Commerce** | Purchase orders, supplier bills, payments, customer orders, sales invoices, tax, e-invoice and e-way bill (`svc-commerce`) |
 | **Identity** | Users, roles, warehouse scopes (Keycloak + app profile) |
 | **QR** | Block and item identity minting, resolution, scan actions, label payloads |
 
@@ -152,6 +153,13 @@ A transfer can only be created along an enabled route that matches its source an
 **CycleCountSession**  
 Status, facility scope, lines counted vs system qty, variance adjustments (approved).
 
+**Dispatch** (delivery note, `DN-…`)  
+Header: customer_order_id, facility_id, store_id, transport (mode, vehicle, transporter, distance), status.  
+Lines: order line, sku, quantity; allotted stock items (FEFO) and what actually left.  
+Statuses: `draft` → `reserving` → `ready` → `dispatching` → `dispatched`; `releasing` → `cancelled` before it leaves.  
+Dispatching posts the inventory `dispatch` transaction (stock leaves the tenant; picking is by scan). Only goods of a
+confirmed customer order are dispatched, never more than the order line still has open.
+
 ### 2.5 QR
 
 **QrIdentity**  
@@ -178,6 +186,84 @@ When a set/block of size **N** requires individual item QR codes:
 4. Optionally also mint one `block` QR linked to the Pack with `block_size = N`.
 
 Example: set of 3 → QR codes for `ITEM-10042-1`, `ITEM-10042-2`, `ITEM-10042-3` (+ optional block QR).
+
+### 2.6 Commerce
+
+Commerce owns money and tax; it never touches stock. Stock still moves only through workflow documents
+(receipt, dispatch, production issue), linked to commerce documents by id. Commerce keeps read copies of the
+catalog (SKUs, UoMs, suppliers, customers, facilities) and of the tenant's country and base currency.
+
+**Customer** (catalog)  
+Id, tenant_id, code, name, tax_id (GSTIN), billing and shipping address with region (state), credit_limit,
+payment_terms_days, currency, status. Suppliers, SKUs and facilities gain the same commercial fields:
+tax_id and region (supplier, facility), `tax_category` and HSN/SAC code (SKU). Each facility with a tax_id is a
+GST registration (the invoice series and the e-invoice settings are per facility).
+
+**TenantProfile**  
+Legal name, country (selects the tax regime) and base currency; amounts in another currency carry an exchange rate.
+
+**CommerceSettings** (per tenant)  
+po_approval_threshold, over_receipt_tolerance_pct, price_tolerance_pct, order_approval_required,
+allow_self_approval, default_payment_terms_days, fiscal_year_start_month (4 = April for India), document
+prefixes and an invoice prefix per facility.
+
+**TaxRegime** (data, not code)  
+One per country, seeded from a built-in pack (India GST) and edited by administrators:
+
+| Part | Meaning |
+|------|---------|
+| Category | Code and name (e.g. `GST18`, `EXEMPT`) with **dated rates** (a rate change applies from a date on) |
+| Component | How a rate splits by place of supply: `intra_region` (CGST + SGST), `inter_region` (IGST), `always` |
+| Region | The states addresses may name, with their GST state codes |
+
+Place of supply is `intra` when seller (facility) and buyer (customer or supplier) are in the same region, else
+`inter`. Tax is computed per line and per component, rounded half up to the cent; the regime also says how
+invoice totals are rounded.
+
+**PurchaseOrder** (`PO-…`)  
+Header: supplier, facility (deliver to), currency and rate, expected date, terms, place, totals.  
+Lines: sku, quantity, unit_price, tax_category, tax per component; received, accepted, rejected and billed quantity.  
+Statuses: `draft` → `submitted` → `approved` → `sent` → `partially_received` → `received` → `closed`;
+side exits `short_closed`, `cancelled`. Approval is needed only above `po_approval_threshold` (base currency;
+0 = every order).
+
+**SupplierBill** (`BILL-…`, the supplier's invoice)  
+Header: purchase_order, supplier invoice number and date, due date, totals.  
+Lines: order line, quantity, unit_price, tax_category; `match_status` per line.  
+Statuses: `draft` → `matched` | `exception` → `approved` → `partially_paid` → `paid`; `cancelled` before any payment.
+
+**Payment** (`PAY-…` made, `RCPT-…` received)  
+direction `out` (to a supplier) or `in` (from a customer), party, date, method, amount, currency, reference,
+status (`posted` | `cancelled`). **PaymentAllocation** links part of it to a supplier bill or a sales invoice; the
+rest stays on account.
+
+**CustomerOrder** (`SO-…`)  
+Header: customer, facility, currency and rate, requested date, place, totals, credit check result.  
+Lines: sku, quantity, unit_price, tax_category, `mode` (`from_stock` | `make`); reserved, made, dispatched and
+invoiced quantity; the production issue raised for a `make` line.  
+Statuses: `draft` → (`submitted` when approval or a credit override is needed) → `confirmed` → `in_progress` →
+`ready` → `partially_dispatched` → `dispatched` → `invoiced` → `closed`; `cancelled` until something is dispatched.
+
+**SalesInvoice** (`INV/<fy>/<n>` per facility and financial year)  
+Header: customer, facility (seller registration), dispatches billed, invoice date, due date, place of supply,
+totals with round-off; e-invoice state (`einvoice_status`, IRN, acknowledgement, signed QR, error).  
+Lines: dispatch line, sku, HSN, quantity, unit_price, tax per component.  
+Statuses: `draft` → `issued` → `partially_paid` → `paid`; `cancelled` (a draft anytime; an issued invoice only
+without payments and without a registered IRN). Issuing assigns the number; the series has no gaps.
+
+**EInvoiceSetting** (per GSTIN)  
+provider (`nic_irp` | `gsp`, with gsp_name), mode (`sandbox` | `production`), api_base_url, enabled,
+eway_enabled, eway_threshold. Credentials (client id and secret, API user and password, optionally one user per
+GSTIN, and NIC's public key) live only in OpenBao under `secret/wms/<env>/einvoice/<tenant>`.
+
+**EInvoiceDelivery** (log)  
+kind (`irn` | `eway` | `test`), document, status (`sent` | `failed` | `dead_letter`), portal code and message,
+duration. Every call to the portal is recorded.
+
+E-invoice state on an invoice: `not_applicable` (B2C, export without GSTIN, or no registration) →
+`not_configured` (switched off: download the JSON and enter the IRN by hand) → `pending` → `registered` |
+`failed` → `cancelled`. E-way bill state on a dispatch: `not_applicable` → `not_configured` | `pending` →
+`generated` | `failed`.
 
 ## 3. Key workflows
 
@@ -249,6 +335,51 @@ Scan/enter value → qr.resolve
 Open session → record counted qty → variance → approval → adjustment ledger
 ```
 
+### 3.7 Purchase to pay
+
+```text
+commerce  draft PO → submit (approve above threshold) → send to supplier
+          → outbox commerce.purchase_order_changed      (workflow keeps a copy of open orders)
+workflow  receipt names the PO and its lines (over-receipt within tolerance) → post → QC
+          → outbox workflow.po_line_progress {received, accepted, rejected per line}
+commerce  PO → partially_received → received
+commerce  supplier bill against the PO → match (price within tolerance, qty ≤ accepted − billed, same tax)
+          → matched | exception (approver overrides with a reason) → approved
+commerce  payment made → allocated to approved bills → partially_paid | paid
+          → a received PO whose accepted goods are all billed → closed
+```
+
+### 3.8 Order to cash
+
+```text
+commerce  draft customer order → confirm: price, tax by place of supply, credit check
+          → over credit limit or approval required → submitted → approve
+          → confirmed → start → outbox commerce.customer_order_changed
+workflow  from_stock lines: reserve; make lines: raise a production issue from the SKU's active recipe
+          (sub-assembly shortages are reported); output is linked back to the order line
+          → outbox workflow.customer_order_progress → commerce: in_progress → ready
+workflow  dispatch (DN) for the order → reserve → pick by scan → dispatch (inventory `dispatch`)
+          → outbox workflow.dispatch_posted → commerce: partially_dispatched | dispatched,
+            dispatch becomes invoiceable; its goods value says whether an e-way bill is needed
+commerce  sales invoice for one or more dispatches of one customer and facility → issue (number, freeze)
+          → order invoiced → payments received allocated → paid → order closed
+```
+
+### 3.9 E-invoice and e-way bill (India)
+
+```text
+issue invoice (B2B, seller registered)
+  switched off  → einvoice_status not_configured: download the IRP JSON, register on the portal,
+                  enter the IRN, acknowledgement and signed QR by hand
+  switched on   → pending; outbox command commerce.einvoice_requested (topic wms.commerce.commands)
+                  consumer authenticates with OpenBao credentials, posts to the IRP
+                  → registered (IRN, signed QR on the print) | failed (portal error, user retries)
+                  retryable errors back off and retry; after the last try: dead letter → failed
+registered + eway_enabled + dispatch value ≥ eway_threshold → commerce.ewaybill_requested → e-way bill by IRN
+  B2C, no IRN or switched off → enter the e-way bill number made on the portal
+IRN cancelled on the portal (within 24 hours) → recorded here → invoice may then be cancelled
+```
+
 ## 4. Allocation rules
 
 | Strategy | Sort key | Tie-break |
@@ -279,6 +410,13 @@ Constraints:
 8. Facility parent chain stays within one tenant and forms a tree.  
 9. Stock position is `(facility, store)`; a transfer must change at least one of them, and source and destination are in the same tenant.  
 10. A transfer never creates or destroys stock: out and in legs net to zero per SKU, and QC state, expiry and unit identity (QR) are preserved.
+11. Commerce never changes stock; receipts, production issues and dispatches do, through inventory.
+12. A supplier bill never claims more of an order line than QC accepted, less what other live bills claim.
+13. A dispatch never sends more than its order line has open; an invoice never bills more than its dispatches sent, and two drafts never claim the same goods.
+14. An issued invoice is frozen; its number comes from a gap-free series per facility and financial year. Corrections are credit notes (Release 2).
+15. Tax on a document line uses the rate active on the document date; changing a rate never changes issued documents.
+16. Nobody approves their own purchase order, supplier bill or customer order unless the tenant allows self-approval.
+17. Portal credentials are never stored in the database or shown in the UI; they are read from OpenBao when needed.
 
 ## 6. Ubiquitous language
 
@@ -295,6 +433,12 @@ Constraints:
 | Allocation | Selection of QC-cleared lots/serials/packs for demand |
 | Document | Workflow header that authorizes ledger posts |
 | Cost object / department | Consumer of cleared stock |
+| Three-way match | A supplier bill agrees with its purchase order (price, tax) and with what QC accepted (quantity) |
+| Place of supply | `intra` (same region: CGST + SGST) or `inter` (different region: IGST) |
+| Make line | A customer order line produced to order from the SKU's recipe instead of taken from stock |
+| Dispatch / delivery note | Workflow document that sends a customer order's goods out of the tenant |
+| IRN | Invoice Reference Number given by India's Invoice Registration Portal (IRP) to a registered e-invoice |
+| E-way bill | Permit for moving goods above a value threshold, made from the IRN or entered by hand |
 
 ## Related
 
