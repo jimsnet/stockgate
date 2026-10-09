@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Annotated, Any, Generic, TypeVar
@@ -12,8 +13,10 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializ
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
-from wms_common.context import require_roles
+from wms_common.context import get_session, require_roles
 from wms_common.errors import Conflict, ProblemError
+
+from . import people
 
 # --- roles -----------------------------------------------------------------------------------------
 # The service account (scan stations, automation) may do what an operator does; approvals stay human.
@@ -29,11 +32,26 @@ OPERATE_ROLES = (*ADMIN_ROLES, "supervisor", "operator", *SERVICE_ROLES)
 QC_ROLES = (*ADMIN_ROLES, "supervisor", "quality_inspector", *SERVICE_ROLES)
 APPROVE_ROLES = (*ADMIN_ROLES, "supervisor")
 
+
+def _acting(*roles: str) -> Callable[..., Awaitable[Principal]]:
+    """The caller, whose name is kept for the documents that record only their id."""
+
+    # defaults, not annotations: with postponed annotations FastAPI cannot see the local `roles`
+    async def dependency(
+        principal: Principal = Depends(require_roles(*roles)),  # noqa: B008
+        session: AsyncSession = Depends(get_session, scope="function"),  # noqa: B008
+    ) -> Principal:
+        await people.remember(session, principal)
+        return principal
+
+    return dependency
+
+
 Reader = Annotated[Principal, Depends(require_roles(*READ_ROLES))]
-Operator = Annotated[Principal, Depends(require_roles(*OPERATE_ROLES))]
-Inspector = Annotated[Principal, Depends(require_roles(*QC_ROLES))]
-Approver = Annotated[Principal, Depends(require_roles(*APPROVE_ROLES))]
-Admin = Annotated[Principal, Depends(require_roles(*ADMIN_ROLES))]
+Operator = Annotated[Principal, Depends(_acting(*OPERATE_ROLES))]
+Inspector = Annotated[Principal, Depends(_acting(*QC_ROLES))]
+Approver = Annotated[Principal, Depends(_acting(*APPROVE_ROLES))]
+Admin = Annotated[Principal, Depends(_acting(*ADMIN_ROLES))]
 
 # --- fields ----------------------------------------------------------------------------------------
 

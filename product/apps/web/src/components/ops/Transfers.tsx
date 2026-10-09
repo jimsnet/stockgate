@@ -13,7 +13,7 @@ import { SkuLink, StockCodeLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import { TransferScan } from "./TransferScan";
 import type { Route, Transfer, WorkflowSettings } from "./types";
-import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, StoreSelect, TextField, type Option } from "./ui";
+import { ActedBy, ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Person, Picker, StatusCell, StoreSelect, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/transfers";
 const KINDS: Transfer["kind"][] = ["relocation", "custody", "relocation_custody"];
@@ -397,6 +397,7 @@ function TransferDetail({
   const t = useTranslations("ops.transfers");
   const tc = useTranslations("ops.cols");
   const qty = useQty();
+  const td = useTranslations("ops.doc");
   const dates = useDates();
   const places = usePlaces();
   return (
@@ -416,6 +417,8 @@ function TransferDetail({
           [t("to"), <span key="t" className="code">{places.facilityCode(transfer.to_facility_id)} / {places.storeCode(transfer.to_store_id)}</span>],
           [t("route"), <span key="r" className="code">{transfer.route_code}</span>],
           [t("reason"), transfer.reason ?? "—"],
+          [td("createdBy"), <ActedBy key="c" id={transfer.created_by} at={transfer.created_at} date={dates.dateTime} />],
+          ...(transfer.approved_by ? ([[td("approvedBy"), <Person key="a" id={transfer.approved_by} />]] as [string, React.ReactNode][]) : []),
           [t("shippedAt"), dates.dateTime(transfer.shipped_at)],
           [t("receivedAt"), dates.dateTime(transfer.received_at)],
         ]}
@@ -473,7 +476,9 @@ function TransferDetail({
                 <td data-label={tc("quantity")}>{qty(x.quantity)}</td>
                 <td data-label={t("qcStatus")}>{t(`qc.${x.qc_status}` as never)}</td>
                 <td data-label={tc("status")}>{x.status === "received" ? t("transitReceived") : t("transitOpen")}</td>
-                <td data-label={t("confirmed")}>{x.confirmed_at ? dates.dateTime(x.confirmed_at) : "—"}</td>
+                <td data-label={t("confirmed")}>
+                  <ActedBy id={x.confirmed_by} at={x.confirmed_at} date={dates.dateTime} />
+                </td>
               </tr>
             ))}
           </tbody>

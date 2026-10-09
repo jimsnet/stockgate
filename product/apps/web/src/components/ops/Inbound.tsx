@@ -17,7 +17,7 @@ import { ReceiptScan } from "./ReceiptScan";
 import { ReceivedStock } from "./ReceivedStock";
 import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
 import type { Receipt } from "./types";
-import { ConfirmButton, ErrorBanner, StatusCell, Facts, facilityOption, Loading, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
+import { ActedBy, ConfirmButton, ErrorBanner, StatusCell, Facts, facilityOption, Loading, Person, Picker, StoreSelect, supplierOption, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/receipts";
 
@@ -442,7 +442,7 @@ function ReceiptDetail({ receipt, waiting, back }: { receipt: Receipt; waiting: 
           ],
           [t("purchaseOrder"), receipt.purchase_order_number ? <span key="po" className="code">{receipt.purchase_order_number}</span> : "—"],
           [t("sourceRef"), receipt.source_ref ?? "—"],
-          [tc("created"), dates.dateTime(receipt.created_at)],
+          [tc("created"), <ActedBy key="c" id={receipt.created_by} at={receipt.created_at} date={dates.dateTime} />],
           [t("postedAt"), dates.dateTime(receipt.posted_at)],
           [t("notes"), receipt.notes ?? "—"],
         ]}
@@ -535,6 +535,11 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
               <td data-label={t("supplierCode")}>
                 {l.supplier_code ? <span className="code">{l.supplier_code}</span> : "—"}
                 {l.override_reason ? <span className="cell-meta">{t("overrideNote", { reason: l.override_reason })}</span> : null}
+                {l.override_by ? (
+                  <span className="cell-meta">
+                    {t.rich("overrideBy", { by: () => <Person id={l.override_by} /> })}
+                  </span>
+                ) : null}
               </td>
               <td data-label={t("qcColumn")}>
                 {sku ? <span className={`badge badge-${sku.requires_qc ? "warning" : "ok"}`}>{sku.requires_qc ? t("qcPendingBadge") : t("qcReadyBadge")}</span> : "—"}

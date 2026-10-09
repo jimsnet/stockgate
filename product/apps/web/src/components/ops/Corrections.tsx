@@ -10,7 +10,7 @@ import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { SkuLink, StockCodeLink } from "./StockLinks";
 import { CORRECTION_REASONS, type Correction, type CorrectionReason, type StockRow, type WorkflowSettings } from "./types";
-import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, type Option } from "./ui";
+import { ActedBy, ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, type Option } from "./ui";
 
 const BASE = "workflow/v1/corrections";
 const QTY = /^\d{1,12}(\.\d{1,6})?$/;
@@ -639,6 +639,7 @@ function CorrectionDetail({
   const t = useTranslations("ops.corrections");
   const tc = useTranslations("ops.cols");
   const ti = useTranslations("ops.inventory");
+  const td = useTranslations("ops.doc");
   const qty = useQty();
   const dates = useDates();
   const places = usePlaces();
@@ -663,8 +664,10 @@ function CorrectionDetail({
           [t("facility"), <span key="f" className="code">{correction.facility_code}</span>],
           [t("reason"), t(`reasons.${correction.reason_code}`)],
           [t("notes"), correction.notes ?? "—"],
-          [t("submittedAt"), dates.dateTime(correction.submitted_at)],
-          [t("approvedAt"), dates.dateTime(correction.approved_at)],
+          [t("submittedAt"), <ActedBy key="s" id={correction.submitted_at ? correction.created_by : null} at={correction.submitted_at} date={dates.dateTime} />],
+          correction.rejected_by
+            ? [td("rejectedBy"), <ActedBy key="r" id={correction.rejected_by} at={correction.rejected_at} date={dates.dateTime} />]
+            : [t("approvedAt"), <ActedBy key="a" id={correction.approved_by} at={correction.approved_at} date={dates.dateTime} />],
           [t("postedAt"), dates.dateTime(correction.posted_at)],
         ]}
       />

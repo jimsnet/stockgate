@@ -15,7 +15,7 @@ import { DocList } from "./DocList";
 import { useIdentity } from "./ItemQr";
 import { DocLink, SkuLink, TraceLink } from "./StockLinks";
 import { QC_REASONS, type Decision, type Inspection, type InspectionLine, type StockItemHit, type WorkflowSettings } from "./types";
-import { ConfirmButton, ErrorBanner, Facts, Loading, Pager, StatusCell } from "./ui";
+import { ActedBy, ConfirmButton, ErrorBanner, Facts, Loading, Pager, Person, StatusCell } from "./ui";
 
 const BASE = "workflow/v1/inspections";
 const LINE_PAGE = 100;
@@ -190,7 +190,7 @@ export function InspectionView({
           [tc("facility"), <span key="f" className="code">{doc.facility_code}</span>],
           [t("progress"), t("decidedOf", { decided: doc.decided_count, total: doc.line_count })],
           [tc("created"), dates.dateTime(doc.created_at)],
-          [t("completedAt"), dates.dateTime(doc.completed_at)],
+          [t("completedAt"), <ActedBy key="d" id={doc.completed_by} at={doc.completed_at} date={dates.dateTime} />],
         ]}
       />
       {may && undecided > 0 ? <BulkDecide doc={doc} count={undecided} run={action.run} busy={action.busy} /> : null}
@@ -581,8 +581,8 @@ function Audit({ id, version }: { id: string; version: number }) {
               {d.notes ? <span className="cell-meta">{d.notes}</span> : null}
             </td>
             <td data-label={t("via")}>{t(`viaKinds.${d.via}`)}</td>
-            <td data-label={t("by")} className="code">
-              {d.decided_by.slice(0, 8)}
+            <td data-label={t("by")}>
+              <Person id={d.decided_by} />
             </td>
           </tr>
         ))}

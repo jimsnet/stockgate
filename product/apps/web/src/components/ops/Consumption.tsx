@@ -12,7 +12,7 @@ import type { Sku } from "../catalog/types";
 import { SkuLink, StockCodeLink, TraceLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import type { Issue, PlaceStep, Recipe, Requirements, WorkflowSettings } from "./types";
-import { ConfirmButton, ErrorBanner, StatusCell, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
+import { ActedBy, ConfirmButton, ErrorBanner, StatusCell, Facts, facilityOption, Loading, Picker, StoreSelect, TextField, type Option } from "./ui";
 
 const BASE = "workflow/v1/issues";
 const RECIPES = "workflow/v1/recipes";
@@ -539,7 +539,8 @@ function IssueDetail({
           [t("strategy"), issue.strategy === "fefo" ? t("fefo") : t("fifo")],
           [t("costCenter"), issue.cost_center ?? "—"],
           [t("neededBy"), dates.date(issue.needed_by)],
-          [t("approvedAt"), dates.dateTime(issue.approved_at)],
+          [td("createdBy"), <ActedBy key="c" id={issue.created_by} at={issue.created_at} date={dates.dateTime} />],
+          [t("approvedAt"), <ActedBy key="a" id={issue.approved_by} at={issue.approved_at} date={dates.dateTime} />],
           [t("reservedUntil"), issue.reserved_until ? dates.dateTime(issue.reserved_until) : holding ? t("untilUsed") : "—"],
           [t("notes"), issue.notes ?? "—"],
         ]}
@@ -786,7 +787,9 @@ function ActualWastage({ issue, canWrite, onChange }: { issue: Issue; canWrite: 
                         (l.wastage_notes ?? "—")
                       )}
                     </td>
-                    <td data-label={t("wastageRecorded")}>{l.wastage_recorded_at ? dates.dateTime(l.wastage_recorded_at) : t("notRecorded")}</td>
+                    <td data-label={t("wastageRecorded")}>
+                      {l.wastage_recorded_at ? <ActedBy id={l.wastage_recorded_by} at={l.wastage_recorded_at} date={dates.dateTime} /> : t("notRecorded")}
+                    </td>
                   </tr>
                 );
               })}
@@ -877,7 +880,9 @@ function ProductionOutput({ issue, canWrite, onChange }: { issue: Issue; canWrit
                   <span className={`badge badge-${o.qc_status === "passed" ? "ok" : o.qc_status === "failed" ? "danger" : "primary"}`}>{ti(`qc.${o.qc_status}`)}</span>
                 </td>
                 <td data-label={t("expiry")}>{dates.date(o.expiry_date)}</td>
-                <td data-label={t("recordedAt")}>{dates.dateTime(o.recorded_at)}</td>
+                <td data-label={t("recordedAt")}>
+                  <ActedBy id={o.recorded_by} at={o.recorded_at} date={dates.dateTime} />
+                </td>
               </tr>
             ))}
           </tbody>

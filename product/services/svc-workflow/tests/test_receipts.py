@@ -283,3 +283,19 @@ async def test_inspection_decisions_and_completion_post_one_qc_transaction(env: 
     done = ok(await env.get(path))
     assert done["status"] == "completed" and done["completed_by"] == "user-from-request"
     assert ok(await env.get("/inspections", status="open"))["total"] == 0
+
+
+async def test_whoever_writes_a_document_has_their_name_kept(env: Env) -> None:
+    token = env.keys.token(roles=["operator"], facility_scopes=["*"], sub="operator-1", name="Ravi Kumar")
+    ok(
+        await env.post(
+            "/receipts",
+            {"facility_id": WH1, "supplier_id": ACME, "lines": []},
+            {"Authorization": f"Bearer {token}"},
+        ),
+        201,
+    )
+    viewer = env.auth(["viewer"], sub="viewer-1")
+    assert ok(await env.get("/people", viewer, id=["operator-1", "nobody"])) == {"operator-1": "Ravi Kumar"}
+    assert ok(await env.get("/people", viewer, id="viewer-1")) == {}  # reading keeps nothing
+    assert (await env.get("/people", viewer)).status_code == 422

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Paged } from "@/lib/api";
 import { Icon } from "../Icon";
+import { PersonName } from "../PersonName";
 import { StatusIcon } from "../StatusIcon";
 export { Pager } from "../table/DataTable";
 import { useOpsError } from "./data";
@@ -95,6 +96,24 @@ export function Empty({ title, body, children }: { title: string; body: string; 
       <p className="empty-body">{body}</p>
       {children}
     </div>
+  );
+}
+
+/** Who did something on a workflow document: their name, or the system task that did it. */
+export function Person({ id }: { id: string | null | undefined }) {
+  const t = useTranslations("ops.doc");
+  if (id?.startsWith("system:")) return <>{t("systemActor")}</>;
+  return <PersonName service="workflow" id={id} />;
+}
+
+/** A person and when they acted, as one fact. */
+export function ActedBy({ id, at, date }: { id: string | null | undefined; at?: string | null; date: (v: string | null) => string }) {
+  if (!id) return <>{date(at ?? null)}</>;
+  return (
+    <span>
+      <Person id={id} />
+      {at ? ` · ${date(at)}` : null}
+    </span>
   );
 }
 

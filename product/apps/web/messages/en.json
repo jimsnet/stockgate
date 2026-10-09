@@ -866,7 +866,11 @@
       "saving": "Saving…",
       "saveDraft": "Save draft",
       "unsaved": "Unsaved changes",
-      "allSaved": "All changes saved"
+      "allSaved": "All changes saved",
+      "createdBy": "Created by",
+      "approvedBy": "Approved by",
+      "rejectedBy": "Rejected by",
+      "systemActor": "Automatic"
     },
     "lines": {
       "title": "Lines",
@@ -968,7 +972,8 @@
         "unitsNeedCount": "Enter a whole quantity of up to {max} units to set their expiry one by one.",
         "unit": "Unit {n}",
         "clearUnits": "Use the line's expiry for every unit"
-      }
+      },
+      "overrideBy": "Allowed by <by></by>"
     },
     "qc": {
       "list": "Inspections",
