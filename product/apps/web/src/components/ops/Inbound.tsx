@@ -11,6 +11,7 @@ import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
 import { SkuLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
+import { PoLineSelect, PoPicker, useOpenOrders } from "./PoReceiving";
 import { ReceiptScan } from "./ReceiptScan";
 import { ReceivedStock } from "./ReceivedStock";
 import { SupplierLabel, type SupplierFields } from "./SupplierLabel";
@@ -38,6 +39,7 @@ export function ReceiptsList({ canWrite }: { canWrite: boolean }) {
         { key: "status", label: tc("status"), render: (r) => <StatusCell status={r.status} /> },
         { key: "facility", label: tc("facility"), render: (r) => <span className="code">{r.facility_code}</span> },
         { key: "supplier", label: t("supplier"), render: (r) => (r.supplier_code ? <span className="code">{r.supplier_code}</span> : "—") },
+        { key: "po", label: t("purchaseOrder"), render: (r) => (r.purchase_order_number ? <span className="code">{r.purchase_order_number}</span> : "—") },
         { key: "ref", label: t("sourceRef"), render: (r) => r.source_ref ?? "—" },
         { key: "lines", label: tc("lines"), render: (r) => r.line_count, filter: { kind: "number" } },
         { key: "created", label: tc("created"), render: (r) => dates.dateTime(r.created_at), filter: { kind: "date" } },
@@ -50,10 +52,12 @@ interface Line extends LineBase, SupplierFields {
   manufacture_date: string;
   expiry_date: string;
   block_size: string;
+  po_line_id: string;
 }
 
 const blankLine = () =>
   newLine<Line>({
+    po_line_id: "",
     lot_code: "",
     manufacture_date: "",
     expiry_date: "",
@@ -67,6 +71,7 @@ const blankLine = () =>
 interface Draft {
   facility: Option | null;
   supplier: Option | null;
+  purchase_order_id: string;
   store_id: string;
   source_ref: string;
   notes: string;
@@ -77,6 +82,7 @@ function toDraft(r: Receipt): Draft {
   return {
     facility: { id: r.facility_id, label: r.facility_code },
     supplier: r.supplier_id ? { id: r.supplier_id, label: r.supplier_code ?? "", meta: r.supplier_name ?? undefined } : null,
+    purchase_order_id: r.purchase_order_id ?? "",
     store_id: r.store_id ?? "",
     source_ref: r.source_ref ?? "",
     notes: r.notes ?? "",
@@ -85,6 +91,7 @@ function toDraft(r: Receipt): Draft {
       sku: { id: l.sku_id, label: l.sku_code },
       info: null,
       quantity: editableQty(l.quantity),
+      po_line_id: l.po_line_id ?? "",
       lot_code: l.lot_code ?? "",
       manufacture_date: l.manufacture_date ?? "",
       expiry_date: l.expiry_date ?? "",
@@ -106,6 +113,7 @@ function toBody(d: Draft) {
   return {
     facility_id: d.facility?.id,
     supplier_id: d.supplier?.id,
+    purchase_order_id: d.purchase_order_id || null,
     store_id: d.store_id || null,
     source_ref: d.source_ref.trim() || null,
     notes: d.notes.trim() || null,
@@ -126,6 +134,7 @@ function toBody(d: Draft) {
         supplier_code: code || null,
         supplier_raw: code && l.supplier_raw ? l.supplier_raw : null,
         override_reason: code && l.override_reason.trim() ? l.override_reason.trim() : null,
+        po_line_id: d.purchase_order_id && l.po_line_id ? l.po_line_id : null,
       };
     }),
   };
@@ -176,10 +185,12 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
   const router = useRouter();
   const places = usePlaces();
   const initial = useMemo<Draft>(
-    () => (receipt ? toDraft(receipt) : { facility: null, supplier: null, store_id: "", source_ref: "", notes: "", lines: [blankLine()] }),
+    () => (receipt ? toDraft(receipt) : { facility: null, supplier: null, purchase_order_id: "", store_id: "", source_ref: "", notes: "", lines: [blankLine()] }),
     [receipt],
   );
   const [draft, setDraft] = useState<Draft>(initial);
+  const orders = useOpenOrders(draft.supplier?.id ?? null);
+  const order = orders.find((o) => o.id === draft.purchase_order_id) ?? null;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const done = useCallback((r: Receipt) => onSaved(r), [onSaved]);
@@ -260,8 +271,23 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
             resource="catalog/v1/suppliers"
             toOption={supplierOption}
             hint={t("supplierHint")}
-            onChange={(supplier) => setDraft((d) => ({ ...d, supplier }))}
+            onChange={(supplier) => setDraft((d) => ({ ...d, supplier, purchase_order_id: supplier?.id === d.supplier?.id ? d.purchase_order_id : "" }))}
           />
+          {draft.supplier && (orders.length > 0 || draft.purchase_order_id) ? (
+            <PoPicker
+              orders={orders}
+              value={draft.purchase_order_id}
+              onChange={(purchase_order_id) => setDraft((d) => ({ ...d, purchase_order_id, lines: d.lines.map((l) => ({ ...l, po_line_id: "" })) }))}
+              onAddLines={(open) =>
+                setDraft((d) => {
+                  const kept = d.lines.filter((l) => !isBlank(l));
+                  const added = open.map((o) => ({ ...blankLine(), sku: { id: o.sku_id, label: o.sku_code }, quantity: o.quantity, po_line_id: o.po_line_id }));
+                  const facility = d.facility ?? (order ? { id: order.facility_id, label: places.facilityCode(order.facility_id) } : null);
+                  return { ...d, facility, lines: [...kept, ...added] };
+                })
+              }
+            />
+          ) : null}
           <StoreSelect
             label={t("store")}
             value={draft.store_id}
@@ -297,6 +323,7 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
             const mode = line.info?.tracking_mode;
             return (
               <>
+                <PoLineSelect order={order} skuId={line.sku?.id ?? null} value={line.po_line_id} lineKey={line.key} onChange={(po_line_id) => set({ po_line_id })} />
                 {mode === "lot_quantity" ? (
                   <TextField label={t("lot")} value={line.lot_code} max={64} code onChange={(lot_code) => set({ lot_code })} />
                 ) : null}
@@ -405,6 +432,7 @@ function ReceiptDetail({ receipt, waiting, back }: { receipt: Receipt; waiting: 
               t("defaultStoreAny")
             ),
           ],
+          [t("purchaseOrder"), receipt.purchase_order_number ? <span key="po" className="code">{receipt.purchase_order_number}</span> : "—"],
           [t("sourceRef"), receipt.source_ref ?? "—"],
           [tc("created"), dates.dateTime(receipt.created_at)],
           [t("postedAt"), dates.dateTime(receipt.posted_at)],
@@ -470,6 +498,7 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
           <th scope="col">{t("expiry")}</th>
           <th scope="col">{t("supplierCode")}</th>
           <th scope="col">{t("qcColumn")}</th>
+          {receipt.purchase_order_id ? <th scope="col">{t("acceptedRejected")}</th> : null}
         </tr>
       </thead>
       <tbody>
@@ -492,6 +521,11 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
               <td data-label={t("qcColumn")}>
                 {sku ? <span className={`badge badge-${sku.requires_qc ? "warning" : "ok"}`}>{sku.requires_qc ? t("qcPendingBadge") : t("qcReadyBadge")}</span> : "—"}
               </td>
+              {receipt.purchase_order_id ? (
+                <td data-label={t("acceptedRejected")}>
+                  {l.accepted_quantity == null ? "—" : `${qty(l.accepted_quantity)} / ${qty(l.rejected_quantity ?? "0")}`}
+                </td>
+              ) : null}
             </tr>
           );
         })}

@@ -41,6 +41,8 @@ TABLES = [
     "workflow.inspections",
     "workflow.receipt_lines",
     "workflow.receipts",
+    "workflow.purchase_order_lines",
+    "workflow.purchase_orders",
     "workflow.suppliers",
     "workflow.code_counters",
     "workflow.skus",

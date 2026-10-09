@@ -31,7 +31,7 @@ from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_s
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
-from . import people, tenant_settings
+from . import people, purchase_orders, tenant_settings
 from .common import (
     Body,
     Catalog,
@@ -732,7 +732,7 @@ async def on_posted(
     # A QC transaction with both decisions answers twice (qc_passed, qc_failed); the first one settles it.
     if event_type not in ("inventory.qc_passed", "inventory.qc_failed") or row["status"] != "posting":
         return
-    await docs.update(
+    row = await docs.update(
         session,
         DOC,
         row,
@@ -744,6 +744,7 @@ async def on_posted(
             "completed_by": actor,
         },
     )
+    await purchase_orders.on_inspection_completed(session, row, actor)
 
 
 async def on_rejected(session: AsyncSession, row: Row, problem: dict[str, Any], actor: str) -> None:

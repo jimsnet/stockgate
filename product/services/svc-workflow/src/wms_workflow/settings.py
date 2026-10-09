@@ -5,6 +5,7 @@ from wms_common.settings import ServiceSettings
 # naming: wms.<service>.<purpose>
 CATALOG_GROUP = "wms.workflow.catalog-events"
 INVENTORY_GROUP = "wms.workflow.inventory-events"
+COMMERCE_GROUP = "wms.workflow.commerce-events"
 
 
 class Settings(ServiceSettings):

@@ -66,7 +66,8 @@
     "inspectorInsights": "QC inspector insights",
     "corrections": "Stock corrections",
     "customers": "Customers",
-    "tax": "Tax"
+    "tax": "Tax",
+    "purchaseOrders": "Purchase orders"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -199,6 +200,11 @@
       "description": "How tax is worked out on orders and invoices: tax categories with dated rates, how a rate splits by place of supply, and the regions addresses may name.",
       "emptyTitle": "No tax regime",
       "emptyBody": "The regime for the tenant's country is set up the first time this page opens."
+    },
+    "purchaseOrders": {
+      "description": "Orders placed with suppliers: prices and tax, approval, sending, and how much has been received and accepted.",
+      "emptyTitle": "No purchase orders yet",
+      "emptyBody": "Raise a purchase order for what you buy from a supplier. Receipts can then be recorded against its lines."
     }
   },
   "empty": {
@@ -336,7 +342,10 @@
       "TAX_CATEGORY_MISSING": "The item has no tax category. Set one on the item first.",
       "PLACE_OF_SUPPLY_UNKNOWN": "The place of supply is unknown: set the state on the facility's and the party's address.",
       "SELF_APPROVAL": "You cannot approve your own document.",
-      "PREFIX_DUPLICATE": "Two document types use the same prefix."
+      "PREFIX_DUPLICATE": "Two document types use the same prefix.",
+      "PRICE_REQUIRED": "Give a unit price: the item has no purchase price.",
+      "EXCHANGE_RATE_REQUIRED": "Give the exchange rate to your base currency.",
+      "ORDER_HAS_RECEIPTS": "Goods were received against this order: short-close it instead of cancelling."
     },
     "tabs": {
       "facilitiesLabel": "Facilities sections",
@@ -742,7 +751,21 @@
       "received": "Received",
       "active": "Active",
       "inactive": "Inactive",
-      "rejected": "Rejected"
+      "rejected": "Rejected",
+      "sent": "Sent",
+      "partially_received": "Partly received",
+      "short_closed": "Short-closed",
+      "matched": "Matched",
+      "exception": "Exception",
+      "issued": "Issued",
+      "partially_paid": "Partly paid",
+      "paid": "Paid",
+      "confirmed": "Confirmed",
+      "in_progress": "In progress",
+      "ready": "Ready",
+      "partially_dispatched": "Partly dispatched",
+      "dispatched": "Dispatched",
+      "invoiced": "Invoiced"
     },
     "cols": {
       "number": "Number",
@@ -842,7 +865,16 @@
       "awaitingQc": "Awaiting inspection",
       "released": "Released {qty}",
       "rejected": "Rejected {qty}",
-      "delivery": "Delivery"
+      "delivery": "Delivery",
+      "purchaseOrder": "Purchase order",
+      "noPurchaseOrder": "None",
+      "purchaseOrderHint": "Choose the supplier's order this delivery belongs to, to receive against its lines.",
+      "addOpenLines": "Add {count, plural, one {# open line} other {# open lines}}",
+      "openLinesHint": "Still to come: {lines}. Up to {tolerance} % more may be received.",
+      "orderLine": "Order line",
+      "noOrderLine": "Not on the order",
+      "orderLineOption": "Line {n} · {open} open",
+      "acceptedRejected": "Accepted / rejected"
     },
     "qc": {
       "list": "Inspections",
@@ -1335,7 +1367,15 @@
       "NO_CHANGE": "Some lines count exactly what the system shows. Change the counted quantity or remove those lines.",
       "NOT_AUTHOR": "Only the person who raised this correction can do this.",
       "OUTSIDE_FACILITY": "A line is in a different facility from the one chosen for this correction.",
-      "CORRECTION_NOT_FOUND": "This stock correction was not found."
+      "CORRECTION_NOT_FOUND": "This stock correction was not found.",
+      "OVER_RECEIPT": "This would receive more than was ordered (plus the allowed tolerance). Reduce the quantity or ask purchasing to amend the order.",
+      "PURCHASE_ORDER_NOT_FOUND": "That purchase order is not known here yet. Try again in a moment.",
+      "PURCHASE_ORDER_NOT_RECEIVABLE": "Nothing more can be received against this purchase order (it is closed, cancelled or not yet approved).",
+      "PURCHASE_ORDER_REQUIRED": "Choose the purchase order before naming its lines.",
+      "PO_SUPPLIER_MISMATCH": "The purchase order is from another supplier.",
+      "PO_LINE_NOT_FOUND": "A line names an order line that is not on this purchase order.",
+      "PO_LINE_SKU_MISMATCH": "A line's item differs from the order line it names.",
+      "PO_LINE_FACILITY_MISMATCH": "An order line is to be delivered to another facility."
     },
     "recipes": {
       "list": "Recipes",
@@ -2039,6 +2079,112 @@
         "hint": "Addresses pick their state from this list. In India the codes are the GST state codes (27 Maharashtra).",
         "invalid": "Each line needs a code (letters and digits, up to 10) and a name."
       }
+    },
+    "doc": {
+      "history": "History",
+      "actions": {
+        "create": "Created",
+        "submit": "Submitted",
+        "withdraw": "Withdrawn",
+        "approve": "Approved",
+        "reject": "Sent back",
+        "send": "Sent to supplier",
+        "cancel": "Cancelled",
+        "short_close": "Short-closed",
+        "receive": "Goods received"
+      },
+      "totals": "Totals",
+      "subtotal": "Taxable value",
+      "tax": "Tax",
+      "total": "Total",
+      "reviewNote": "Approver's note:"
+    },
+    "po": {
+      "list": "Purchase orders",
+      "search": "Search number, supplier or reference",
+      "emptyTitle": "No purchase orders yet",
+      "emptyBody": "Raise a purchase order for what you buy from a supplier.",
+      "new": "New purchase order",
+      "back": "Purchase orders",
+      "supplier": "Supplier",
+      "facility": "Buying facility",
+      "facilityHint": "Its address and GSTIN appear on the order and decide the tax (same state or not).",
+      "total": "Total",
+      "orderDate": "Order date",
+      "orderDateHint": "Today when left empty; tax rates of this date apply.",
+      "expectedDate": "Expected delivery",
+      "currency": "Currency",
+      "currencyDefault": "Supplier's",
+      "exchangeRate": "Exchange rate",
+      "exchangeRateHint": "Value of 1 unit of the order's currency in your base currency. Not needed for the base currency.",
+      "paymentTerms": "Payment terms (days)",
+      "termsDefault": "Supplier's",
+      "supplierRef": "Supplier reference",
+      "notes": "Notes",
+      "lines": "Lines",
+      "linesHint": "Price and tax category default to the item's; each line is delivered to the buying facility unless you choose another.",
+      "unitPrice": "Unit price",
+      "priceDefault": "Item's price",
+      "taxCategory": "Tax category",
+      "categoryDefault": "Item's category",
+      "deliverTo": "Deliver to",
+      "deliverDefault": "Buying facility",
+      "savedAmount": "Saved: {net} + tax {tax}",
+      "totalsOnSave": "Amounts and tax are calculated when you save.",
+      "print": "Print",
+      "submit": "Submit",
+      "submitTitle": "Submit {number}?",
+      "submitBody": "Orders above the approval threshold wait for an approver; smaller ones are approved at once.",
+      "approve": "Approve",
+      "approveTitle": "Approve {number}?",
+      "approveBody": "The order can then be sent to the supplier and received against.",
+      "ownOrder": "You raised this order: someone else must approve it.",
+      "reject": "Send back",
+      "rejectTitle": "Send {number} back to its author?",
+      "rejectNote": "What needs to change",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw {number}?",
+      "withdrawBody": "The order returns to draft so you can change it.",
+      "send": "Mark as sent",
+      "sendTitle": "Mark {number} as sent?",
+      "sendBody": "Print or email the order to the supplier, then mark it as sent.",
+      "shortClose": "Short-close",
+      "shortCloseTitle": "Close {number} without the rest?",
+      "reason": "Reason",
+      "cancel": "Cancel order",
+      "cancelTitle": "Cancel {number}?",
+      "days": "{days} days",
+      "place": "Supply",
+      "places": {
+        "intra": "Within the state",
+        "inter": "Between states"
+      },
+      "approvedBy": "Approved by",
+      "tolerance": "Over-receipt allowed",
+      "ordered": "Ordered",
+      "net": "Taxable value",
+      "taxShort": "Tax",
+      "received": "Received",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "open": "Still to come"
+    },
+    "print": {
+      "print": "Print",
+      "purchaseOrder": "Purchase order",
+      "number": "Number",
+      "supplier": "Supplier",
+      "deliverTo": "Deliver to",
+      "taxId": "GSTIN",
+      "item": "Item",
+      "hsn": "HSN",
+      "quantity": "Quantity",
+      "rate": "Rate",
+      "taxable": "Taxable value",
+      "taxRate": "Tax rate",
+      "tax": "Tax",
+      "authorised": "For {name}",
+      "signatory": "Authorised signatory"
     }
   }
 }

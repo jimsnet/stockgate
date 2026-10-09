@@ -23,6 +23,7 @@ export type ModuleId =
   | "transfers"
   | "corrections"
   | "facilities"
+  | "purchaseOrders"
   | "scan"
   | "print"
   | "supplierInsights"
@@ -71,6 +72,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "suppliers", href: "/app/suppliers", icon: "suppliers", group: "masters", roles: null },
   { id: "customers", href: "/app/customers", icon: "customers", group: "masters", roles: [...ANALYSTS, "purchasing", "sales", "accounts"] },
   { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
+  { id: "purchaseOrders", href: "/app/purchase-orders", icon: "purchase-orders", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
   { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
   { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },
   { id: "facilityInsights", href: "/app/insights/facilities", icon: "insight-facilities", group: "insights", roles: ANALYSTS },
@@ -103,6 +105,11 @@ export function canEditCustomers(userRoles: readonly string[]): boolean {
 }
 
 /** Same role sets as the workflow and QR services (they decide; these only shape the screens). */
+/** Raise and send purchase orders (approval stays with supervisors and administrators). */
+export function canPurchase(userRoles: readonly string[]): boolean {
+  return canApprove(userRoles) || userRoles.includes("purchasing");
+}
+
 export function canOperate(userRoles: readonly string[]): boolean {
   return isAdmin(userRoles) || userRoles.includes("supervisor") || userRoles.includes("operator");
 }

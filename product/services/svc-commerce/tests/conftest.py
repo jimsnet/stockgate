@@ -19,6 +19,9 @@ from .helpers import Env
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 
 TABLES = [
+    "commerce.purchase_order_lines",
+    "commerce.purchase_orders",
+    "commerce.document_history",
     "commerce.tax_rates",
     "commerce.tax_categories",
     "commerce.tax_components",

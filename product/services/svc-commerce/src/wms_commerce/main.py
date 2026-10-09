@@ -11,9 +11,11 @@ from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
 from . import __version__
+from .purchase_orders import router as purchase_router
+from .purchase_orders import workflow_handlers
 from .replica import CATALOG_TOPIC, PLATFORM_TOPIC, catalog_handlers, platform_handlers
 from .routes import router
-from .settings import CATALOG_GROUP, PLATFORM_GROUP, Settings
+from .settings import CATALOG_GROUP, PLATFORM_GROUP, WORKFLOW_GROUP, WORKFLOW_TOPIC, Settings
 from .tax import router as tax_router
 from .tenant_settings import router as settings_router
 
@@ -30,6 +32,7 @@ def create(
         specs=[
             ConsumerSpec("commerce-catalog", [CATALOG_TOPIC], CATALOG_GROUP, catalog_handlers()),
             ConsumerSpec("commerce-platform", [PLATFORM_TOPIC], PLATFORM_GROUP, platform_handlers()),
+            ConsumerSpec("commerce-workflow", [WORKFLOW_TOPIC], WORKFLOW_GROUP, workflow_handlers()),
         ],
         bootstrap_servers=settings.kafka_bootstrap_servers,
         client_id="svc-commerce",
@@ -49,7 +52,7 @@ def create(
         settings,
         title="Commerce service",
         version=__version__,
-        routers=[router, settings_router, tax_router],
+        routers=[router, settings_router, tax_router, purchase_router],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

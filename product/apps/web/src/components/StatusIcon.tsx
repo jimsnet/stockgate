@@ -24,6 +24,21 @@ const LOOK: Record<string, [icon: string, tone: Tone]> = {
   cancelled: ["status-rejected", "muted"],
   failed: ["status-rejected", "danger"],
   rejected: ["status-rejected", "danger"],
+  // orders, bills, invoices
+  sent: ["status-transit", "primary"],
+  partially_received: ["status-partial", "primary"],
+  short_closed: ["status-closed", "muted"],
+  matched: ["status-approved", "primary"],
+  exception: ["warning", "warning"],
+  issued: ["status-approved", "primary"],
+  partially_paid: ["status-partial", "primary"],
+  paid: ["status-done", "ok"],
+  confirmed: ["status-approved", "primary"],
+  in_progress: ["status-open", "primary"],
+  ready: ["status-approved", "primary"],
+  partially_dispatched: ["status-partial", "primary"],
+  dispatched: ["status-transit", "primary"],
+  invoiced: ["status-done", "ok"],
 };
 
 /** Statuses that wait for another service; shown as busy. */

@@ -8,6 +8,7 @@ PLATFORM_GROUP = "wms.commerce.platform-events"
 WORKFLOW_GROUP = "wms.commerce.workflow-events"
 COMMANDS_GROUP = "wms.commerce.commands"
 
+WORKFLOW_TOPIC = "wms.workflow.events"
 EVENTS_TOPIC = "wms.commerce.events"
 COMMANDS_TOPIC = "wms.commerce.commands"
 

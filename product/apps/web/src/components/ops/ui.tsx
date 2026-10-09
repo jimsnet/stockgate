@@ -26,6 +26,20 @@ const TONE: Record<string, string> = {
   expired: "muted",
   cancelled: "muted",
   rejected: "danger",
+  sent: "primary",
+  partially_received: "primary",
+  short_closed: "muted",
+  matched: "primary",
+  exception: "warning",
+  issued: "primary",
+  partially_paid: "primary",
+  paid: "ok",
+  confirmed: "primary",
+  in_progress: "primary",
+  ready: "primary",
+  partially_dispatched: "primary",
+  dispatched: "primary",
+  invoiced: "ok",
 };
 
 export function DocStatus({ status }: { status: string }) {

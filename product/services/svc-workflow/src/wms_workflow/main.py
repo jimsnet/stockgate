@@ -19,12 +19,14 @@ from .inventory_events import INVENTORY_TOPIC, inventory_handlers
 from .issues import router as issues_router
 from .numbering import router as numbering_router
 from .production_insights import router as production_insights_router
+from .purchase_orders import COMMERCE_TOPIC, commerce_handlers
+from .purchase_orders import router as purchase_orders_router
 from .receipts import router as receipts_router
 from .recipes import router as recipes_router
 from .replica import CATALOG_TOPIC, catalog_handlers
 from .routes import router
 from .scans import router as scans_router
-from .settings import CATALOG_GROUP, INVENTORY_GROUP, Settings
+from .settings import CATALOG_GROUP, COMMERCE_GROUP, INVENTORY_GROUP, Settings
 from .sweeper import Sweeper
 from .tenant_settings import router as tenant_settings_router
 from .transfer_routes import router as transfer_routes_router
@@ -44,6 +46,7 @@ def create(
         specs=[
             ConsumerSpec("workflow-catalog", [CATALOG_TOPIC], CATALOG_GROUP, catalog_handlers()),
             ConsumerSpec("workflow-inventory", [INVENTORY_TOPIC], INVENTORY_GROUP, inventory_handlers()),
+            ConsumerSpec("workflow-commerce", [COMMERCE_TOPIC], COMMERCE_GROUP, commerce_handlers()),
         ],
         bootstrap_servers=settings.kafka_bootstrap_servers,
         client_id="svc-workflow",
@@ -72,6 +75,7 @@ def create(
             tenant_settings_router,
             numbering_router,
             receipts_router,
+            purchase_orders_router,
             inspections_router,
             issues_router,
             recipes_router,

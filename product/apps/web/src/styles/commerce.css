@@ -22,3 +22,161 @@
 .data-table-compact td {
   padding-block: var(--space-1);
 }
+
+/* document totals and history */
+.totals-table {
+  inline-size: auto;
+  min-inline-size: 18rem;
+  margin-inline-start: auto;
+  margin-block: var(--space-4);
+}
+.totals-table th {
+  font-weight: 400;
+  text-align: start;
+}
+.totals-grand th,
+.totals-grand td {
+  font-weight: 700;
+  border-block-start: 2px solid var(--color-border);
+}
+.doc-history {
+  margin-block-start: var(--space-5);
+}
+.history-list {
+  display: grid;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-5);
+}
+.history-note {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* printed documents (purchase orders, delivery notes, invoices): A4, black on white */
+.print-doc {
+  max-inline-size: 210mm;
+  margin-inline: auto;
+  padding: var(--space-5);
+  background: #fff;
+  color: #000;
+  border: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+.print-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-block-end: 2px solid #000;
+  padding-block-end: var(--space-3);
+}
+.print-company {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+.print-title {
+  margin: var(--space-1) 0 0;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.print-meta {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.print-meta > div {
+  display: contents;
+}
+.print-meta dt {
+  color: #444;
+}
+.print-meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+.print-parties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+.print-party p {
+  margin: 0;
+}
+.print-label {
+  margin: 0 0 var(--space-1);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: #444;
+}
+.print-party-name {
+  font-weight: 700;
+}
+.print-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.print-table th,
+.print-table td {
+  border: 1px solid #999;
+  padding: 4px 6px;
+  vertical-align: top;
+  text-align: start;
+}
+.print-table th.num,
+.print-table td.num {
+  text-align: end;
+}
+.print-totals {
+  display: flex;
+  justify-content: flex-end;
+}
+.print-doc .totals-table,
+.print-doc .totals-table th,
+.print-doc .totals-table td {
+  background: transparent;
+  color: #000;
+  border-color: #999;
+}
+.print-doc .totals-grand th,
+.print-doc .totals-grand td {
+  border-block-start-color: #000;
+}
+.print-note {
+  color: #444;
+  font-size: 0.8125rem;
+}
+.print-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-block-start: var(--space-6);
+}
+.print-sign-line {
+  min-inline-size: 14rem;
+  border-block-start: 1px solid #000;
+  padding-block-start: var(--space-1);
+  text-align: center;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-doc,
+  .print-doc * {
+    visibility: visible;
+  }
+  .print-doc {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    padding: 0;
+    max-inline-size: none;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}

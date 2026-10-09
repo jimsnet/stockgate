@@ -31,6 +31,31 @@ export interface ReceiptLine {
   supplier_raw: string | null;
   override_reason: string | null;
   override_by: string | null;
+  /** the purchase order line this delivers */
+  po_line_id?: string | null;
+  accepted_quantity?: string | null;
+  rejected_quantity?: string | null;
+}
+
+/** A purchase order that can still be received (workflow's copy), with what is still open per line. */
+export interface OpenOrder {
+  id: string;
+  number: string;
+  status: string;
+  supplier_id: string;
+  facility_id: string;
+  over_receipt_tolerance_pct: string;
+  lines: {
+    id: string;
+    line_no: number;
+    sku_id: string;
+    sku_code: string;
+    quantity: string;
+    received: string;
+    open: string;
+    facility_id: string;
+    expected_date: string | null;
+  }[];
 }
 
 /** Where a supplier's code was received before (inventory). */
@@ -58,6 +83,8 @@ export interface Receipt extends DocBase {
   supplier_id: string | null;
   supplier_code: string | null;
   supplier_name: string | null;
+  purchase_order_id?: string | null;
+  purchase_order_number?: string | null;
   source_ref: string | null;
   line_count: number;
   created_by: string;

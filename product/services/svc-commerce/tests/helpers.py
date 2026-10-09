@@ -18,6 +18,7 @@ from wms_common.consumer import Envelope
 from wms_common.db import Database
 from wms_common.testing import TENANT, Keys
 
+from wms_commerce.purchase_orders import workflow_handlers
 from wms_commerce.replica import catalog_handlers, platform_handlers
 
 API = "/api/commerce/v1"
@@ -68,7 +69,9 @@ class Env:
     client: httpx.AsyncClient
     db: Database
     keys: Keys
-    handlers: dict[str, Any] = field(default_factory=lambda: {**catalog_handlers(), **platform_handlers()})
+    handlers: dict[str, Any] = field(
+        default_factory=lambda: {**catalog_handlers(), **platform_handlers(), **workflow_handlers()}
+    )
 
     # --- auth ----------------------------------------------------------------------------------------
 
@@ -202,6 +205,7 @@ class Env:
         events = []
         for row in rows:
             body = json.loads(row["payload"]) if isinstance(row["payload"], str) else row["payload"]
+            body = body.get("payload", body)  # the stored envelope
             if (event_type is None or row["event_type"] == event_type) and (
                 topic is None or row["topic"] == topic
             ):

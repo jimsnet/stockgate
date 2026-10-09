@@ -38,7 +38,7 @@ export function useTaxOptions(): TaxOptions {
       .then((r) => ({
         categories: r.categories
           .filter((c) => c.status === "active")
-          .map((c) => ({ value: c.code, label: c.current_rate === null ? c.name : `${c.name} (${c.current_rate} %)` })),
+          .map((c) => ({ value: c.code, label: c.current_rate === null || c.name.includes("%") ? c.name : `${c.name} (${c.current_rate} %)` })),
         regions: r.regions.map((g) => ({ value: g.code, label: `${g.code} — ${g.name}` })),
       }))
       .catch(() => {
