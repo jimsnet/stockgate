@@ -106,33 +106,96 @@ export function useOpsError() {
   );
 }
 
-/** Active facilities and stores (small lists) for selects and for showing codes by id. */
+const PLACES_PAGE = 200;
+const PLACES_MAX_PAGES = 50;
+
+/** Every active record of a catalog list, page by page. */
+export async function allActive<T>(resource: string, signal: AbortSignal): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 0; page < PLACES_MAX_PAGES; page++) {
+    const p = await api<Paged<T>>(resource, { query: { status: "active", limit: PLACES_PAGE, offset: items.length }, signal });
+    items.push(...p.items);
+    if (p.items.length < PLACES_PAGE || items.length >= p.total) break;
+  }
+  return items;
+}
+
+type PlaceKind = "facilities" | "stores";
+
+// Places a document names that the active lists do not hold (inactive ones), looked up by id once per page
+// load; null while asked or when the caller may not see it.
+const lookedUp: { facilities: Map<string, Facility | null>; stores: Map<string, Store | null> } = { facilities: new Map(), stores: new Map() };
+
+function lookUp(kind: PlaceKind, ids: string[], done: () => void) {
+  const fresh = ids.filter((id) => !lookedUp[kind].has(id));
+  if (fresh.length === 0) return;
+  for (const id of fresh) lookedUp[kind].set(id, null);
+  for (let i = 0; i < fresh.length; i += PLACES_PAGE) {
+    const chunk = fresh.slice(i, i + PLACES_PAGE);
+    api<Paged<Facility & Store>>(`catalog/v1/${kind}`, { query: { id: chunk, limit: PLACES_PAGE } })
+      .then((p) => {
+        for (const item of p.items) lookedUp[kind].set(item.id, item);
+        done();
+      })
+      .catch(() => {
+        for (const id of chunk) lookedUp[kind].delete(id);
+      });
+  }
+}
+
+/** Active facilities and stores for selects, and codes by id for any place a document names. */
 export function usePlaces() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
+  const [ready, setReady] = useState(0);
+  const [found, setFound] = useState(0);
+  const missing = useRef<Record<PlaceKind, Set<string>>>({ facilities: new Set(), stores: new Set() });
   useEffect(() => {
     const controller = new AbortController();
-    const query = { status: "active", limit: 200 };
-    api<Paged<Facility>>("catalog/v1/facilities", { query, signal: controller.signal })
-      .then((p) => setFacilities([...p.items].sort((a, b) => a.path.localeCompare(b.path))))
-      .catch(() => setFacilities([]));
-    api<Paged<Store>>("catalog/v1/stores", { query, signal: controller.signal })
-      .then((p) => setStores(p.items))
-      .catch(() => setStores([]));
+    const settle = () => !controller.signal.aborted && setReady((n) => n + 1);
+    allActive<Facility>("catalog/v1/facilities", controller.signal)
+      .then((all) => setFacilities(all.sort((a, b) => a.path.localeCompare(b.path))))
+      .catch(() => setFacilities([]))
+      .finally(settle);
+    allActive<Store>("catalog/v1/stores", controller.signal)
+      .then(setStores)
+      .catch(() => setStores([]))
+      .finally(settle);
     return () => controller.abort();
   }, []);
+  // ids asked for while rendering, once both lists are in: whatever they did not hold is looked up
+  useEffect(() => {
+    if (ready < 2) return;
+    for (const kind of ["facilities", "stores"] as const) {
+      const ids = [...missing.current[kind]];
+      missing.current[kind].clear();
+      if (ids.length > 0) lookUp(kind, ids, () => setFound((n) => n + 1));
+    }
+  });
   return useMemo(() => {
     const facility = new Map(facilities.map((f) => [f.id, f]));
     const store = new Map(stores.map((s) => [s.id, s]));
+    const facilityOf = (id: string) => {
+      const hit = facility.get(id) ?? lookedUp.facilities.get(id);
+      if (hit === undefined) missing.current.facilities.add(id);
+      return hit ?? null;
+    };
+    const storeOf = (id: string) => {
+      const hit = store.get(id) ?? lookedUp.stores.get(id);
+      if (hit === undefined) missing.current.stores.add(id);
+      return hit ?? null;
+    };
     return {
       facilities,
       stores,
       defaultStore: stores.find((s) => s.is_default) ?? null,
-      facilityCode: (id: string | null | undefined) => (id ? (facility.get(id)?.code ?? "…") : "—"),
-      facilityType: (id: string) => facility.get(id)?.type ?? null,
-      storeCode: (id: string | null | undefined) => (id ? (store.get(id)?.code ?? "…") : "—"),
+      facilityCode: (id: string | null | undefined) => (id ? (facilityOf(id)?.code ?? "…") : "—"),
+      facilityType: (id: string) => facilityOf(id)?.type ?? null,
+      storeCode: (id: string | null | undefined) => (id ? (storeOf(id)?.code ?? "…") : "—"),
     };
-  }, [facilities, stores]);
+    // `found` re-renders with what the look-ups brought
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facilities, stores, found]);
 }
 
 /** Quantities arrive as decimal strings; shown in the user's locale without trailing zeros. */

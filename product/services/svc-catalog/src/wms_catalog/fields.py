@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Annotated, Generic, Literal, TypeVar
+from uuid import UUID
 
 from fastapi import Query
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
@@ -76,6 +77,10 @@ class Address(BaseModel):
 # List endpoints share the same paging and filter parameters.
 StatusQuery = Annotated[Literal["active", "inactive"] | None, Query(description="Filter by status")]
 TextQuery = Annotated[str | None, Query(max_length=100, description="Contains-match on code and name")]
+IdsQuery = Annotated[
+    list[UUID] | None,
+    Query(alias="id", max_length=200, description="Only these records (repeat the parameter)"),
+]
 LimitQuery = Annotated[int, Query(ge=1, le=200)]
 OffsetQuery = Annotated[int, Query(ge=0)]
 

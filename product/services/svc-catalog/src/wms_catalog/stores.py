@@ -33,7 +33,7 @@ from .common import (
     update_row,
 )
 from .events import emit
-from .fields import LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
+from .fields import IdsQuery, LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
 from .models import (
     StoreCreate,
     StoreKindCreate,
@@ -215,6 +215,7 @@ async def list_stores(
     kind_code: Annotated[str | None, Query(max_length=32)] = None,
     department_id: UUID | None = None,
     allocatable: bool | None = None,
+    ids: IdsQuery = None,
     sort: SortQuery = None,
     filters: FilterQuery = None,
     limit: LimitQuery = 100,
@@ -222,6 +223,9 @@ async def list_stores(
 ) -> Page[StoreOut]:
     params: dict[str, object] = {"tenant": principal.tenant_id}
     where = ["tenant_id = :tenant", *filters_sql(_STORE_COLUMNS, filters, params)]
+    if ids:
+        where.append("id = ANY(:ids)")
+        params["ids"] = ids
     if q:
         where.append("(code ILIKE :q ESCAPE '\\' OR name ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)

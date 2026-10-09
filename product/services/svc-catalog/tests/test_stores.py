@@ -136,3 +136,13 @@ async def test_store_codes_are_unique_and_searchable(env: Env) -> None:
     assert [s["code"] for s in found["items"]] == ["PROD-FLOOR"]
     assert (await env.get("/stores", q="%")).json()["total"] == 0
     assert (await env.get("/stores", kind_code="production_floor")).json()["total"] == 1
+
+
+async def test_stores_by_id_include_inactive_ones(env: Env) -> None:
+    a, b = await store(env, "S-A"), await store(env, "S-B")
+    await store(env, "S-C")
+    off = await env.patch(f"/stores/{b['id']}", {"status": "inactive"})
+    assert off.status_code == 200, off.text
+    found = (await env.get("/stores", id=[a["id"], b["id"]])).json()
+    assert sorted(s["code"] for s in found["items"]) == ["S-A", "S-B"]
+    assert (await env.get("/stores", id=["not-a-uuid"])).status_code == 422

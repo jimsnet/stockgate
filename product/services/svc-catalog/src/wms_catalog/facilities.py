@@ -40,7 +40,7 @@ from .common import (
     update_row,
 )
 from .events import emit
-from .fields import LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
+from .fields import IdsQuery, LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
 from .models import FacilityCreate, FacilityNode, FacilityOut, FacilityPatch, FacilityType
 from .stock_positions import require_facility_empty
 
@@ -137,12 +137,16 @@ async def list_facilities(
     status: StatusQuery = None,
     type: Annotated[FacilityType | None, Query()] = None,  # noqa: A002 - the API's field name
     parent_id: UUID | None = None,
+    ids: IdsQuery = None,
     limit: LimitQuery = 100,
     offset: OffsetQuery = 0,
 ) -> Page[FacilityOut]:
     scope_sql, scope_params = scope_condition(principal)
     where = ["tenant_id = :tenant", scope_sql]
     params: dict[str, Any] = {"tenant": principal.tenant_id, **scope_params}
+    if ids:
+        where.append("id = ANY(:ids)")
+        params["ids"] = ids
     if q:
         where.append("(code ILIKE :q ESCAPE '\\' OR name ILIKE :q ESCAPE '\\')")
         params["q"] = like_pattern(q)

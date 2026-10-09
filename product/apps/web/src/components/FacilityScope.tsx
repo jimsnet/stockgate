@@ -2,9 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Paged } from "@/lib/api";
 import { FACILITY_COOKIE, MAX_FACILITY_SELECTION } from "@/lib/constants";
 import { Icon } from "./Icon";
+import { allActive } from "./ops/data";
 
 interface FacilityRow {
   id: string;
@@ -60,8 +60,8 @@ export function FacilitySwitcher() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api<Paged<FacilityRow>>("catalog/v1/facilities", { query: { status: "active", limit: 200 }, signal: controller.signal })
-      .then((p) => setFacilities([...p.items].sort((a, b) => a.path.localeCompare(b.path))))
+    allActive<FacilityRow>("catalog/v1/facilities", controller.signal)
+      .then((all) => setFacilities(all.sort((a, b) => a.path.localeCompare(b.path))))
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) setFailed(true);
       });

@@ -30,6 +30,9 @@ async def test_paths_follow_the_hierarchy_and_codes_are_upper_cased(env: Env) ->
     assert response.status_code == 200
     assert response.headers["etag"] == '"1"'
 
+    picked = (await env.get("/facilities", id=[wh["id"], rack["id"]])).json()
+    assert [f["code"] for f in picked["items"]] == ["WH-01", "R3"]
+
 
 async def test_create_reports_location_and_announces_the_facility(env: Env) -> None:
     response = await env.post("/facilities", {"code": "WH-01", "name": "Main", "type": "warehouse"})
