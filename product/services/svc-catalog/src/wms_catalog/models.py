@@ -3,12 +3,31 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from .fields import Body, Code, Gtin, KindCode, Name, ShortName, SkuCode, Status, UomCode
+from .fields import (
+    Address,
+    Body,
+    Code,
+    Currency,
+    Gtin,
+    HsnCode,
+    KindCode,
+    Money,
+    Name,
+    PaymentTerms,
+    Price,
+    ShortName,
+    SkuCode,
+    Status,
+    TaxCategory,
+    TaxId,
+    UomCode,
+)
 from .qr_profile import MAX_SCAN, OpaqueProfile, Parsed, QrProfile
 
 FacilityType = Literal["site", "warehouse", "zone", "rack", "bin"]
@@ -35,6 +54,9 @@ class FacilityOut(Audited):
     parent_id: UUID | None
     path: str
     timezone: str | None
+    # the tax registration (GSTIN) and address printed on invoices raised from this facility
+    tax_id: str | None = None
+    address: Address | None = None
     status: Status
 
 
@@ -48,6 +70,8 @@ class FacilityCreate(Body):
     type: FacilityType
     parent_id: UUID | None = None
     timezone: Timezone | None = None
+    tax_id: TaxId | None = None
+    address: Address | None = None
 
 
 class FacilityPatch(Body):
@@ -57,6 +81,8 @@ class FacilityPatch(Body):
     type: FacilityType | None = None
     parent_id: UUID | None = None  # sending null makes the facility a root
     timezone: Timezone | None = None
+    tax_id: TaxId | None = None
+    address: Address | None = None
     status: Status | None = None
 
 
@@ -174,6 +200,11 @@ class SkuOut(Audited):
     default_block_size: int | None
     requires_qc: bool
     re_qc_on_transfer: bool
+    # commercial defaults: the tax category and HSN printed on orders and invoices, and default prices
+    tax_category: str | None = None
+    hsn_code: str | None = None
+    purchase_price: Decimal | None = None
+    sale_price: Decimal | None = None
     status: Status
 
 
@@ -197,6 +228,10 @@ class SkuCreate(Body):
     default_block_size: BlockSize | None = None
     requires_qc: bool = True
     re_qc_on_transfer: bool = False
+    tax_category: TaxCategory | None = None
+    hsn_code: HsnCode | None = None
+    purchase_price: Price | None = None
+    sale_price: Price | None = None
 
     @model_validator(mode="after")
     def _policy(self) -> Self:
@@ -223,6 +258,10 @@ class SkuPatch(Body):
     default_block_size: BlockSize | None = None
     requires_qc: bool | None = None
     re_qc_on_transfer: bool | None = None
+    tax_category: TaxCategory | None = None
+    hsn_code: HsnCode | None = None
+    purchase_price: Price | None = None
+    sale_price: Price | None = None
     status: Status | None = None
 
 
@@ -246,6 +285,10 @@ class SupplierOut(Audited):
     phone: str | None
     notes: str | None
     qr_profile: QrProfile
+    tax_id: str | None = None
+    address: Address | None = None
+    currency: str | None = None
+    payment_terms_days: int | None = None
     status: Status
 
 
@@ -257,6 +300,10 @@ class SupplierCreate(Body):
     phone: Phone | None = None
     notes: Notes | None = None
     qr_profile: QrProfile = Field(default_factory=lambda: OpaqueProfile(parser="opaque"))
+    tax_id: TaxId | None = None
+    address: Address | None = None
+    currency: Currency | None = None
+    payment_terms_days: PaymentTerms | None = None
 
 
 class SupplierPatch(Body):
@@ -268,6 +315,63 @@ class SupplierPatch(Body):
     phone: Phone | None = None
     notes: Notes | None = None
     qr_profile: QrProfile | None = None
+    tax_id: TaxId | None = None
+    address: Address | None = None
+    currency: Currency | None = None
+    payment_terms_days: PaymentTerms | None = None
+    status: Status | None = None
+
+
+# --- customers -------------------------------------------------------------------------------------
+
+
+class CustomerOut(Audited):
+    id: UUID
+    code: str
+    name: str
+    contact_name: str | None
+    email: str | None
+    phone: str | None
+    notes: str | None
+    tax_id: str | None
+    billing_address: Address | None
+    # where goods go (decides the place of supply); the billing address when not given
+    shipping_address: Address | None
+    currency: str | None
+    payment_terms_days: int | None
+    credit_limit: Decimal | None
+    status: Status
+
+
+class CustomerCreate(Body):
+    code: Code
+    name: Name
+    contact_name: ContactName | None = None
+    email: Email | None = None
+    phone: Phone | None = None
+    notes: Notes | None = None
+    tax_id: TaxId | None = None
+    billing_address: Address | None = None
+    shipping_address: Address | None = None
+    currency: Currency | None = None
+    payment_terms_days: PaymentTerms | None = None
+    credit_limit: Money | None = None
+
+
+class CustomerPatch(Body):
+    """``code`` is immutable: orders and invoices refer to the customer by it."""
+
+    name: Name | None = None
+    contact_name: ContactName | None = None
+    email: Email | None = None
+    phone: Phone | None = None
+    notes: Notes | None = None
+    tax_id: TaxId | None = None
+    billing_address: Address | None = None
+    shipping_address: Address | None = None
+    currency: Currency | None = None
+    payment_terms_days: PaymentTerms | None = None
+    credit_limit: Money | None = None
     status: Status | None = None
 
 

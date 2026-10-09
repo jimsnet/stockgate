@@ -130,6 +130,11 @@ textarea.input {
   padding: var(--space-4);
   overflow-y: auto;
 }
+.dialog-section {
+  font-size: 1rem;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+}
 .dialog-actions {
   justify-content: flex-end;
   border-block-start: 1px solid var(--color-border);

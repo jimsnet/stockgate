@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { Icon } from "../Icon";
 
@@ -26,6 +26,10 @@ export interface FieldDef {
   max?: number;
   /** HTML pattern (whole value) for instant feedback; the service validates again */
   pattern?: string;
+  /** a number with decimals (prices, limits): sent as text so no precision is lost */
+  decimal?: boolean;
+  /** heading shown above this field, starting a group of fields */
+  section?: string;
   visible?: (values: FormValues, mode: Mode) => boolean;
 }
 
@@ -54,7 +58,7 @@ export function toBody(fields: FieldDef[], values: FormValues, mode: Mode, initi
       continue;
     }
     const value = field.upper ? text.toUpperCase() : text;
-    body[field.name] = field.kind === "number" ? Number(value) : value;
+    body[field.name] = field.kind === "number" && !field.decimal ? Number(value) : value;
   }
   return body;
 }
@@ -156,13 +160,15 @@ export function FormDialog({ open, title, mode, fields, initial, onSubmit, onClo
           {fields
             .filter((f) => isVisible(f, values, mode))
             .map((field) => (
-              <Field
-                key={field.name}
-                field={field}
-                value={values[field.name] ?? (field.kind === "checkbox" ? false : "")}
-                readOnly={mode === "edit" && Boolean(field.createOnly)}
-                onChange={(v) => set(field.name, v)}
-              />
+              <Fragment key={field.name}>
+                {field.section ? <h3 className="section-title dialog-section">{field.section}</h3> : null}
+                <Field
+                  field={field}
+                  value={values[field.name] ?? (field.kind === "checkbox" ? false : "")}
+                  readOnly={mode === "edit" && Boolean(field.createOnly)}
+                  onChange={(v) => set(field.name, v)}
+                />
+              </Fragment>
             ))}
           {extra?.(values)}
         </div>
@@ -242,7 +248,8 @@ function Field({
           {...common}
           className={field.upper ? "input input-code" : "input"}
           type={field.kind === "number" ? "number" : "text"}
-          inputMode={field.kind === "number" ? "numeric" : undefined}
+          inputMode={field.kind === "number" ? (field.decimal ? "decimal" : "numeric") : undefined}
+          step={field.decimal ? "any" : undefined}
           min={field.min}
           max={field.max}
           maxLength={field.maxLength}

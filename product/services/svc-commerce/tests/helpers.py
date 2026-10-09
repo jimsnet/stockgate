@@ -136,7 +136,7 @@ class Env:
         for sku_id, code, item_type, uom, category, price, sale in (
             (BOLT, "BOLT", "raw_material", "EA", "GST18", "10.00", None),
             (FLOUR, "FLOUR", "raw_material", "KG", "GST5", "40.00", None),
-            (WIDGET, "WIDGET", "finished_good", "EA", "GST18", None, "250.00"),
+            (WIDGET, "WIDGET", "finished", "EA", "GST18", None, "250.00"),
         ):
             await self.event(
                 "catalog.sku_created",

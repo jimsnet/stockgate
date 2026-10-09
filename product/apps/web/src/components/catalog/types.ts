@@ -11,6 +11,16 @@ export interface Audited {
 export const FACILITY_TYPES = ["site", "warehouse", "zone", "rack", "bin"] as const;
 export type FacilityType = (typeof FACILITY_TYPES)[number];
 
+export interface Address {
+  line1: string | null;
+  line2: string | null;
+  city: string | null;
+  /** state or province code; decides intra- or inter-region tax */
+  region: string | null;
+  postal_code: string | null;
+  country: string | null;
+}
+
 export interface Facility extends Audited {
   code: string;
   name: string;
@@ -18,6 +28,9 @@ export interface Facility extends Audited {
   parent_id: string | null;
   path: string;
   timezone: string | null;
+  /** tax registration (GSTIN in India) of the site that sells or buys */
+  tax_id: string | null;
+  address: Address | null;
 }
 
 export interface FacilityNode extends Facility {
@@ -73,6 +86,10 @@ export interface Sku extends Audited {
   default_block_size: number | null;
   requires_qc: boolean;
   re_qc_on_transfer: boolean;
+  tax_category: string | null;
+  hsn_code: string | null;
+  purchase_price: string | null;
+  sale_price: string | null;
 }
 
 export const QR_PARSERS = ["opaque", "gs1", "url_template", "regex"] as const;
@@ -94,6 +111,26 @@ export interface Supplier extends Audited {
   phone: string | null;
   notes: string | null;
   qr_profile: QrProfile;
+  tax_id: string | null;
+  address: Address | null;
+  currency: string | null;
+  payment_terms_days: number | null;
+}
+
+export interface Customer extends Audited {
+  code: string;
+  name: string;
+  contact_name: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  tax_id: string | null;
+  billing_address: Address | null;
+  /** where goods go (decides the place of supply); the billing address when not given */
+  shipping_address: Address | null;
+  currency: string | null;
+  payment_terms_days: number | null;
+  credit_limit: string | null;
 }
 
 /** What a supplier's QR profile read from a scan (catalog: POST /suppliers/{id}/parse). */

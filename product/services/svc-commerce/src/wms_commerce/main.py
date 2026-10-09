@@ -14,6 +14,7 @@ from . import __version__
 from .replica import CATALOG_TOPIC, PLATFORM_TOPIC, catalog_handlers, platform_handlers
 from .routes import router
 from .settings import CATALOG_GROUP, PLATFORM_GROUP, Settings
+from .tax import router as tax_router
 from .tenant_settings import router as settings_router
 
 
@@ -48,7 +49,7 @@ def create(
         settings,
         title="Commerce service",
         version=__version__,
-        routers=[router, settings_router],
+        routers=[router, settings_router, tax_router],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

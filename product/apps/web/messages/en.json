@@ -64,7 +64,9 @@
     "facilityInsights": "Facility insights",
     "productionInsights": "Production insights",
     "inspectorInsights": "QC inspector insights",
-    "corrections": "Stock corrections"
+    "corrections": "Stock corrections",
+    "customers": "Customers",
+    "tax": "Tax"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -187,6 +189,16 @@
       "description": "Correct stock quantities after a count, damage, loss or stock found. A supervisor approves each correction.",
       "emptyTitle": "No stock corrections yet",
       "emptyBody": "When a count differs from the system, or stock is damaged or lost, record it here for approval."
+    },
+    "customers": {
+      "description": "The companies you sell to: tax registration, billing and shipping addresses, payment terms and credit limits.",
+      "emptyTitle": "No customers yet",
+      "emptyBody": "Add the customers you sell to. Every customer order and invoice names its customer."
+    },
+    "tax": {
+      "description": "How tax is worked out on orders and invoices: tax categories with dated rates, how a rate splits by place of supply, and the regions addresses may name.",
+      "emptyTitle": "No tax regime",
+      "emptyBody": "The regime for the tenant's country is set up the first time this page opens."
     }
   },
   "empty": {
@@ -310,7 +322,21 @@
       "DUPLICATE_NAME": "Another theme already has this name.",
       "SUPPLIER_CODE_TAKEN": "Another supplier already uses this code.",
       "SUPPLIER_NOT_FOUND": "This supplier no longer exists. Reload the page.",
-      "QR_NOT_MATCHED": "The scan does not match this supplier's label format."
+      "QR_NOT_MATCHED": "The scan does not match this supplier's label format.",
+      "CUSTOMER_CODE_TAKEN": "A customer with this code already exists.",
+      "CUSTOMER_NOT_FOUND": "This customer no longer exists.",
+      "TAX_CATEGORY_TAKEN": "A tax category with this code already exists.",
+      "TAX_CATEGORY_NOT_FOUND": "This tax category no longer exists.",
+      "TAX_RATE_NOT_FOUND": "This rate no longer exists.",
+      "TAX_RATE_OVERLAP": "A rate already starts on or after this date. Choose a later date, or deactivate that rate first.",
+      "TAX_SHARES_INVALID": "Within each place of supply the component shares must add up to 1 (for example CGST 0.5 + SGST 0.5, and IGST 1).",
+      "TAX_COMPONENT_DUPLICATE": "Two components have the same code.",
+      "TAX_CATEGORY_UNKNOWN": "This tax category is not set up. Check Administration > Tax.",
+      "TAX_RATE_MISSING": "This tax category has no active rate on that date.",
+      "TAX_CATEGORY_MISSING": "The item has no tax category. Set one on the item first.",
+      "PLACE_OF_SUPPLY_UNKNOWN": "The place of supply is unknown: set the state on the facility's and the party's address.",
+      "SELF_APPROVAL": "You cannot approve your own document.",
+      "PREFIX_DUPLICATE": "Two document types use the same prefix."
     },
     "tabs": {
       "facilitiesLabel": "Facilities sections",
@@ -353,7 +379,8 @@
       "expand": "Show locations inside {name}",
       "collapse": "Hide locations inside {name}",
       "emptyTitle": "No locations yet",
-      "emptyBody": "Start with a warehouse (or a site that contains warehouses), then add zones, racks and bins inside it."
+      "emptyBody": "Start with a warehouse (or a site that contains warehouses), then add zones, racks and bins inside it.",
+      "taxIdHint": "Tax registration of this site (GSTIN in India). Invoices from this site print it, and its address decides the place of supply."
     },
     "stores": {
       "description": "Stores say who holds stock (for example the storehouse, a production store or the archive). Moving stock between stores changes custody, not location.",
@@ -529,6 +556,57 @@
       },
       "emptyTitle": "No suppliers yet",
       "emptyBody": "Add the suppliers you receive from. Every receipt names its supplier."
+    },
+    "address": {
+      "line1": "Address line 1",
+      "line2": "Address line 2",
+      "city": "City",
+      "region": "State or region",
+      "regionHint": "Decides the place of supply: within the same state the local taxes apply (CGST and SGST in India), otherwise the inter-state tax (IGST).",
+      "postalCode": "Postal code",
+      "country": "Country code"
+    },
+    "commercial": {
+      "section": "Tax and billing",
+      "taxId": "Tax ID",
+      "taxIdHint": "Tax registration number (GSTIN in India). Printed on orders and invoices.",
+      "currency": "Currency",
+      "currencyHint": "Three-letter code, for example INR or USD. Empty means the company's base currency.",
+      "paymentTerms": "Payment terms (days)",
+      "paymentTermsHint": "Days from the invoice or bill date until payment is due. Empty means the tenant default.",
+      "address": "Address",
+      "region": "Region",
+      "regionShort": "Region {region}",
+      "taxCategory": "Tax category",
+      "taxCategoryHint": "Decides the tax rate on orders and invoices (see Administration > Tax).",
+      "hsn": "HSN or SAC code",
+      "hsnHint": "4 to 8 digits. Printed on invoices.",
+      "hsnShort": "HSN {code}",
+      "purchasePrice": "Purchase price",
+      "salePrice": "Sale price",
+      "priceHint": "Per base unit, before tax. Suggested on new order lines; each order can change it."
+    },
+    "customers": {
+      "listLabel": "Customers",
+      "add": "Add customer",
+      "createTitle": "New customer",
+      "editTitle": "Edit customer",
+      "code": "Code",
+      "codeHint": "Short unique code, for example ACME. Cannot be changed later.",
+      "name": "Name",
+      "contact": "Contact",
+      "contactName": "Contact person",
+      "email": "Email",
+      "phone": "Phone",
+      "notes": "Notes",
+      "status": "Status",
+      "creditLimit": "Credit limit",
+      "creditLimitHint": "Unpaid invoices plus open orders above this need an approver when an order is confirmed. Empty means no limit.",
+      "billingAddress": "Billing address",
+      "shippingAddress": "Shipping address",
+      "shippingHint": "Where goods go; decides the place of supply. Leave empty to use the billing address.",
+      "emptyTitle": "No customers yet",
+      "emptyBody": "Add the customers you sell to. Every customer order and invoice names its customer."
     }
   },
   "settings": {
@@ -609,7 +687,11 @@
       "languageHint": "Used for users who have not chosen a language. Everyone can still switch languages.",
       "timezone": "Time zone",
       "timezoneSample": "Now in this time zone: {sample}",
-      "timezoneInvalid": "Unknown time zone. Use a name from the list, for example Asia/Kolkata."
+      "timezoneInvalid": "Unknown time zone. Use a name from the list, for example Asia/Kolkata.",
+      "country": "Country",
+      "countryHint": "Two-letter code, for example IN. Picks the tax regime (India GST) and the default for addresses.",
+      "baseCurrency": "Base currency",
+      "baseCurrencyHint": "Three-letter code of your books, for example INR. Documents in another currency carry an exchange rate."
     },
     "themes": {
       "intro": "The default theme is used on the sign-in page and for everyone who has not picked their own theme in the account menu. Built-in themes cannot be changed; save a copy to adjust one.",
@@ -1887,5 +1969,76 @@
     "removeFilter": "Remove the {column} filter",
     "clear": "Clear",
     "done": "Done"
+  },
+  "commerce": {
+    "tax": {
+      "loading": "Loading the tax regime…",
+      "retry": "Try again",
+      "saved": "Saved.",
+      "save": "Save",
+      "regime": {
+        "title": "Regime ({country})",
+        "hint": "Changes apply to documents created or recalculated from now on; issued invoices keep their tax.",
+        "name": "Name",
+        "rounding": "Round invoice totals to",
+        "roundingHint": "Sales invoice totals are rounded to this step and the difference is shown as round-off. Tax itself is always rounded per line and component to 0.01."
+      },
+      "preview": {
+        "title": "Try it",
+        "hint": "The tax on an amount, as an order or invoice line would get it.",
+        "category": "Tax category",
+        "amount": "Net amount",
+        "on": "On date",
+        "seller": "Seller's state",
+        "buyer": "Buyer's state",
+        "place": "Place of supply",
+        "places": {
+          "intra": "Within the state",
+          "inter": "Between states",
+          "unknown": "Unknown (taxed as within the state)"
+        },
+        "rate": "Rate",
+        "total": "Total with tax"
+      },
+      "categories": {
+        "title": "Tax categories",
+        "hint": "Items carry a category; its rate on the document date applies. To change a rate, add the new rate from the date it applies; the old one ends the day before.",
+        "code": "Code",
+        "name": "Name",
+        "rate": "Rate (%)",
+        "status": "Status",
+        "validFrom": "Valid from",
+        "validTo": "Valid to",
+        "openEnded": "Until changed",
+        "showRates": "Rates of {code}",
+        "hideRates": "Hide rates",
+        "ratesOf": "Rates of {code}",
+        "newRate": "New rate (%)",
+        "changeRate": "Change rate",
+        "changeHint": "The current rate ends the day before.",
+        "add": "Add category"
+      },
+      "components": {
+        "title": "Components",
+        "hint": "How a rate splits by place of supply. Within each place the shares add up to 1.",
+        "code": "Code",
+        "name": "Name",
+        "rule": "Applies",
+        "share": "Share of the rate",
+        "rules": {
+          "intra_region": "Within a state",
+          "inter_region": "Between states",
+          "always": "Always"
+        },
+        "add": "Add component",
+        "remove": "Remove {code}"
+      },
+      "regions": {
+        "title": "Regions ({count})",
+        "list": "One region per line: code, then name",
+        "hint": "Addresses pick their state from this list. In India the codes are the GST state codes (27 Maharashtra).",
+        "invalid": "Each line needs a code (letters and digits, up to 10) and a name."
+      }
+    }
   }
 }

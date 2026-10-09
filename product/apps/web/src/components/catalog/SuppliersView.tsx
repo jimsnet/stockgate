@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { Icon } from "../Icon";
+import { addressFields, addressValues, CURRENCY_PATTERN, nestAddress, TAX_ID_PATTERN, useAddressLabels, useTaxOptions } from "./commercial";
 import type { FieldDef, FormValues, Mode } from "./FormDialog";
 import { nestProfile, profileToValues, valuesToProfile } from "./qrProfile";
 import { ResourceManager, StatusBadge, type Column } from "./ResourceManager";
@@ -16,6 +17,10 @@ const BLANK: FormValues = {
   email: "",
   phone: "",
   notes: "",
+  tax_id: "",
+  currency: "",
+  payment_terms_days: "",
+  ...addressValues("addr", null),
   ...profileToValues({ parser: "opaque" }),
 };
 
@@ -23,6 +28,9 @@ const usesDates = (v: FormValues) => v.qr_parser === "url_template" || v.qr_pars
 
 export function SuppliersView({ canWrite }: { canWrite: boolean }) {
   const t = useTranslations("catalog.suppliers");
+  const terms = useTranslations("catalog.commercial");
+  const addressLabels = useAddressLabels();
+  const { regions } = useTaxOptions();
 
   const columns = useMemo<Column<Supplier>[]>(
     () => [
@@ -45,9 +53,19 @@ export function SuppliersView({ canWrite }: { canWrite: boolean }) {
         render: (r) => t(`parsers.${r.qr_profile.parser}`),
         filter: { kind: "select", options: QR_PARSERS.map((p) => ({ value: p, label: t(`parsers.${p}`) })) },
       },
+      {
+        key: "tax_id",
+        label: terms("taxId"),
+        render: (r) => (
+          <span>
+            {r.tax_id ? <code className="code">{r.tax_id}</code> : "—"}
+            {r.address?.region ? <span className="cell-meta">{terms("regionShort", { region: r.address.region })}</span> : null}
+          </span>
+        ),
+      },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t],
+    [t, terms],
   );
 
   const fields = useMemo<FieldDef[]>(
@@ -101,12 +119,17 @@ export function SuppliersView({ canWrite }: { canWrite: boolean }) {
         options: DATE_FORMATS.map((f) => ({ value: f, label: f })),
         visible: usesDates,
       },
+      { name: "tax_id", label: terms("taxId"), kind: "text", nullable: true, upper: true, maxLength: 20, pattern: TAX_ID_PATTERN, hint: terms("taxIdHint"), section: terms("section") },
+      { name: "currency", label: terms("currency"), kind: "text", nullable: true, upper: true, maxLength: 3, pattern: CURRENCY_PATTERN, hint: terms("currencyHint") },
+      { name: "payment_terms_days", label: terms("paymentTerms"), kind: "number", nullable: true, min: 0, max: 365, hint: terms("paymentTermsHint") },
+      ...addressFields("addr", addressLabels(terms("address")), regions),
     ],
-    [t],
+    [t, terms, addressLabels, regions],
   );
 
   const transform = useCallback(
-    (body: Record<string, unknown>, values: FormValues, mode: Mode) => nestProfile(body, values, mode === "create"),
+    (body: Record<string, unknown>, values: FormValues, mode: Mode) =>
+      nestProfile(nestAddress(body, values, "addr", "address", mode), values, mode === "create"),
     [],
   );
 
@@ -124,6 +147,10 @@ export function SuppliersView({ canWrite }: { canWrite: boolean }) {
         email: r.email ?? "",
         phone: r.phone ?? "",
         notes: r.notes ?? "",
+        tax_id: r.tax_id ?? "",
+        currency: r.currency ?? "",
+        payment_terms_days: r.payment_terms_days === null ? "" : String(r.payment_terms_days),
+        ...addressValues("addr", r.address),
         ...profileToValues(r.qr_profile),
       })}
       transform={transform}

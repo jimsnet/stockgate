@@ -21,12 +21,14 @@ from .common import (
     IfMatch,
     Reader,
     SupplierWriter,
+    as_jsonb,
     check_version,
     count_and_rows,
     fetch_row,
     insert_row,
     like_pattern,
     new_id,
+    plain_json,
     provided,
     set_created,
     set_etag,
@@ -50,12 +52,15 @@ router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 _SELECT = "SELECT * FROM catalog.suppliers"
 _TAKEN = "SUPPLIER_CODE_TAKEN"
 _OPTIONAL_TEXT = ("contact_name", "email", "phone", "notes")
+_COMMERCIAL = ("tax_id", "address", "currency", "payment_terms_days")
 _IDENTIFY_LIMIT = 500
 _COLUMNS = {
     "code": Col("code"),
     "name": Col("name"),
     "contact": Col("concat_ws(' ', contact_name, email, phone)"),
     "qr": Col("qr_profile ->> 'parser'", "exact"),
+    "tax_id": Col("tax_id"),
+    "region": Col("address ->> 'region'", "exact"),
     "status": Col("status", "exact"),
 }
 
@@ -116,6 +121,10 @@ async def create_supplier(
     for field in _OPTIONAL_TEXT:
         values[field] = getattr(body, field) or None
     values["qr_profile"] = Jsonb(body.qr_profile.model_dump(mode="json"))
+    for field in _COMMERCIAL:
+        values[field] = getattr(body, field)
+    plain_json(values, ("address",))
+    values = as_jsonb(values, ("address",))
     row = await insert_row(session, "suppliers", values, actor=principal.user_id, taken_code=_TAKEN)
     out = SupplierOut.model_validate(dict(row))
     await emit(
@@ -187,15 +196,15 @@ async def patch_supplier(
 ) -> SupplierOut:
     current = await _supplier(session, principal.tenant_id, supplier_id, lock=True)
     check_version(if_match, current["version"])
-    values = provided(body, nullable=set(_OPTIONAL_TEXT))
+    values = provided(body, nullable={*_OPTIONAL_TEXT, *_COMMERCIAL})
     for field in _OPTIONAL_TEXT:
         if field in values and not values[field]:
             values[field] = None
     if body.qr_profile is not None:
         values["qr_profile"] = body.qr_profile.model_dump(mode="json")
+    plain_json(values, ("address",))
     changes = {k: v for k, v in values.items() if current[k] != v}
-    if "qr_profile" in changes:
-        changes["qr_profile"] = Jsonb(changes["qr_profile"])
+    changes = as_jsonb(changes, ("qr_profile", "address"))
     if changes:
         updated = await update_row(
             session,

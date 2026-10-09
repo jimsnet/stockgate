@@ -7,6 +7,8 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import Depends, Request, Response
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
 from sqlalchemy import RowMapping, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -174,3 +176,16 @@ async def count_and_rows(
 
 def new_id() -> UUID:
     return uuid4()
+
+
+def plain_json(values: dict[str, Any], fields: Sequence[str]) -> None:
+    """Turn nested models (addresses) into plain dicts so they compare with stored jsonb values."""
+    for name in fields:
+        value = values.get(name)
+        if isinstance(value, BaseModel):
+            values[name] = value.model_dump(mode="json")
+
+
+def as_jsonb(values: dict[str, Any], fields: Sequence[str]) -> dict[str, Any]:
+    """Wrap the jsonb columns of an insert or update (plain dicts are not adapted otherwise)."""
+    return {k: (Jsonb(v) if k in fields and v is not None else v) for k, v in values.items()}

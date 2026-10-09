@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Annotated, Generic, Literal, TypeVar
 
 from fastapi import Query
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 
 def _upper(value: str) -> str:
@@ -39,6 +40,37 @@ Gtin = Annotated[str, StringConstraints(max_length=14), AfterValidator(_gtin)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Status = Annotated[str, StringConstraints(pattern=r"^(active|inactive)$")]
+
+# --- commercial fields (orders, invoices and tax are computed by svc-commerce from these) ------------
+
+# GSTIN, VAT number, EIN...: letters and digits as registered
+TaxId = Annotated[str, AfterValidator(_upper), StringConstraints(pattern=r"^[A-Z0-9][A-Z0-9/-]{1,19}$")]
+Currency = Annotated[str, AfterValidator(_upper), StringConstraints(pattern=r"^[A-Z]{3}$")]
+Country = Annotated[str, AfterValidator(_upper), StringConstraints(pattern=r"^[A-Z]{2}$")]
+# The tax regime's category code (e.g. GST18); the regimes and their rates live in svc-commerce.
+TaxCategory = Annotated[
+    str, AfterValidator(_upper), StringConstraints(pattern=r"^[A-Z0-9][A-Z0-9_.-]{0,19}$")
+]
+# HSN (goods) or SAC (services) code: 4 to 8 digits
+HsnCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{4,8}$")]
+PaymentTerms = Annotated[int, Field(ge=0, le=365)]
+Price = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=4)]
+Money = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+AddressLine = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+# State or province code; for India the two-digit GST state code (27 = Maharashtra)
+Region = Annotated[str, AfterValidator(_upper), StringConstraints(pattern=r"^[A-Z0-9]{1,10}$")]
+PostalCode = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
+
+
+class Address(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    line1: AddressLine | None = None
+    line2: AddressLine | None = None
+    city: AddressLine | None = None
+    region: Region | None = None
+    postal_code: PostalCode | None = None
+    country: Country | None = None
 
 
 # List endpoints share the same paging and filter parameters.

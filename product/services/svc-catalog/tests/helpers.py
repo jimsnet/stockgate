@@ -46,3 +46,7 @@ class Env:
     async def scalar(self, statement: str, **params: Any) -> Any:
         async with self.db.session() as session:
             return (await session.execute(text(statement), params)).scalar_one()
+
+    async def rows(self, statement: str, **params: Any) -> list[dict[str, Any]]:
+        async with self.db.session() as session:
+            return [dict(r) for r in (await session.execute(text(statement), params)).mappings()]

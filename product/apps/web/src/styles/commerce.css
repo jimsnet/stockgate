@@ -1,0 +1,24 @@
+/* Orders, invoicing and tax screens */
+.settings-stack {
+  display: grid;
+  gap: var(--space-5);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.form-grid > .form-actions {
+  grid-column: 1 / -1;
+}
+.row-detail > td {
+  background: var(--color-muted);
+  padding: var(--space-3);
+}
+.row-detail .data-table {
+  margin-block-end: var(--space-3);
+}
+.data-table-compact th,
+.data-table-compact td {
+  padding-block: var(--space-1);
+}

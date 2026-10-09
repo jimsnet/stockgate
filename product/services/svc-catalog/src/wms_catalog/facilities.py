@@ -14,6 +14,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Query, Request, Response
+from psycopg.types.json import Jsonb
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.auth import Principal
@@ -25,12 +26,14 @@ from .common import (
     IfMatch,
     Reader,
     Row,
+    as_jsonb,
     check_version,
     count_and_rows,
     fetch_row,
     insert_row,
     like_pattern,
     new_id,
+    plain_json,
     provided,
     set_created,
     set_etag,
@@ -232,6 +235,8 @@ async def create_facility(
             "parent_id": body.parent_id,
             "path": path,
             "timezone": body.timezone,
+            "tax_id": body.tax_id,
+            "address": Jsonb(body.address.model_dump(mode="json")) if body.address else None,
         },
         actor=principal.user_id,
         taken_code=_TAKEN,
@@ -259,7 +264,8 @@ async def patch_facility(
     if_match: IfMatch = None,
 ) -> FacilityOut:
     tenant = principal.tenant_id
-    values = provided(body, nullable={"parent_id", "timezone"})
+    values = provided(body, nullable={"parent_id", "timezone", "tax_id", "address"})
+    plain_json(values, ("address",))
     require_timezone(values.get("timezone"))
     if {"parent_id", "type", "status"} & values.keys():
         await lock_tree(session, principal)
@@ -323,7 +329,13 @@ async def patch_facility(
         return out
 
     updated = await update_row(
-        session, "facilities", tenant, facility_id, changes, actor=principal.user_id, taken_code=_TAKEN
+        session,
+        "facilities",
+        tenant,
+        facility_id,
+        as_jsonb(changes, ("address",)),
+        actor=principal.user_id,
+        taken_code=_TAKEN,
     )
     out = _out(updated)
     await emit(

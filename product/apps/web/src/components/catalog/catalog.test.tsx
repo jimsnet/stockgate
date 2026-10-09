@@ -7,6 +7,7 @@ import en from "../../../messages/en.json";
 import hi from "../../../messages/hi.json";
 import { ApiError, api, apiUrl } from "@/lib/api";
 import { SEEDED_NAMES } from "./builtin";
+import { addressValues, formatAddress, nestAddress } from "./commercial";
 import { filterTree } from "./FacilitiesView";
 import { toBody, type FieldDef } from "./FormDialog";
 import { UnitsView } from "./MasterDataViews";
@@ -210,6 +211,8 @@ describe("supplier label formats", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init: RequestInit) => {
+        // the form's region and tax lists; without them regions are typed in
+        if (url.includes("/commerce/")) return json({ code: "ROLE_NOT_ALLOWED" }, 403);
         calls.push([url, init]);
         return responses.shift() ?? json({ items: [], total: 0, limit: 50, offset: 0 });
       }),
@@ -230,6 +233,31 @@ describe("supplier label formats", () => {
     expect(facts.nextElementSibling).toHaveTextContent("L7");
     expect(within(dialog).queryByText(en.catalog.suppliers.parsed.sscc)).toBeNull();
     expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("commercial fields", () => {
+  const values = { name: "Acme", ...addressValues("addr", { line1: "Plot 4", line2: null, city: "Pune", region: "27", postal_code: "411001", country: "IN" }) };
+
+  it("sends the whole address when any part changed, and null when every part was cleared", () => {
+    expect(nestAddress({ name: "Acme" }, values, "addr", "address", "edit")).toEqual({ name: "Acme" });
+    expect(nestAddress({ addr_city: "Mumbai" }, { ...values, addr_city: "Mumbai", addr_region: "27" }, "addr", "address", "edit")).toEqual({
+      address: { line1: "Plot 4", line2: null, city: "Mumbai", region: "27", postal_code: "411001", country: "IN" },
+    });
+    const cleared = Object.fromEntries(Object.keys(values).filter((k) => k.startsWith("addr_")).map((k) => [k, ""]));
+    expect(nestAddress({ addr_line1: null }, { ...values, ...cleared }, "addr", "address", "edit")).toEqual({ address: null });
+    expect(nestAddress({}, { ...values, ...cleared }, "addr", "address", "create")).toEqual({});
+  });
+
+  it("sends decimal fields as text so prices keep their precision", () => {
+    const price: FieldDef[] = [{ name: "sale_price", label: "Price", kind: "number", decimal: true, nullable: true }];
+    expect(toBody(price, { sale_price: "10.10" }, "create", {})).toEqual({ sale_price: "10.10" });
+    expect(toBody(price, { sale_price: "" }, "edit", { sale_price: "10.1000" })).toEqual({ sale_price: null });
+  });
+
+  it("formats an address on one line", () => {
+    expect(formatAddress({ line1: "Plot 4", line2: null, city: "Pune", region: "27", postal_code: null, country: "IN" })).toBe("Plot 4, Pune, 27, IN");
+    expect(formatAddress(null)).toBe("");
   });
 });
 

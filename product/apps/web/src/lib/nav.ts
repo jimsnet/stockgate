@@ -16,6 +16,7 @@ export type ModuleId =
   | "inventory"
   | "items"
   | "suppliers"
+  | "customers"
   | "inbound"
   | "qc"
   | "consumption"
@@ -30,6 +31,7 @@ export type ModuleId =
   | "productionInsights"
   | "inspectorInsights"
   | "operations"
+  | "tax"
   | "settings";
 
 /** Sidebar sections; labels are `nav.groups.<id>`, except "home", which has no heading. */
@@ -67,6 +69,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "print", href: "/app/print", icon: "print", group: "tools", roles: [...ADMINS, "supervisor", "operator"] },
   { id: "items", href: "/app/items", icon: "items", group: "masters", roles: null },
   { id: "suppliers", href: "/app/suppliers", icon: "suppliers", group: "masters", roles: null },
+  { id: "customers", href: "/app/customers", icon: "customers", group: "masters", roles: [...ANALYSTS, "purchasing", "sales", "accounts"] },
   { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
   { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
   { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },
@@ -75,6 +78,7 @@ export const MODULES: readonly ModuleDef[] = [
   // compares people: supervisors and administrators only (the service enforces the same)
   { id: "inspectorInsights", href: "/app/insights/inspectors", icon: "insight-inspectors", group: "insights", roles: [...ADMINS, "supervisor"] },
   { id: "operations", href: "/app/operations", icon: "sliders", group: "admin", roles: ADMINS },
+  { id: "tax", href: "/app/tax", icon: "tax", group: "admin", roles: [...ADMINS, "accounts"] },
   { id: "settings", href: "/app/settings", icon: "settings", group: "admin", roles: ADMINS },
 ];
 
@@ -86,6 +90,16 @@ export function isAdmin(userRoles: readonly string[]): boolean {
 /** Supervisors also maintain the product (SKU) and supplier masters. */
 export function canEditItems(userRoles: readonly string[]): boolean {
   return isAdmin(userRoles) || userRoles.includes("supervisor");
+}
+
+/** Purchasing also maintains suppliers (terms, tax registration, address). */
+export function canEditSuppliers(userRoles: readonly string[]): boolean {
+  return canEditItems(userRoles) || userRoles.includes("purchasing");
+}
+
+/** Sales and accounts maintain customers (credit limits, billing and shipping addresses). */
+export function canEditCustomers(userRoles: readonly string[]): boolean {
+  return canEditItems(userRoles) || userRoles.includes("sales") || userRoles.includes("accounts");
 }
 
 /** Same role sets as the workflow and QR services (they decide; these only shape the screens). */

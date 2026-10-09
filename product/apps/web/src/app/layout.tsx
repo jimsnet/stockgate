@@ -12,6 +12,7 @@ import "@/styles/components.css";
 import "@/styles/responsive.css";
 import "@/styles/settings.css";
 import "@/styles/operations.css";
+import "@/styles/commerce.css";
 
 // Branding, language and the public host are per request, so nothing here can be prerendered at build time.
 export const dynamic = "force-dynamic";

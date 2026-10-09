@@ -29,6 +29,8 @@ const RECORD: BrandingRecord = {
   theme: FALLBACK_THEME,
   default_locale: "en",
   default_timezone: "Asia/Kolkata",
+  country: "IN",
+  base_currency: "INR",
   updated_at: "2026-10-06T00:00:00Z",
   version: 4,
 };

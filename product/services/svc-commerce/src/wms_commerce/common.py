@@ -55,7 +55,7 @@ _FOUR = Decimal("0.0001")
 Qty = Annotated[Decimal, PlainSerializer(lambda d: str(Decimal(d).quantize(_SIX)), return_type=str)]
 Money = Annotated[Decimal, PlainSerializer(lambda d: str(Decimal(d).quantize(_TWO)), return_type=str)]
 UnitPrice = Annotated[Decimal, PlainSerializer(lambda d: str(Decimal(d).quantize(_FOUR)), return_type=str)]
-Rate = Annotated[Decimal, PlainSerializer(lambda d: str(Decimal(d).normalize()), return_type=str)]
+Rate = Annotated[Decimal, PlainSerializer(lambda d: f"{Decimal(d).normalize():f}", return_type=str)]
 
 LimitQuery = Annotated[int, Query(ge=1, le=200)]
 OffsetQuery = Annotated[int, Query(ge=0)]

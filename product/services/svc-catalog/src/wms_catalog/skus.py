@@ -48,6 +48,8 @@ _COLUMNS = {
     "mode": Col("s.tracking_mode", "exact"),
     "uom": Col("u.code"),
     "qc": Col("s.requires_qc", "exact"),
+    "tax": Col("s.tax_category", "exact"),
+    "price": Col("s.sale_price"),
     "status": Col("s.status", "exact"),
 }
 _TAKEN = "SKU_CODE_TAKEN"
@@ -177,6 +179,10 @@ async def create_sku(
             "default_block_size": body.default_block_size,
             "requires_qc": body.requires_qc,
             "re_qc_on_transfer": body.re_qc_on_transfer,
+            "tax_category": body.tax_category,
+            "hsn_code": body.hsn_code,
+            "purchase_price": body.purchase_price,
+            "sale_price": body.sale_price,
         },
         actor=principal.user_id,
         taken_code=_TAKEN,
@@ -223,8 +229,12 @@ async def patch_sku(
         raise NotFound("SKU not found", code="SKU_NOT_FOUND")
     check_version(if_match, current["version"])
     values = provided(
-        body, nullable={"description", "category", "gtin", "shelf_life_days", "default_block_size"}
-    )
+        body,
+        nullable={
+            "description", "category", "gtin", "shelf_life_days", "default_block_size",
+            "tax_category", "hsn_code", "purchase_price", "sale_price",
+        },
+    )  # fmt: skip
     if "description" in values and not values["description"]:
         values["description"] = None
     if values.get("gtin") and values["gtin"] != current["gtin"]:

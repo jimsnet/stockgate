@@ -17,6 +17,10 @@ export interface BrandingRecord {
   theme: Theme;
   default_locale: string;
   default_timezone: string;
+  /** ISO 3166 code; picks the tax regime (IN = India GST) */
+  country: string;
+  /** ISO 4217 code of the books; documents in other currencies carry an exchange rate */
+  base_currency: string;
   updated_at: string;
   version: number;
 }

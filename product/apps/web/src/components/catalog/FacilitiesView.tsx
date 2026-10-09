@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "../Icon";
 import { IconButton } from "../IconButton";
+import { addressFields, addressValues, nestAddress, TAX_ID_PATTERN, useAddressLabels, useTaxOptions } from "./commercial";
 import { FormDialog, useErrorMessage, type FieldDef, type FormValues, type Mode } from "./FormDialog";
 import { StatusBadge } from "./ResourceManager";
 import { CODE_PATTERN, FACILITY_TYPES, type FacilityNode } from "./types";
@@ -41,6 +42,9 @@ interface Props {
 export function FacilitiesView({ canWrite, canCreateRoot }: Props) {
   const t = useTranslations("catalog.facilities");
   const common = useTranslations("catalog.common");
+  const terms = useTranslations("catalog.commercial");
+  const addressLabels = useAddressLabels();
+  const { regions } = useTaxOptions();
   const message = useErrorMessage();
   const [tree, setTree] = useState<FacilityNode[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -91,15 +95,17 @@ export function FacilitiesView({ canWrite, canCreateRoot }: Props) {
         hint: canCreateRoot ? t("parentHint") : undefined,
       },
       { name: "timezone", label: t("timezone"), kind: "text", nullable: true, maxLength: 64, hint: t("timezoneHint") },
+      { name: "tax_id", label: terms("taxId"), kind: "text", nullable: true, upper: true, maxLength: 20, pattern: TAX_ID_PATTERN, hint: t("taxIdHint"), section: terms("section") },
+      ...addressFields("addr", addressLabels(terms("address")), regions),
     ];
-  }, [t, all, dialog, canCreateRoot]);
+  }, [t, terms, all, dialog, canCreateRoot, addressLabels, regions]);
 
   function openCreate(parent: FacilityNode | null) {
     const childType = parent ? FACILITY_TYPES[Math.min(FACILITY_TYPES.indexOf(parent.type) + 1, FACILITY_TYPES.length - 1)] : "warehouse";
     setDialog({
       mode: "create",
       node: null,
-      initial: { code: "", name: "", type: childType ?? "bin", parent_id: parent?.id ?? "", timezone: "" },
+      initial: { code: "", name: "", type: childType ?? "bin", parent_id: parent?.id ?? "", timezone: "", tax_id: "", ...addressValues("addr", null) },
     });
   }
 
@@ -107,7 +113,15 @@ export function FacilitiesView({ canWrite, canCreateRoot }: Props) {
     setDialog({
       mode: "edit",
       node,
-      initial: { code: node.code, name: node.name, type: node.type, parent_id: node.parent_id ?? "", timezone: node.timezone ?? "" },
+      initial: {
+        code: node.code,
+        name: node.name,
+        type: node.type,
+        parent_id: node.parent_id ?? "",
+        timezone: node.timezone ?? "",
+        tax_id: node.tax_id ?? "",
+        ...addressValues("addr", node.address),
+      },
     });
   }
 
@@ -177,6 +191,7 @@ export function FacilitiesView({ canWrite, canCreateRoot }: Props) {
                   <span className="cell-meta">
                     <code className="code">{node.path}</code> · {t(`types.${node.type}`)}
                     {node.timezone ? ` · ${node.timezone}` : ""}
+                    {node.tax_id ? ` · ${node.tax_id}` : ""}
                   </span>
                 </div>
                 {node.status !== "active" ? <StatusBadge status={node.status} /> : null}
@@ -273,6 +288,7 @@ export function FacilitiesView({ canWrite, canCreateRoot }: Props) {
           initial={dialog?.initial ?? EMPTY}
           onSubmit={save}
           onClose={() => setDialog(null)}
+          transform={(body, values, mode) => nestAddress(body, values, "addr", "address", mode)}
         />
       ) : null}
     </section>

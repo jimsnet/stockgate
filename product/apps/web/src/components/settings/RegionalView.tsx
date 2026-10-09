@@ -6,12 +6,17 @@ import { LOCALE_INFO, LOCALES } from "@/lib/locales";
 import { IDLE, LoadState, run, SaveStatus, type SaveState } from "./save";
 import { useBranding, useDraft, type BrandingRecord } from "./useBranding";
 
-type Regional = { default_locale: string; default_timezone: string };
+type Regional = { default_locale: string; default_timezone: string; country: string; base_currency: string };
 
 const regionalOf = (record: BrandingRecord): Regional => ({
   default_locale: record.default_locale,
   default_timezone: record.default_timezone,
+  country: record.country,
+  base_currency: record.base_currency,
 });
+
+const COUNTRY = /^[A-Z]{2}$/;
+const CURRENCY = /^[A-Z]{3}$/;
 
 function zones(): string[] {
   try {
@@ -42,20 +47,25 @@ function RegionalForm({ record, onSave }: { record: BrandingRecord; onSave: (bod
   const locale = useLocale();
   const { draft, setDraft, reset } = useDraft(regionalOf(record), record.version);
   const [state, setState] = useState<SaveState>(IDLE);
-  const ids = { locale: useId(), zone: useId(), zones: useId() };
+  const ids = { locale: useId(), zone: useId(), zones: useId(), country: useId(), currency: useId() };
   const options = useMemo(zones, []);
   const zone = draft.default_timezone.trim();
+  const country = draft.country.trim().toUpperCase();
+  const currency = draft.base_currency.trim().toUpperCase();
   const zoneOk = isZone(zone);
+  const valid = zoneOk && COUNTRY.test(country) && CURRENCY.test(currency);
   const sample = zoneOk
     ? new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short", timeZone: zone }).format(new Date())
     : null;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!zoneOk) return;
+    if (!valid) return;
     const body: Record<string, unknown> = {};
     if (draft.default_locale !== record.default_locale) body.default_locale = draft.default_locale;
     if (zone !== record.default_timezone) body.default_timezone = zone;
+    if (country !== record.country) body.country = country;
+    if (currency !== record.base_currency) body.base_currency = currency;
     await run(setState, async () => {
       if (Object.keys(body).length) reset(regionalOf(await onSave(body)));
     });
@@ -115,8 +125,46 @@ function RegionalForm({ record, onSave }: { record: BrandingRecord; onSave: (bod
           {zoneOk ? t("regional.timezoneSample", { sample: sample ?? "" }) : t("regional.timezoneInvalid")}
         </p>
       </div>
+      <div className="field">
+        <label htmlFor={ids.country} className="field-label">
+          {t("regional.country")}
+        </label>
+        <input
+          id={ids.country}
+          className="input input-code"
+          required
+          maxLength={2}
+          pattern="[A-Za-z]{2}"
+          autoComplete="off"
+          value={draft.country}
+          aria-describedby={`${ids.country}-hint`}
+          onChange={(e) => setDraft((d) => ({ ...d, country: e.target.value.toUpperCase() }))}
+        />
+        <p id={`${ids.country}-hint`} className="field-hint">
+          {t("regional.countryHint")}
+        </p>
+      </div>
+      <div className="field">
+        <label htmlFor={ids.currency} className="field-label">
+          {t("regional.baseCurrency")}
+        </label>
+        <input
+          id={ids.currency}
+          className="input input-code"
+          required
+          maxLength={3}
+          pattern="[A-Za-z]{3}"
+          autoComplete="off"
+          value={draft.base_currency}
+          aria-describedby={`${ids.currency}-hint`}
+          onChange={(e) => setDraft((d) => ({ ...d, base_currency: e.target.value.toUpperCase() }))}
+        />
+        <p id={`${ids.currency}-hint`} className="field-hint">
+          {t("regional.baseCurrencyHint")}
+        </p>
+      </div>
       <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={!zoneOk || state.busy} aria-busy={state.busy || undefined}>
+        <button type="submit" className="button button-primary" disabled={!valid || state.busy} aria-busy={state.busy || undefined}>
           {state.busy ? t("saving") : t("save")}
         </button>
       </div>

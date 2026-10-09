@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { IconButton } from "../IconButton";
 import { stockHref } from "../ops/inventoryUrl";
 import { useDisplayName } from "./builtin";
+import { HSN_PATTERN, useTaxOptions } from "./commercial";
 import type { FieldDef, FormValues } from "./FormDialog";
 import { ResourceManager, StatusBadge, yesNoFilter, type Column } from "./ResourceManager";
 import { SkuQrButton, SkuQrDialog, SkuQrPreview, useQrScheme } from "./SkuQr";
@@ -26,6 +27,10 @@ const BLANK: FormValues = {
   default_block_size: "",
   requires_qc: true,
   re_qc_on_transfer: false,
+  tax_category: "",
+  hsn_code: "",
+  purchase_price: "",
+  sale_price: "",
 };
 
 const isSerialized = (v: FormValues) => v.tracking_mode === "serialized_item";
@@ -38,6 +43,8 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
   const displayName = useDisplayName();
   const modes = useMemo(() => TRACKING_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) })), [t]);
   const types = useMemo(() => ITEM_TYPES.map((v) => ({ value: v, label: t(`types.${v}`) })), [t]);
+  const terms = useTranslations("catalog.commercial");
+  const { categories } = useTaxOptions();
   const scheme = useQrScheme();
   const [qrFor, setQrFor] = useState<Sku | null>(null);
   const router = useRouter();
@@ -74,9 +81,20 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         render: (r) => (r.requires_qc ? common("yes") : common("no")),
         filter: yesNoFilter(common("yes"), common("no")),
       },
+      {
+        key: "tax",
+        label: terms("taxCategory"),
+        render: (r) => (
+          <span className="cell-stack">
+            <span>{r.tax_category ?? "—"}</span>
+            {r.hsn_code ? <span className="cell-meta">{terms("hsnShort", { code: r.hsn_code })}</span> : null}
+          </span>
+        ),
+        filter: categories.length ? { kind: "select", options: categories } : undefined,
+      },
       { key: "status", label: t("status"), render: (r) => <StatusBadge status={r.status} /> },
     ],
-    [t, common, router, types, modes],
+    [t, common, terms, router, types, modes, categories],
   );
 
   const fields = useMemo<FieldDef[]>(
@@ -111,8 +129,14 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
       { name: "default_block_size", label: t("blockSize"), kind: "number", nullable: true, min: 2, max: 100000, hint: t("blockSizeHint"), visible: usesPacks },
       { name: "requires_qc", label: t("requiresQc"), kind: "checkbox", hint: t("requiresQcHint") },
       { name: "re_qc_on_transfer", label: t("reQc"), kind: "checkbox", hint: t("reQcHint") },
+      categories.length
+        ? { name: "tax_category", label: terms("taxCategory"), kind: "select", nullable: true, options: categories, hint: terms("taxCategoryHint"), section: terms("section") }
+        : { name: "tax_category", label: terms("taxCategory"), kind: "text", nullable: true, upper: true, maxLength: 20, hint: terms("taxCategoryHint"), section: terms("section") },
+      { name: "hsn_code", label: terms("hsn"), kind: "text", nullable: true, maxLength: 8, pattern: HSN_PATTERN, hint: terms("hsnHint") },
+      { name: "purchase_price", label: terms("purchasePrice"), kind: "number", decimal: true, nullable: true, min: 0, hint: terms("priceHint") },
+      { name: "sale_price", label: terms("salePrice"), kind: "number", decimal: true, nullable: true, min: 0 },
     ],
-    [t, modes, types, uoms, displayName],
+    [t, terms, modes, types, uoms, displayName, categories],
   );
 
   return (
@@ -137,6 +161,10 @@ export function ItemsView({ canWrite }: { canWrite: boolean }) {
         default_block_size: r.default_block_size === null ? "" : String(r.default_block_size),
         requires_qc: r.requires_qc,
         re_qc_on_transfer: r.re_qc_on_transfer,
+        tax_category: r.tax_category ?? "",
+        hsn_code: r.hsn_code ?? "",
+        purchase_price: r.purchase_price ?? "",
+        sale_price: r.sale_price ?? "",
       })}
       text={{
         add: t("add"),
