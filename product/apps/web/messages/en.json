@@ -436,7 +436,8 @@
       "workflow": "Approvals and controls",
       "themes": "Themes",
       "operationsLabel": "Operations settings sections",
-      "numbering": "Code numbering"
+      "numbering": "Code numbering",
+      "maintenance": "Maintenance"
     },
     "facilities": {
       "listLabel": "Locations",
@@ -802,6 +803,24 @@
       "keep": "Keep",
       "cancel": "Cancel",
       "discard": "Discard changes"
+    },
+    "maintenance": {
+      "resendTitle": "Resend the catalog",
+      "resendHint": "Inventory, workflow, orders and labels keep their own copies of products, units, locations, stores, suppliers and customers. If one of them shows something missing or out of date, resend the catalog: every record is announced again and the copies catch up within a minute or two. Nothing is changed or rolled back.",
+      "resend": "Resend catalog",
+      "resendConfirmTitle": "Resend the whole catalog?",
+      "resendConfirmBody": "Every catalog record is announced again to the other services. For a large catalog this takes a few minutes to work through. Records themselves do not change.",
+      "resent": "{total, plural, one {# record sent again} other {# records sent again}}:",
+      "kinds": {
+        "uom": "{count, plural, one {# unit of measure} other {# units of measure}}",
+        "store_kind": "{count, plural, one {# store kind} other {# store kinds}}",
+        "department": "{count, plural, one {# department} other {# departments}}",
+        "facility": "{count, plural, one {# facility} other {# facilities}}",
+        "store": "{count, plural, one {# store} other {# stores}}",
+        "sku": "{count, plural, one {# product} other {# products}}",
+        "supplier": "{count, plural, one {# supplier} other {# suppliers}}",
+        "customer": "{count, plural, one {# customer} other {# customers}}"
+      }
     }
   },
   "ops": {

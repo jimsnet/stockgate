@@ -6,6 +6,7 @@ import json
 import uuid
 from dataclasses import dataclass, field
 
+from sqlalchemy import text
 from wms_common.consumer import EventProcessor
 from wms_common.kafka import Headers, Message
 from wms_common.testing import TENANT
@@ -50,6 +51,13 @@ async def test_newer_versions_replace_older_ones_and_late_events_are_ignored(env
         {**sku(BOLT, "BOLT", "lot_quantity", requires_qc=False, version=3), "changed": ["requires_qc"]},
     )
     await env.event("catalog.sku_updated", sku(BOLT, "BOLT", "lot_quantity", version=2))
+    rows = await env.rows("SELECT requires_qc, version FROM inventory.skus WHERE id = :i", i=BOLT)
+    assert rows == [{"requires_qc": False, "version": 3}]
+
+    # a resent catalog carries the same version: it refreshes the copy (here a copy that drifted)
+    async with env.db.session() as session:
+        await session.execute(text("UPDATE inventory.skus SET requires_qc = true WHERE id = :i"), {"i": BOLT})
+    await env.event("catalog.sku_updated", sku(BOLT, "BOLT", "lot_quantity", requires_qc=False, version=3))
     rows = await env.rows("SELECT requires_qc, version FROM inventory.skus WHERE id = :i", i=BOLT)
     assert rows == [{"requires_qc": False, "version": 3}]
 

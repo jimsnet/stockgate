@@ -1,8 +1,10 @@
 """Local copies of another service's records, kept current from its events (no cross-schema reads).
 
-Catalog events carry the full record, so applying one is an upsert. A row is only replaced by a newer
-``version``, so a redelivered or late event can never roll a record back. ``wms.catalog.events`` is
-compacted: a consumer that starts late still receives the latest state of every record.
+Catalog events carry the full record, so applying one is an upsert. A row is only replaced by the same or a
+newer ``version``, so a redelivered or late event can never roll a record back, and a resent catalog
+(``POST /api/catalog/v1/admin/resend``) refreshes copies that missed fields or records.
+``wms.catalog.events`` is compacted: a consumer that starts late still receives the latest state of every
+record.
 
 Each consuming service declares a pydantic model per copied table with just the fields it needs (plus
 ``id`` and ``version``); unknown payload fields are ignored.
@@ -36,7 +38,7 @@ def upsert_handler(schema: str, table: str, model: type[ReplicaRecord]) -> Handl
         f"INSERT INTO {schema}.{table} (tenant_id, id, {', '.join(columns)}) "  # noqa: S608 - fixed names
         f"VALUES (:tenant_id, :id, {', '.join(':' + c for c in columns)}) "
         f"ON CONFLICT (tenant_id, id) DO UPDATE SET {assignments} "
-        f"WHERE {schema}.{table}.version < EXCLUDED.version"
+        f"WHERE {schema}.{table}.version <= EXCLUDED.version"
     )
 
     async def handle(session: AsyncSession, envelope: Envelope) -> None:
