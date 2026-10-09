@@ -83,7 +83,7 @@ Not public: `qr_uri_scheme`, internal object keys. `logo_url`/`favicon_url` are 
 **Branding administration** (roles `tenant_admin` or `platform_admin`, always the caller's tenant). Every response is the full record (`BrandingResponse`, includes `qr_uri_scheme` and `version`) with `ETag: "<version>"`; writes accept an optional `If-Match` (`412 VERSION_MISMATCH` when stale), bump `version`, record `updated_by` and emit `platform.branding_updated` (`{tenant_code, version, changed[]}`) in the same transaction.
 
 - `PATCH /branding` (unknown fields `422`, including `theme`: themes are managed below): `product_name`, `company_name` (1–200 chars), `support_url` (`http`/`https`, `null` clears), `default_locale` (`en`/`hi`/`ar`), `default_timezone` (IANA name). `qr_uri_scheme` is fixed at provisioning (printed labels carry it). An empty body changes nothing.
-- `PUT /branding/assets/{kind}`: the request body is the image file itself with an `image/*` content type (no multipart). Logo: PNG, JPEG or WebP; favicon: PNG, ICO or WebP. Max 2 MiB, source sides 16–4096 px. The image is decoded and **re-encoded as PNG** (drops metadata and anything appended to the file), fitted to 1024×256 (logo) or 256×256 and padded square (favicon), never upscaled. SVG is refused (it can carry script; labels need raster). Uploading the same pixels again is a no-op. The replaced object is deleted after the commit.
+- `PUT /branding/assets/{kind}`: the request body is the image file itself with an `image/*` content type (no multipart). Logo: PNG, JPEG or WebP; favicon: PNG, ICO or WebP. Max 2 MiB, source sides 16–4096 px. The image is decoded and **re-encoded as PNG** (drops metadata and anything appended to the file), fitted to 1024×256 (logo) or 256×256 and padded square (favicon), never upscaled. SVG is refused (it can carry script; labels need raster). Uploading the same pixels again is a no-op. The replaced object is deleted after the commit; an upload whose save fails deletes the object it stored. An hourly sweeper removes any object under `tenants/` that no branding row references and that is older than ten minutes (`ASSET_SWEEPER_*` settings).
 - `DELETE /branding/assets/{kind}`: removes the image (no-op when there is none).
 
 | Code | Status | When |
@@ -128,8 +128,9 @@ The web app serves the active theme as its own stylesheet, `GET /bff/theme.css` 
 | GET/POST | `/api/catalog/v1/skus` | List (`q` also matches the GTIN, `status`, `tracking_mode`, `category`, `gtin`) / create. `gtin` is the optional barcode number on supplier packs (8, 12, 13 or 14 digits, check digit verified, stored as 14 digits, unique per tenant: `409 GTIN_TAKEN`); receiving looks up a scanned label's GTIN with it |
 | GET/PATCH | `/api/catalog/v1/skus/{id}` | Detail / update policies |
 | GET | `/api/catalog/v1/skus/categories` | Distinct categories in use (for pickers) |
+| POST | `/api/catalog/v1/admin/resend` | Admin: re-announce every catalog record (`catalog.<aggregate>_updated` with the current version; facilities parents first) so the copies in other services repair themselves; `202 {counts, total}` |
 
-**Lists** return `{ items, total, limit, offset }` (`limit` 1..200, default 50). `q` matches code or name (case-insensitive, `%`/`_` taken literally).
+**Lists** return `{ items, total, limit, offset }` (`limit` 1..200, default 50). `q` matches code or name (case-insensitive, `%`/`_` taken literally). Facility and store lists also take `id` (repeat it, up to 200) to look up given records whatever their status.
 
 **Roles.** Reads: every tenant role incl. `service_worker`. Writes to facilities, stores, kinds, departments and UoMs: `tenant_admin`, `platform_admin`. SKU writes: those plus `supervisor`. Facility reads are limited to the caller's facility scopes (`*` sees everything); creating or moving a facility to the top level needs `*`.
 
@@ -144,6 +145,7 @@ The web app serves the active theme as its own stylesheet, `GET /bff/theme.css` 
 | `FACILITY_CODE_TAKEN`, `STORE_CODE_TAKEN`, `STORE_KIND_CODE_TAKEN`, `DEPARTMENT_CODE_TAKEN`, `UOM_CODE_TAKEN`, `SKU_CODE_TAKEN` | 409 | Duplicate code in the tenant |
 | `PARENT_NOT_FOUND`, `PARENT_INACTIVE`, `INVALID_PARENT_TYPE`, `INVALID_FACILITY_TYPE`, `FACILITY_CYCLE` | 404/409/422 | Hierarchy rules |
 | `FACILITY_HAS_ACTIVE_CHILDREN` | 409 | Deactivate children first |
+| `FACILITY_HOLDS_STOCK`, `STORE_HOLDS_STOCK` | 409 | The facility (or anything inside it) or store still holds stock or expects a transfer in transit; move or use it first. Catalog knows from `inventory.position_changed` (`catalog.stock_positions`) |
 | `FACILITY_OUT_OF_SCOPE` | 403 | Outside the caller's facility scopes |
 | `INVALID_TIMEZONE` | 422 | Not an IANA zone |
 | `STORE_KIND_NOT_FOUND`, `STORE_KIND_INACTIVE`, `STORE_KIND_IN_USE` | 404/409 | Store kind rules |
@@ -399,6 +401,7 @@ arrive in `last_error.code` with inventory's codes.
 | GET / PUT | `/api/inventory/v1/numbering` | Stock code formats (pack, group, unit, lot); same rules (pack ≠ lot, group ≠ unit) |
 | GET | `/api/inventory/v1/stock-items?document_id=` | The codes a receipt or production brought in, with quantity received and on hand by QC status |
 | GET | `/api/workflow/v1/inspections/{id}/lines?stock_item_id=` | Inspection lines of up to 200 given stock items (repeat the parameter) |
+| GET | `/api/workflow/v1/people?id=` | Names for up to 200 user ids that workflow documents record (`created_by`, `approved_by`, `decided_by`, …) as `{user_id: name}`; unknown ids are left out. Workflow keeps the name from the token of everyone who writes a document (`workflow.people`); ids starting `system:` are services |
 
 | Field | Default | Meaning |
 |-------|---------|---------|
@@ -599,6 +602,7 @@ App may expose:
 | `inventory.transfer_received` | Inventory posted the in leg (`transfer_in`) |
 | `workflow.document_status_changed` | A receipt, inspection, issue or transfer changed status: `{document_type, id, number, status, previous_status}` |
 | `inventory.adjusted` | Stock correction (cycle count or supervisor) |
+| `inventory.position_changed` | After a posting, per facility and store it touched: `{facility_id, store_id, stock_items, in_transit, as_of}` (occupancy now; the latest `as_of` wins); catalog refuses to deactivate an occupied place |
 | `platform.branding_updated` | Branding change |
 | `commerce.purchase_order_changed` | A purchase order was created or changed (topic `wms.commerce.events`); workflow keeps a copy so receipts can name its lines |
 | `workflow.po_line_progress` | Received, accepted and rejected quantity per purchase order line, after a receipt posts or QC completes |

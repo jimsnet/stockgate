@@ -1,6 +1,6 @@
 # Tracking status
 
-**Last updated:** 2026-10-09  
+**Last updated:** 2026-10-10  
 **Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights added; notifications and the release tasks remain, see §3.1)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
@@ -53,18 +53,18 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 
 ### 3.1 Remaining for R1 (review of 2026-10-08)
 
-Suggested order: R1-01, R1-02, R1-03 and R1-04, R1-05, then the release tasks.
+Suggested order: R1-01, then the release tasks.
 
 | ID | Item | Kind | Status | Notes |
 |----|------|------|--------|-------|
 | R1-01 | Approval and QC e-mails (P2-F06) | Feature | Todo | Mail path works end to end, but svc-notification consumes only `wms.notification.commands` (admin test e-mail). Nothing is sent when an issue or transfer waits for approval or stock waits for QC |
 | R1-02 | Stock correction screen | Feature | Done (2026-10-08) | Stock corrections (`SC-…`): an operator counts stock (from the inventory row or by search), picks a reason, and sends it for approval; a supervisor or admin approves (not their own) or rejects with a note. Inventory applies the difference and refuses it with `STOCK_CHANGED` if stock moved since the count, and the author then recounts. Full cycle counts stay R2 (P3-01) |
-| R1-03 | Facility or store deactivation checks stock | Gap | Todo | Catalog deactivates a facility or store with stock still in it (noted 2026-10-06) |
-| R1-04 | Unit and expiry-group expiry in the receipt form | Gap | Todo | Only lot-level expiry is editable on a receipt line |
-| R1-05 | Names instead of user IDs | Gap | Todo | `workflow.people` (2026-10-08) records names of people who decide QC; receipts, issues and transfers still show IDs where the document holds no name |
-| R1-06 | Facility and store codes beyond the first 200 | Gap | Todo | Lists look up the first 200 of each; larger tenants see "…" |
-| R1-07 | "Resend catalog" admin action | Gap | Todo | Copies in inventory and workflow recover only through the compacted topic |
-| R1-08 | Clean-up of orphaned branding images | Gap | Todo | An upload whose database write fails leaves the object in the bucket |
+| R1-03 | Facility or store deactivation checks stock | Gap | Done (2026-10-10) | Inventory announces each position's occupancy (`inventory.position_changed`, stock items and in-transit arrivals); catalog keeps a copy (`catalog.stock_positions`) and refuses deactivation with `FACILITY_HOLDS_STOCK` (whole subtree) or `STORE_HOLDS_STOCK` |
+| R1-04 | Unit and expiry-group expiry in the receipt form | Gap | Done (2026-10-10) | Receipt lines take expiry groups (quantity and expiry each) for `expiry_group` SKUs and one expiry per unit (up to 200) for SKUs serialized at receipt; the detail view lists them |
+| R1-05 | Names instead of user IDs | Gap | Done (2026-10-10) | Workflow records the name of everyone who writes a document (`workflow.people`) and serves `GET /people?id=…`; receipts, QC, issues, transfers and corrections show "by <name>". Documents written before this show a short ID until that person acts again |
+| R1-06 | Facility and store codes beyond the first 200 | Gap | Done (2026-10-10) | Catalog lists take repeated `id=` filters; the web pages through all active facilities and stores and looks up any code still missing (inactive ones) by ID |
+| R1-07 | "Resend catalog" admin action | Gap | Done (2026-10-10) | Administration > Maintenance > Resend catalog (`POST /api/catalog/v1/admin/resend`) re-announces every catalog record; copies accept a resend of the version they already hold |
+| R1-08 | Clean-up of orphaned branding images | Gap | Done (2026-10-10) | An upload whose save fails deletes its image; an hourly platform sweeper removes images no tenant references (older than ten minutes) |
 | R1-09 | Commerce service, customers and tax engine | Feature | Done (2026-10-09) | New `svc-commerce` (schema `commerce`, `/api/commerce/v1`, outbox and inbox, catalog copy, numbering), roles `purchasing`, `sales`, `accounts`, Orders menu. Customers master; tax and address fields on suppliers, SKUs and facilities; tenant country and base currency; data-driven tax engine seeded with India GST; Administration > Tax |
 | R1-10 | Purchase orders | Feature | Done (2026-10-09) | `PO-…` with approval above a threshold, print; receipts name PO lines (over-receipt tolerance); received, accepted and rejected quantities from receipt and QC events |
 | R1-11 | Supplier bills and payments made | Feature | Done (2026-10-09) | `BILL-…` with three-way match and approved exceptions; payments with allocation, on-account balance and ageing |
@@ -143,6 +143,16 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md); order
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-10 (gaps R1-03 to R1-08 closed)
+
+- **R1-03:** a facility (with everything under it) or store that holds stock, or expects stock in transit, can no longer be deactivated. Inventory sends `inventory.position_changed` after every posting (a migration announced the existing state); catalog keeps the latest per position.
+- **R1-04:** the receipt form has an "Expiry by group" or "Expiry per unit" section, depending on how the item is tracked.
+- **R1-05:** workflow documents show who created, approved, rejected or decided them by name. Names come from `workflow.people`, filled whenever someone writes a workflow document.
+- **R1-06:** facility and store codes resolve for any number of records, inactive ones included.
+- **R1-07:** Administration > Maintenance > Resend catalog. The replica rule now accepts the same version again (`version <= EXCLUDED.version`), so a resend repairs copies that drifted.
+- **R1-08:** orphaned branding images are cleaned up (immediately when the save fails, otherwise by the hourly sweeper). The shared object-store client gained listing (ListObjectsV2).
+- Left in §3.1: R1-01 (approval and QC e-mails) and the release tasks.
 
 ### 2026-10-09 (orders, invoicing and tax: R1-09 to R1-15)
 

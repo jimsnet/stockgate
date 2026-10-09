@@ -128,6 +128,10 @@ catalog.skus (
   status TEXT NOT NULL,
   UNIQUE (tenant_id, sku_code)
 );
+
+-- occupancy per place, fed by inventory.position_changed (the latest as_of wins); deactivation checks it
+catalog.stock_positions (tenant_id, facility_id, store_id, stock_items INT, in_transit INT, as_of TIMESTAMPTZ,
+  PK (tenant_id, facility_id, store_id));
 ```
 
 **Per-tenant defaults.** On a tenant's first catalog request the service seeds 5 store kinds (storehouse, production_store, production_floor, stockyard, archive), 10 UoMs (EA, BOX, PACK, SET, ROLL, KG, G, L, ML, M) and the default store `MAIN`. Each seeded row emits its normal `catalog.*_created` event. `tenant_defaults` (`INSERT … ON CONFLICT DO NOTHING`) makes this race-safe. Names are stored in English; the web app shows them translated while a record keeps its seeded name, and as typed once renamed.
@@ -136,7 +140,7 @@ catalog.skus (
 
 As built in P2-D01–D07 (migration `0002_stock`). Every table has the primary key `(tenant_id, id)` and its foreign keys include `tenant_id`. Quantities are `NUMERIC(18,6)`.
 
-**Local copy of catalog master data.** Inventory cannot read the `catalog` schema. It keeps the fields it needs in its own tables, filled from `wms.catalog.events` (consumer group `wms.inventory.catalog-events`, inbox table `inventory.inbox`). An event is applied only when its `version` is newer than the stored one, so replays and out-of-order delivery are harmless. The topic is compacted, so a new or reset consumer can rebuild the whole copy.
+**Local copy of catalog master data.** Inventory cannot read the `catalog` schema. It keeps the fields it needs in its own tables, filled from `wms.catalog.events` (consumer group `wms.inventory.catalog-events`, inbox table `inventory.inbox`). An event is applied only when its `version` is not older than the stored one, so replays and out-of-order delivery are harmless, and a resend of the same version (Administration > Maintenance > Resend catalog) repairs a copy that drifted. The topic is compacted, so a new or reset consumer can rebuild the whole copy.
 
 ```sql
 inventory.uoms       (tenant_id, id, code, decimal_places, status, version)        -- UNIQUE (tenant_id, code)
@@ -255,13 +259,14 @@ pending_key, last_error JSONB, attempts, version, created_by, updated_by, create
 is applied only when it carries that key.
 
 ```sql
--- local copy of catalog master data, fed by wms.catalog.events (newer version wins)
+-- local copy of catalog master data, fed by wms.catalog.events (same or newer version wins)
 workflow.uoms / skus / facilities (path COLLATE "C") / stores
 workflow.code_counters (tenant_id, name, value);          -- document numbers RC-/QC-/IS-/PR-/TR-000001
 workflow.numbering (tenant_id PK, prefixes JSONB, version, updated_by, updated_at);
   -- receipt RC, inspection QC, stock issue IS, production PR (also the default output batch code), transfer TR;
   -- all five must differ; a change applies to new numbers only
 workflow.inbox (...);                                     -- consumed event ids
+workflow.people (tenant_id, user_id, name, updated_at);   -- name from the token of everyone who writes a document
 
 workflow.receipts (... status draft|posting|posted|cancelled, facility_id, store_id, source_ref, notes,
   transaction_id, result JSONB /* packs and items created */, posted_at);
