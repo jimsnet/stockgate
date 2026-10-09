@@ -10,6 +10,10 @@ from wms_common.settings import ServiceSettings
 
 class Settings(ServiceSettings):
     service: str = "platform"
+    asset_sweeper_enabled: bool = True
+    asset_sweeper_interval_s: float = 3600.0
+    # younger unreferenced images are left alone
+    asset_sweeper_min_age_s: float = 600.0
 
 
 class SeedSettings(Settings):

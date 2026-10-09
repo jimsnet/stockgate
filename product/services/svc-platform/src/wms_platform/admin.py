@@ -241,8 +241,8 @@ async def _delete_later(assets: AssetStore, key: str) -> None:
     try:
         await assets.store.delete(assets.bucket, key)
     except ObjectStoreError:
-        # harmless: the object is no longer referenced; it stays until a storage clean-up
-        logger.warning("could not delete replaced branding image %s", key)
+        # harmless: the object is no longer referenced; the asset sweeper removes it later
+        logger.warning("could not delete unreferenced branding image %s", key)
 
 
 def _storage_failed() -> ProblemError:
@@ -287,7 +287,11 @@ async def put_asset(
         await assets.store.put(assets.bucket, key, image.data, image.content_type)
     except ObjectStoreError:
         raise _storage_failed() from None
-    fresh = await save_branding(session, principal, record, {_KIND_COLUMN[kind]: key}, {}, [kind])
+    try:
+        fresh = await save_branding(session, principal, record, {_KIND_COLUMN[kind]: key}, {}, [kind])
+    except Exception:
+        await _delete_later(assets, key)
+        raise
     if previous:
         background.add_task(_delete_later, assets, previous)
     return _response(fresh, response)

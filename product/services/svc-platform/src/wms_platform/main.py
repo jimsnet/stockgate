@@ -12,6 +12,7 @@ from wms_common.openbao import OpenBaoError
 
 from . import __version__
 from .admin import router as admin_router
+from .asset_sweeper import AssetSweeper
 from .assets import AssetStore
 from .assets import router as assets_router
 from .routes import router
@@ -25,8 +26,16 @@ def create(settings: Settings | None = None, *, assets: AssetStore | None = None
     """``assets`` is injectable so tests run without an object store; otherwise it comes from OpenBao."""
     settings = settings or Settings()
     owned: list[S3ObjectStore] = []
+    sweeper = AssetSweeper(
+        lambda: app.state.assets, settings.asset_sweeper_interval_s, settings.asset_sweeper_min_age_s
+    )
 
     async def on_startup(ctx: AppContext) -> None:
+        await _connect_assets(ctx)
+        if settings.asset_sweeper_enabled and app.state.assets is not None:
+            sweeper.start(ctx)
+
+    async def _connect_assets(ctx: AppContext) -> None:
         if assets is not None or ctx.openbao is None:
             return
         try:
@@ -40,6 +49,7 @@ def create(settings: Settings | None = None, *, assets: AssetStore | None = None
         owned.append(store)
 
     async def on_shutdown(_ctx: AppContext) -> None:
+        await sweeper.stop()
         for store in owned:
             await store.aclose()
 

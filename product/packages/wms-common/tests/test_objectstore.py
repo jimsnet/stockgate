@@ -85,12 +85,61 @@ async def test_errors_are_reported_without_secrets() -> None:
     assert "secret" not in repr(_config())
 
 
+def _page(keys: list[str], truncated: bool) -> bytes:
+    contents = "".join(
+        f"<Contents><Key>{k}</Key><LastModified>2026-10-01T08:30:00.000Z</LastModified><Size>3</Size></Contents>"
+        for k in keys
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        f"<IsTruncated>{'true' if truncated else 'false'}</IsTruncated>{contents}</ListBucketResult>"
+    ).encode()
+
+
+async def test_listing_follows_pages_and_signs_the_query() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if "start-after" not in request.url.params:
+            return httpx.Response(200, content=_page(["tenants/t1/a.png", "tenants/t1/b.png"], True))
+        return httpx.Response(200, content=_page(["tenants/t2/c.png"], False))
+
+    store = S3ObjectStore(_config(), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    listed = await store.list_objects("wms-branding", "tenants/")
+    assert [o.key for o in listed] == ["tenants/t1/a.png", "tenants/t1/b.png", "tenants/t2/c.png"]
+    assert listed[0].last_modified == datetime(2026, 10, 1, 8, 30, tzinfo=UTC)
+    assert seen[0].url.path == "/wms-branding"
+    assert seen[0].url.params["prefix"] == "tenants/"
+    assert seen[1].url.params["start-after"] == "tenants/t1/b.png"
+    assert seen[0].headers["authorization"].startswith("AWS4-HMAC-SHA256")
+
+
+def test_signing_encodes_query_values_once() -> None:
+    def sign(url: str) -> str:
+        return sign_v4(
+            method="GET",
+            url=url,
+            headers={},
+            payload_sha256=EMPTY_SHA256,
+            access_key="k",
+            secret_key="s",
+            region="us-east-1",
+            now=datetime(2026, 1, 1, tzinfo=UTC),
+        )["Authorization"]
+
+    assert sign("http://h/b?prefix=tenants%2F") == sign("http://h/b?prefix=tenants/")
+
+
 async def test_memory_store_round_trip() -> None:
     store = MemoryObjectStore()
     await store.put("b", "k", b"data", "image/png")
     assert (await store.get("b", "k")) is not None
+    assert [o.key for o in await store.list_objects("b", "")] == ["k"]
     await store.delete("b", "k")
     assert await store.get("b", "k") is None
+    assert await store.list_objects("b", "") == []
 
 
 @pytest.mark.skipif(not os.environ.get("TEST_S3_ENDPOINT"), reason="TEST_S3_ENDPOINT not set")

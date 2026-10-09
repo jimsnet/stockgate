@@ -1,6 +1,6 @@
 """S3-compatible object storage (SeaweedFS in every environment; any S3 API works).
 
-Only the operations the services need (put, get, delete) over plain HTTPS with AWS Signature V4, so no
+Only the operations the services need (put, get, delete, list) over plain HTTPS with AWS Signature V4, so no
 AWS SDK ships in the images. Path-style addressing (``<endpoint>/<bucket>/<key>``), which SeaweedFS and
 MinIO-style stores expect. Credentials come from OpenBao (``secret/wms/<env>/s3``).
 """
@@ -12,7 +12,8 @@ import hmac
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree
 
 import httpx
 
@@ -59,12 +60,20 @@ class StoredObject:
     etag: str | None = None
 
 
+@dataclass(frozen=True)
+class ListedObject:
+    key: str
+    last_modified: datetime
+
+
 class ObjectStore(Protocol):
     async def put(self, bucket: str, key: str, data: bytes, content_type: str) -> None: ...
 
     async def get(self, bucket: str, key: str) -> StoredObject | None: ...
 
     async def delete(self, bucket: str, key: str) -> None: ...
+
+    async def list_objects(self, bucket: str, prefix: str) -> list[ListedObject]: ...
 
 
 # --- Signature V4 ---------------------------------------------------------------------------------
@@ -100,7 +109,7 @@ def sign_v4(
     names = sorted(signed)
 
     query = sorted(
-        (quote(k, safe=_UNRESERVED), quote(v, safe=_UNRESERVED))
+        (quote(unquote(k), safe=_UNRESERVED), quote(unquote(v), safe=_UNRESERVED))
         for k, _, v in (pair.partition("=") for pair in parts.query.split("&") if pair)
     )
     canonical_request = "\n".join(
@@ -143,9 +152,16 @@ class S3ObjectStore:
         return f"{self._config.endpoint}/{quote(bucket, safe='')}/{quote(key, safe='/' + _UNRESERVED)}"
 
     async def _send(
-        self, method: str, bucket: str, key: str, body: bytes = b"", headers: dict[str, str] | None = None
+        self,
+        method: str,
+        bucket: str,
+        key: str,
+        body: bytes = b"",
+        headers: dict[str, str] | None = None,
+        *,
+        url: str | None = None,
     ) -> httpx.Response:
-        url = self._url(bucket, key)
+        url = url or self._url(bucket, key)
         extra = dict(headers or {})
         extra.update(
             sign_v4(
@@ -186,18 +202,65 @@ class S3ObjectStore:
         if response.status_code not in (200, 204, 404):
             raise ObjectStoreError(f"DELETE {bucket}/{key} failed (HTTP {response.status_code})")
 
+    async def list_objects(self, bucket: str, prefix: str) -> list[ListedObject]:
+        """Every object under ``prefix`` (ListObjectsV2, paged by ``start-after``)."""
+        found: list[ListedObject] = []
+        after = ""
+        while True:
+            query = f"list-type=2&max-keys=1000&prefix={quote(prefix, safe=_UNRESERVED)}"
+            if after:
+                query += f"&start-after={quote(after, safe=_UNRESERVED)}"
+            url = f"{self._config.endpoint}/{quote(bucket, safe='')}?{query}"
+            response = await self._send("GET", bucket, "", url=url)
+            if response.status_code != 200:
+                raise ObjectStoreError(f"LIST {bucket}/{prefix} failed (HTTP {response.status_code})")
+            page, truncated = _listing(response.content)
+            found.extend(page)
+            if not truncated or not page:
+                return found
+            after = page[-1].key
+
+
+def _listing(xml: bytes) -> tuple[list[ListedObject], bool]:
+    # the store's own response; local names so any S3 namespace version parses
+    root = ElementTree.fromstring(xml)  # noqa: S314
+    objects: list[ListedObject] = []
+    truncated = False
+    for node in root:
+        name = node.tag.rsplit("}", 1)[-1]
+        if name == "IsTruncated":
+            truncated = (node.text or "").strip().lower() == "true"
+        elif name == "Contents":
+            fields = {child.tag.rsplit("}", 1)[-1]: (child.text or "") for child in node}
+            modified = datetime.fromisoformat(fields["LastModified"].replace("Z", "+00:00"))
+            objects.append(ListedObject(fields["Key"], modified))
+    return objects, truncated
+
 
 class MemoryObjectStore:
     """In-process store for tests."""
 
     def __init__(self) -> None:
         self.objects: dict[tuple[str, str], StoredObject] = {}
+        self.modified: dict[tuple[str, str], datetime] = {}
 
     async def put(self, bucket: str, key: str, data: bytes, content_type: str) -> None:
         self.objects[(bucket, key)] = StoredObject(data, content_type, hashlib.md5(data).hexdigest())  # noqa: S324
+        self.modified[(bucket, key)] = datetime.now(UTC)
 
     async def get(self, bucket: str, key: str) -> StoredObject | None:
         return self.objects.get((bucket, key))
 
     async def delete(self, bucket: str, key: str) -> None:
         self.objects.pop((bucket, key), None)
+        self.modified.pop((bucket, key), None)
+
+    async def list_objects(self, bucket: str, prefix: str) -> list[ListedObject]:
+        return sorted(
+            (
+                ListedObject(key, self.modified[(b, key)])
+                for b, key in self.objects
+                if b == bucket and key.startswith(prefix)
+            ),
+            key=lambda o: o.key,
+        )
