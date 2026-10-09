@@ -27,6 +27,10 @@ export interface ReceiptLine {
   manufacture_date?: string | null;
   expiry_date: string | null;
   block_size: number | null;
+  /** one pack split by expiry */
+  groups?: { quantity: string; expiry_date: string | null }[] | null;
+  /** one entry per serialized unit; null = the line's expiry */
+  unit_expiry?: (string | null)[] | null;
   supplier_code: string | null;
   supplier_raw: string | null;
   override_reason: string | null;

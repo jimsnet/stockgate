@@ -9,6 +9,7 @@ import type { Sku } from "../catalog/types";
 import { editableQty, useAction, useDates, useDocument, usePlaces, useQty } from "./data";
 import { DocFrame } from "./DocFrame";
 import { DocList } from "./DocList";
+import { ExpirySplit, expirySplit, newGroup, splitBody, type ExpiryFields } from "./ExpirySplit";
 import { SkuLink } from "./StockLinks";
 import { LineEditor, newLine, type LineBase } from "./LineEditor";
 import { PoLineSelect, PoPicker, useOpenOrders } from "./PoReceiving";
@@ -47,10 +48,8 @@ export function ReceiptsList({ canWrite }: { canWrite: boolean }) {
     />
   );
 }
-interface Line extends LineBase, SupplierFields {
+interface Line extends LineBase, SupplierFields, ExpiryFields {
   lot_code: string;
-  manufacture_date: string;
-  expiry_date: string;
   block_size: string;
   po_line_id: string;
 }
@@ -62,6 +61,8 @@ const blankLine = () =>
     manufacture_date: "",
     expiry_date: "",
     block_size: "",
+    groups: [],
+    unit_expiry: [],
     supplier_code: "",
     supplier_raw: "",
     override_reason: "",
@@ -96,6 +97,8 @@ function toDraft(r: Receipt): Draft {
       manufacture_date: l.manufacture_date ?? "",
       expiry_date: l.expiry_date ?? "",
       block_size: l.block_size ? String(l.block_size) : "",
+      groups: (l.groups ?? []).map((g) => newGroup(editableQty(g.quantity), g.expiry_date ?? "")),
+      unit_expiry: (l.unit_expiry ?? []).map((d) => d ?? ""),
       supplier_code: l.supplier_code ?? "",
       supplier_raw: l.supplier_raw ?? "",
       override_reason: l.override_reason ?? "",
@@ -124,13 +127,16 @@ function toBody(d: Draft) {
       // a supplier code names one pack: unless a pack size was given, the whole line is that pack
       const onePack = code && !l.block_size && /^\d+$/.test(quantity) && Number(quantity) >= 1 && Number(quantity) <= 10000 ? quantity : "";
       const blockSize = l.block_size || onePack;
+      const split = splitBody(expirySplit(l.info, l), l);
       return {
         sku_id: l.sku?.id,
         quantity,
         lot_code: mode === "lot_quantity" && l.lot_code.trim() ? l.lot_code.trim() : null,
         manufacture_date: l.manufacture_date || null,
         expiry_date: l.expiry_date || null,
-        block_size: mode && mode !== "lot_quantity" && blockSize ? Number(blockSize) : null,
+        // groups describe one pack, so they leave no pack size to give
+        block_size: mode && mode !== "lot_quantity" && blockSize && !split.groups ? Number(blockSize) : null,
+        ...split,
         supplier_code: code || null,
         supplier_raw: code && l.supplier_raw ? l.supplier_raw : null,
         override_reason: code && l.override_reason.trim() ? l.override_reason.trim() : null,
@@ -321,6 +327,7 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
           head={(line) => (line.info ? <QcOutcome requiresQc={line.info.requires_qc} /> : null)}
           extra={(line, set) => {
             const mode = line.info?.tracking_mode;
+            const split = line.info ? expirySplit(line.info) : null;
             return (
               <>
                 <PoLineSelect order={order} skuId={line.sku?.id ?? null} value={line.po_line_id} lineKey={line.key} onChange={(po_line_id) => set({ po_line_id })} />
@@ -359,7 +366,7 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
                     </p>
                   ) : null}
                 </div>
-                {mode && mode !== "lot_quantity" ? (
+                {mode && mode !== "lot_quantity" && line.groups.length === 0 ? (
                   <div className="field">
                     <label htmlFor={`${line.key}-blk`} className="field-label">
                       {t("blockSize")}
@@ -376,6 +383,7 @@ function ReceiptEditor({ receipt, canWrite, canOverride, onSaved }: EditorProps)
                     />
                   </div>
                 ) : null}
+                {split ? <ExpirySplit lineKey={line.key} split={split} fields={line} set={set} /> : null}
                 <SupplierLabel
                   lineKey={line.key}
                   fields={line}
@@ -513,7 +521,17 @@ function LinesTable({ receipt, qty, date }: { receipt: Receipt; qty: (v: string)
               <td data-label={tc("quantity")}>{qty(l.quantity)}</td>
               <td data-label={t("lot")}>{l.lot_code ?? "—"}</td>
               <td data-label={t("made")}>{date(l.manufacture_date ?? null)}</td>
-              <td data-label={t("expiry")}>{date(l.expiry_date)}</td>
+              <td data-label={t("expiry")}>
+                {date(l.expiry_date)}
+                {(l.groups ?? []).map((g, n) => (
+                  <span key={n} className="cell-meta">
+                    {t("split.groupLine", { quantity: qty(g.quantity), date: date(g.expiry_date) })}
+                  </span>
+                ))}
+                {l.unit_expiry?.some(Boolean) ? (
+                  <span className="cell-meta">{t("split.unitsCount", { count: l.unit_expiry.filter(Boolean).length })}</span>
+                ) : null}
+              </td>
               <td data-label={t("supplierCode")}>
                 {l.supplier_code ? <span className="code">{l.supplier_code}</span> : "—"}
                 {l.override_reason ? <span className="cell-meta">{t("overrideNote", { reason: l.override_reason })}</span> : null}

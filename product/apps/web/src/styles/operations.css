@@ -375,6 +375,33 @@ button.subnav-link {
   font-weight: 600;
   margin-block: var(--space-2);
 }
+.expiry-split > summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-block-end: var(--space-2);
+}
+.expiry-rows,
+.expiry-units {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.expiry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: end;
+  margin-block-end: var(--space-2);
+}
+.expiry-units {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+.field-warning {
+  color: color-mix(in srgb, var(--color-warning) 60%, var(--color-foreground));
+  font-weight: 600;
+}
 .trace-tree {
   margin: 0;
   padding-inline-start: var(--space-5);

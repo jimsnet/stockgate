@@ -951,7 +951,24 @@
       "orderLine": "Order line",
       "noOrderLine": "Not on the order",
       "orderLineOption": "Line {n} · {open} open",
-      "acceptedRejected": "Accepted / rejected"
+      "acceptedRejected": "Accepted / rejected",
+      "split": {
+        "groupsTitle": "Split this pack by expiry",
+        "groupsCount": "{count, plural, one {# expiry group} other {# expiry groups}}",
+        "groupsHint": "When one pack holds goods with different expiry dates, give each part its quantity and expiry. A group without a date takes the line's expiry. The groups make one pack, so no pack size applies.",
+        "groupQuantity": "Group {n} quantity",
+        "groupExpiry": "Group {n} expiry",
+        "removeGroup": "Remove group {n}",
+        "addGroup": "Add expiry group",
+        "groupsTotal": "Groups add up to {total} of {quantity}. They must match the line's quantity.",
+        "groupLine": "{quantity} expiring {date}",
+        "unitsTitle": "Set the expiry unit by unit",
+        "unitsCount": "{count, plural, one {# unit has its own expiry} other {# units have their own expiry}}",
+        "unitsHint": "Leave a unit blank to use the line's expiry.",
+        "unitsNeedCount": "Enter a whole quantity of up to {max} units to set their expiry one by one.",
+        "unit": "Unit {n}",
+        "clearUnits": "Use the line's expiry for every unit"
+      }
     },
     "qc": {
       "list": "Inspections",
