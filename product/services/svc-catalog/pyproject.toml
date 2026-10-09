@@ -7,7 +7,7 @@ packages = [{ include = "wms_catalog", from = "src" }]
 
 [tool.poetry.dependencies]
 python = "^3.12"
-wms-common = { path = "../../packages/wms-common" }
+wms-common = { path = "../../packages/wms-common", extras = ["kafka"] }
 # IANA time zone database for facility time zones (not guaranteed in slim base images)
 tzdata = ">=2025.2"
 google-re2 = "^1.1.20251105"

@@ -37,7 +37,10 @@ async def test_partial_qc_splits_a_lot_into_passed_and_failed(env: Env) -> None:
     assert again.json()["code"] == "NOTHING_PENDING_QC"
     events = [
         r["event_type"]
-        for r in await env.rows("SELECT event_type FROM inventory.outbox ORDER BY occurred_at")
+        for r in await env.rows(
+            "SELECT event_type FROM inventory.outbox "
+            "WHERE event_type <> 'inventory.position_changed' ORDER BY occurred_at"
+        )
     ]
     assert events == ["inventory.stock_received", "inventory.qc_passed", "inventory.qc_failed"]
 

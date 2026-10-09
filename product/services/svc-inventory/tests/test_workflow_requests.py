@@ -42,7 +42,10 @@ def receipt(quantity: str, idempotency_key: str | None = None) -> dict[str, Any]
 
 
 async def outbox(env: Env) -> list[dict[str, Any]]:
-    rows = await env.rows("SELECT event_type, payload FROM inventory.outbox ORDER BY occurred_at")
+    rows = await env.rows(
+        "SELECT event_type, payload FROM inventory.outbox "
+        "WHERE event_type <> 'inventory.position_changed' ORDER BY occurred_at"
+    )
     events = []
     for row in rows:
         envelope = json.loads(row["payload"]) if isinstance(row["payload"], str) else row["payload"]

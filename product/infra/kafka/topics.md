@@ -10,7 +10,7 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 |-------|----------|-----------|-----|-----------|-----------|
 | `wms.platform.events` | svc-platform (outbox) | notification, others | tenant/branding id | 3 | 7 d |
 | `wms.catalog.events` | svc-catalog (outbox) | inventory and workflow (local copies, groups `wms.inventory.catalog-events`, `wms.workflow.catalog-events`) | record id | 3 | compacted: latest event per record kept for good |
-| `wms.inventory.events` | svc-inventory (outbox) | workflow (answers to its posting requests, group `wms.workflow.inventory-events`), notification | transaction id (rejections: document id) | 6 | 7 d |
+| `wms.inventory.events` | svc-inventory (outbox) | workflow (answers to its posting requests, group `wms.workflow.inventory-events`), catalog (which positions hold stock, group `wms.catalog.inventory-events`), notification | transaction id (rejections: document id; `inventory.position_changed`: `<facility id>:<store id>`) | 6 | 7 d |
 | `wms.workflow.events` | svc-workflow (outbox) | inventory (posting requests, group `wms.inventory.workflow-events`), notification | document id (one document's events stay ordered) | 3 | 7 d |
 | `wms.commerce.events` | svc-commerce (outbox) | workflow (purchase and customer order copies, fulfilment requests, group `wms.workflow.commerce-events`) | document id | 3 | 7 d |
 | `wms.commerce.commands` | svc-commerce (outbox) | svc-commerce e-invoice consumer (group `wms.commerce.commands`) | invoice id | 3 | 3 d |
@@ -45,6 +45,7 @@ Workflow documents (receipts, QC inspections, issues, transfers) change stock on
 |-------|-------|----------|----------|
 | `workflow.posting_requested` | `wms.workflow.events` | workflow | `{transaction}`: the same body as `POST /transactions` (idempotency key `wf:<document>:<action>:<attempt>`, document reference). Inventory posts it as the envelope's actor, in its own savepoint |
 | the transaction's event (table above) | `wms.inventory.events` | inventory | workflow moves the document on (e.g. `posting → posted`, `shipping → in_transit`) |
+| `inventory.position_changed` | `wms.inventory.events` | inventory | `{facility_id, store_id, stock_items, in_transit, as_of}` after every posting, per position it touched. Catalog keeps the latest per position and refuses to deactivate a facility or store that holds stock (`FACILITY_HOLDS_STOCK`, `STORE_HOLDS_STOCK`) |
 | `inventory.posting_rejected` | `wms.inventory.events` | inventory | `{idempotency_key, kind, document_type, document_id, status, code, detail, extras}`; nothing was posted. Workflow returns the document to its previous status with `last_error` |
 | `workflow.document_status_changed` | `wms.workflow.events` | workflow | `{document_type, id, number, status, previous_status}` for notifications |
 

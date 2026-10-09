@@ -49,9 +49,24 @@ async def test_ship_by_sku_takes_earliest_expiry_and_stock_is_on_hand_nowhere_un
     assert again.json()["code"] == "TRANSIT_CLOSED"
     events = [
         r["event_type"]
-        for r in await env.rows("SELECT event_type FROM inventory.outbox ORDER BY occurred_at")
+        for r in await env.rows(
+            "SELECT event_type FROM inventory.outbox "
+            "WHERE event_type <> 'inventory.position_changed' ORDER BY occurred_at"
+        )
     ]
     assert events[-2:] == ["inventory.transfer_shipped", "inventory.transfer_received"]
+
+    # each posting announces the positions it touched: stock held there and transit on its way to it
+    positions = [
+        (p["key"], p["payload"]["stock_items"], p["payload"]["in_transit"])
+        for p in await env.rows(
+            "SELECT key, payload -> 'payload' AS payload FROM inventory.outbox "
+            "WHERE event_type = 'inventory.position_changed' ORDER BY occurred_at"
+        )
+    ]
+    shipping, receiving = positions[-3:-1], positions[-1]
+    assert sorted(shipping) == sorted([(f"{WH1}:{MAIN}", 1, 0), (f"{WH2}:{MAIN}", 0, 2)])
+    assert receiving == (f"{WH2}:{MAIN}", 2, 0)
 
 
 async def test_re_qc_applies_only_to_skus_that_ask_for_it(env: Env) -> None:

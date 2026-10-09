@@ -42,6 +42,7 @@ from .models import (
     StoreOut,
     StorePatch,
 )
+from .stock_positions import require_store_empty
 
 router = APIRouter(tags=["stores"])
 
@@ -323,6 +324,8 @@ async def patch_store(
             "The default store must stay active and allocatable; make another store the default first",
             code="DEFAULT_STORE_REQUIRED",
         )
+    if after["status"] == "inactive" and current["status"] == "active":
+        await require_store_empty(session, tenant, store_id)
     make_default = values.pop("is_default", None) is True and not current["is_default"]
     if make_default and (after["status"] != "active" or not after["allocatable"]):
         raise Conflict(

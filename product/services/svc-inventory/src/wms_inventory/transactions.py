@@ -26,7 +26,7 @@ from wms_common.context import Session
 from wms_common.errors import Conflict, Forbidden, NotFound
 from wms_common.outbox import enqueue_event
 
-from . import kinds, transfers
+from . import kinds, occupancy, transfers
 from .allocation import PreviewIn, PreviewOut, allocate
 from .common import ADJUST_ROLES, SERVICE_ROLES, Catalog, Poster, Reader
 from .models import TransactionIn, TransactionOut
@@ -152,6 +152,11 @@ async def execute(session: AsyncSession, principal: Principal, body: Any) -> tup
         {"r": out.model_dump_json(), "t": principal.tenant_id, "id": transaction_id},
     )
     await _emit(session, principal, out)
+    positions = {(m.facility_id, m.store_id) for m in out.movements}
+    positions |= {(t.to_facility_id, t.to_store_id) for t in out.transit}
+    await occupancy.publish(
+        session, principal.tenant_id, positions, actor=principal.user_id, as_of=occurred_at
+    )
     return out, False
 
 

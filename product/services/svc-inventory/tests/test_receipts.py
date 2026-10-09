@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from .helpers import ACME, ARCHIVE, BOLT, CABLE, FLOUR, NUT, SENSOR, WH1, WH2, Env, key, sku
+from .helpers import ACME, ARCHIVE, BOLT, CABLE, FLOUR, MAIN, NUT, SENSOR, WH1, WH2, Env, key, sku
 
 TODAY = datetime.now(UTC).date()
 
@@ -287,6 +287,10 @@ async def test_ledger_is_append_only_and_events_go_to_the_outbox(env: Env) -> No
         assert "append-only" in str(exc)
     else:
         raise AssertionError("ledger update was allowed")
-    events = await env.rows("SELECT event_type, key, payload FROM inventory.outbox")
-    assert [(e["event_type"], e["key"]) for e in events] == [("inventory.stock_received", result["id"])]
+    events = await env.rows("SELECT event_type, key, payload FROM inventory.outbox ORDER BY occurred_at")
+    assert [(e["event_type"], e["key"]) for e in events] == [
+        ("inventory.stock_received", result["id"]),
+        ("inventory.position_changed", f"{WH1}:{MAIN}"),
+    ]
+    assert events[1]["payload"]["payload"]["stock_items"] == 1
     assert events[0]["payload"]["payload"]["movements"][0]["quantity"] == "2.000000"

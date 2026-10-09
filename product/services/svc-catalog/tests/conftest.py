@@ -18,6 +18,8 @@ from wms_catalog.settings import Settings
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 
 TABLES = [
+    "catalog.stock_positions",
+    "catalog.inbox",
     "catalog.customers",
     "catalog.suppliers",
     "catalog.skus",
@@ -47,7 +49,7 @@ def clean_db(pg_url: str) -> str:
 async def env(clean_db: str) -> AsyncIterator[Env]:
     keys = Keys()
     db = Database(clean_db)
-    settings = make_settings(Settings)
+    settings = make_settings(Settings, consumer_enabled=False)
     assert isinstance(settings, Settings)
     app = create(settings)
     http = install_test_context(app, settings, keys, db=db)

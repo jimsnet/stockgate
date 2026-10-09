@@ -42,6 +42,7 @@ from .common import (
 from .events import emit
 from .fields import LimitQuery, OffsetQuery, Page, StatusQuery, TextQuery
 from .models import FacilityCreate, FacilityNode, FacilityOut, FacilityPatch, FacilityType
+from .stock_positions import require_facility_empty
 
 router = APIRouter(prefix="/facilities", tags=["facilities"])
 
@@ -317,6 +318,7 @@ async def patch_facility(
         )
         if active_children.scalar_one():
             raise Conflict("Deactivate the sub-facilities first", code="FACILITY_HAS_ACTIVE_CHILDREN")
+        await require_facility_empty(session, tenant, current["path"])
 
     changes = {k: v for k, v in values.items() if current[k] != v}
     new_path = current["path"]
