@@ -148,6 +148,27 @@ async def update(
     return new
 
 
+async def record(
+    session: AsyncSession, document_type: str, row: Row, actor: str, *, action: str, note: str | None = None
+) -> None:
+    """A history entry for something that happened without a status change (an IRN came back…)."""
+    await session.execute(
+        text(
+            "INSERT INTO commerce.document_history (tenant_id, document_type, document_id, action, "
+            "from_status, to_status, note, actor) VALUES (:t, :dt, :d, :a, :s, :s, :n, :actor)"
+        ),
+        {
+            "t": row["tenant_id"],
+            "dt": document_type,
+            "d": row["id"],
+            "a": action,
+            "s": row["status"],
+            "n": note,
+            "actor": actor,
+        },
+    )
+
+
 async def status_changed(
     session: AsyncSession,
     document_type: str,

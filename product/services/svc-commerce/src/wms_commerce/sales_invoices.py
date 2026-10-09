@@ -54,6 +54,7 @@ from .common import (
     round_to,
     scope_sql,
 )
+from .einvoice_state import registration, request_irn
 from .numbering import next_invoice_number
 from .pricing import Priced, price, totals
 from .tax import load_regime, place_of_supply, require_place
@@ -706,8 +707,12 @@ async def replace_invoice(
 
 
 async def einvoice_status_on_issue(session: AsyncSession, row: Row) -> str:
-    """B2C invoices need no IRN; B2B ones wait for the integration (or a manual IRN) until it is on."""
-    return "not_configured" if as_json(row["customer"]).get("tax_id") else "not_applicable"
+    """B2C invoices need no IRN; B2B ones go to the portal when their GSTIN's integration is on, and
+    otherwise wait for a manual IRN (or the IRP JSON is uploaded by hand)."""
+    if not as_json(row["customer"]).get("tax_id"):
+        return "not_applicable"
+    reg = await registration(session, row["tenant_id"], as_json(row["facility"]).get("tax_id"))
+    return "pending" if reg is not None and reg.enabled else "not_configured"
 
 
 @router.post("/sales-invoices/{invoice_id}/issue", summary="Number and freeze a draft invoice")
@@ -742,6 +747,8 @@ async def issue_invoice(
     }
     row = await docs.update(session, DOC, row, principal.user_id, values, action="issue", note=number)
     await _count_invoiced(session, row, 1, principal.user_id)
+    if row["einvoice_status"] == "pending":
+        await request_irn(session, principal.tenant_id, invoice_id, principal.user_id)
     return _respond(response, await out(session, row))
 
 

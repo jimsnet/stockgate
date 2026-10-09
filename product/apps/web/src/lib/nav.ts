@@ -38,6 +38,7 @@ export type ModuleId =
   | "inspectorInsights"
   | "operations"
   | "tax"
+  | "integrations"
   | "settings";
 
 /** Sidebar sections; labels are `nav.groups.<id>`, except "home", which has no heading. */
@@ -91,6 +92,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "inspectorInsights", href: "/app/insights/inspectors", icon: "insight-inspectors", group: "insights", roles: [...ADMINS, "supervisor"] },
   { id: "operations", href: "/app/operations", icon: "sliders", group: "admin", roles: ADMINS },
   { id: "tax", href: "/app/tax", icon: "tax", group: "admin", roles: [...ADMINS, "accounts"] },
+  { id: "integrations", href: "/app/integrations", icon: "plug", group: "admin", roles: [...ADMINS, "supervisor", "accounts"] },
   { id: "settings", href: "/app/settings", icon: "settings", group: "admin", roles: ADMINS },
 ];
 

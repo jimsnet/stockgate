@@ -210,3 +210,23 @@
     margin: 12mm;
   }
 }
+
+/* e-invoice and e-way bill */
+.doc-section {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-5);
+}
+.form-actions-start {
+  justify-content: flex-start;
+}
+.form-grid-span {
+  grid-column: 1 / -1;
+}
+.text-break {
+  overflow-wrap: anywhere;
+}
+.problem-list {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}

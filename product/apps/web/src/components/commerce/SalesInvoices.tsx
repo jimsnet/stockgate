@@ -13,6 +13,7 @@ import { DocList } from "../ops/DocList";
 import { SkuLink } from "../ops/StockLinks";
 import { ConfirmButton, ErrorBanner, Facts, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { QrSvg } from "../print/QrSvg";
+import { EInvoicePanel } from "./EInvoice";
 import { PartyBlock, PrintFrame, useCompany } from "./PrintDoc";
 import { INVOICE_STATUSES, type InvoiceableDispatch, type SalesInvoice, type SalesInvoiceSummary } from "./types";
 import { HistoryList, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
@@ -425,6 +426,7 @@ function InvoiceDetail({ invoice, onChange, canWrite }: { invoice: SalesInvoice;
         </table>
       </div>
       <InvoiceTotals invoice={invoice} />
+      <EInvoicePanel invoice={invoice} onChange={onChange} canWrite={canWrite} />
       {invoice.payments.length > 0 ? (
         <div className="table-scroll">
           <table className="data-table data-table-compact">

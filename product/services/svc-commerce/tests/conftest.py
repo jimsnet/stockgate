@@ -11,14 +11,17 @@ from wms_common.db import Database
 from wms_common.testing import Keys, install_test_context, make_settings
 from wms_common.testing_pg import migrated_database, truncate
 
+from wms_commerce.einvoice import EInvoiceKit, command_handlers
 from wms_commerce.main import create
 from wms_commerce.settings import Settings
 
-from .helpers import Env
+from .helpers import Env, FakePortal, FakeSecrets
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 
 TABLES = [
+    "commerce.einvoice_deliveries",
+    "commerce.einvoice_settings",
     "commerce.sales_invoice_lines",
     "commerce.sales_invoices",
     "commerce.dispatch_lines",
@@ -68,10 +71,13 @@ async def env(clean_db: str) -> AsyncIterator[Env]:
     db = Database(clean_db)
     settings = make_settings(Settings, consumer_enabled=False, einvoice_consumer_enabled=False)
     assert isinstance(settings, Settings)
-    app = create(settings)
+    portal, secrets = FakePortal(), FakeSecrets()
+    kit = EInvoiceKit(factory=portal.factory, secrets=secrets, db=db)
+    app = create(settings, einvoice_kit=kit)
     http = install_test_context(app, settings, keys, db=db)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        environment = Env(client, db, keys)
+        environment = Env(client, db, keys, portal=portal, secrets=secrets)
+        environment.handlers.update(command_handlers(kit))
         await environment.seed_catalog()
         yield environment
     await db.dispose()

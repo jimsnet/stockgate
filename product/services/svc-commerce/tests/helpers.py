@@ -19,6 +19,7 @@ from wms_common.db import Database
 from wms_common.testing import TENANT, Keys
 
 from wms_commerce import customer_orders, purchase_orders
+from wms_commerce.einvoice_portal import Credentials, PortalError, Registration
 from wms_commerce.replica import catalog_handlers, platform_handlers
 
 API = "/api/commerce/v1"
@@ -64,11 +65,68 @@ def envelope(event_type: str, payload: dict[str, Any], actor: str = "catalog") -
     )
 
 
+class FakeSecrets:
+    def __init__(self) -> None:
+        self.data: dict[str, str] | None = None
+
+    async def read(self, tenant_id: UUID) -> dict[str, str] | None:
+        return self.data
+
+
+@dataclass
+class FakePortal:
+    """Stands in for the IRP. ``fail`` makes the next call raise it."""
+
+    invoices: list[dict[str, Any]] = field(default_factory=list)
+    eways: list[dict[str, Any]] = field(default_factory=list)
+    pings: int = 0
+    fail: PortalError | None = None
+    used: list[Registration] = field(default_factory=list)
+
+    def factory(self, registration: Registration, credentials: Credentials, timeout_s: float) -> FakePortal:
+        self.used.append(registration)
+        return self
+
+    def _maybe_fail(self) -> None:
+        if self.fail is not None:
+            error, self.fail = self.fail, None
+            raise error
+
+    async def aclose(self) -> None:
+        return None
+
+    async def ping(self) -> None:
+        self._maybe_fail()
+        self.pings += 1
+
+    async def register_invoice(self, document: dict[str, Any]) -> dict[str, Any]:
+        self._maybe_fail()
+        self.invoices.append(document)
+        n = len(self.invoices)
+        return {
+            "Irn": f"{n:064x}",
+            "AckNo": 112610000000000 + n,
+            "AckDt": "2026-10-09 18:30:00",
+            "SignedQRCode": f"signed-qr-{n}",
+        }
+
+    async def eway_by_irn(self, request: dict[str, Any]) -> dict[str, Any]:
+        self._maybe_fail()
+        self.eways.append(request)
+        return {
+            "EwbNo": 331000000000 + len(self.eways),
+            "EwbDt": "2026-10-09 18:35:00",
+            "EwbValidTill": "2026-10-10 23:59:00",
+        }
+
+
 @dataclass
 class Env:
     client: httpx.AsyncClient
     db: Database
     keys: Keys
+    portal: FakePortal = field(default_factory=FakePortal)
+    secrets: FakeSecrets = field(default_factory=FakeSecrets)
     handlers: dict[str, Any] = field(
         default_factory=lambda: {
             **catalog_handlers(),

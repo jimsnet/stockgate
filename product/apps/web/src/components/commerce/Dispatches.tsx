@@ -10,6 +10,7 @@ import { DocFrame } from "../ops/DocFrame";
 import { DocList } from "../ops/DocList";
 import { SkuLink, StockCodeLink, TraceLink } from "../ops/StockLinks";
 import { ConfirmButton, ErrorBanner, Facts, Loading, StatusCell, TextField } from "../ops/ui";
+import { EwayPanel } from "./EInvoice";
 import { PartyBlock, PrintFrame, useCompany } from "./PrintDoc";
 import { DISPATCH_STATUSES, type CustomerOrder, type CustomerOrderSummary, type Dispatch, type DispatchPlan, type DispatchSummary, type Transport } from "./types";
 import { LineInput } from "./ui";
@@ -386,6 +387,7 @@ function DispatchDetail({ dispatch, onChange, waiting, canOperate, canInvoice }:
         ]}
       />
       {editsTransport ? <TransportEditor dispatch={dispatch} onSaved={onChange} /> : <TransportFacts transport={dispatch.transport} />}
+      {s === "dispatched" && canInvoice ? <EwayPanel dispatchId={dispatch.id} canWrite={canInvoice} /> : null}
       <table className="data-table">
         <caption className="section-title">{tc("lines")}</caption>
         <thead>

@@ -475,6 +475,63 @@ export interface DispatchPlan {
   }[];
 }
 
+export type EwayStatus = "not_applicable" | "not_configured" | "pending" | "generated" | "failed";
+
+/** A portal answer kept on a document: the portal's code and message, and what to fix. */
+export interface PortalProblem {
+  code: string;
+  detail?: string | null;
+  problems?: string[];
+}
+
+export interface DispatchEway {
+  dispatch_id: string;
+  number: string;
+  value: string | null;
+  threshold: string;
+  eway_status: EwayStatus;
+  eway_bill_no: string | null;
+  eway_bill_date: string | null;
+  eway_valid_until: string | null;
+  eway_error: PortalProblem | null;
+  invoice_status: string;
+}
+
+export interface EInvoiceSetting {
+  gstin: string;
+  facilities: { code: string; name: string }[];
+  configured: boolean;
+  provider: "nic_irp" | "gsp";
+  gsp_name: string | null;
+  mode: "sandbox" | "production";
+  enabled: boolean;
+  eway_enabled: boolean;
+  eway_threshold: string;
+  api_base_url: string | null;
+  base_url: string | null;
+  credentials: "present" | "missing";
+  version: number;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface EInvoiceDelivery {
+  id: string;
+  kind: "irn" | "eway" | "test";
+  document_type: string | null;
+  document_id: string | null;
+  document_number: string | null;
+  gstin: string;
+  provider: string;
+  mode: string;
+  status: "sent" | "failed" | "dead_letter";
+  result: Record<string, unknown> | null;
+  error: PortalProblem | null;
+  duration_ms: number | null;
+  created_by: string;
+  created_at: string;
+}
+
 export const INVOICE_STATUSES = ["draft", "issued", "partially_paid", "paid", "cancelled"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export type EInvoiceStatus = "not_applicable" | "not_configured" | "pending" | "registered" | "failed" | "cancelled";
@@ -546,7 +603,7 @@ export interface SalesInvoice extends SalesInvoiceSummary {
   ack_no: string | null;
   ack_date: string | null;
   signed_qr: string | null;
-  einvoice_error: Problem | null;
+  einvoice_error: PortalProblem | null;
   lines: SalesInvoiceLine[];
   payments: PaymentRef[];
   history: HistoryEntry[];

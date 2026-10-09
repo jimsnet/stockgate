@@ -7,7 +7,7 @@ describe("navigation", () => {
   it("lists modules in business workflow order, each section in one block", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
       "overview", "inbound", "qc", "inventory", "transfers", "dispatches", "consumption", "corrections", "scan", "print", "items", "suppliers", "customers",
-      "facilities", "purchaseOrders", "supplierBills", "customerOrders", "salesInvoices", "payments", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "tax", "settings",
+      "facilities", "purchaseOrders", "supplierBills", "customerOrders", "salesInvoices", "payments", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "tax", "integrations", "settings",
     ]);
     const groups = MODULES.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
     expect(groups).toEqual(["home", "stock", "tools", "masters", "orders", "insights", "admin"]);
@@ -49,6 +49,8 @@ describe("navigation", () => {
     expect(canEditCustomers(["purchasing"])).toBe(false);
     expect(canAccess(moduleById("tax")!, ["accounts"])).toBe(true);
     expect(canAccess(moduleById("tax")!, ["sales"])).toBe(false);
+    expect(canAccess(moduleById("integrations")!, ["accounts"])).toBe(true);
+    expect(canAccess(moduleById("integrations")!, ["sales"])).toBe(false);
     expect(canPurchase(["purchasing"])).toBe(true);
     expect(canPurchase(["accounts"])).toBe(false);
     expect(canAccess(moduleById("purchaseOrders")!, ["accounts"])).toBe(true);
