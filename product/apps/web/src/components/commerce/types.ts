@@ -63,6 +63,7 @@ export interface PoLine {
   rejected_qty: string;
   billed_qty: string;
   open_qty: string;
+  billable_qty: string;
 }
 
 export interface PurchaseOrderSummary {
@@ -107,6 +108,148 @@ export interface PurchaseOrder extends PurchaseOrderSummary {
   review_note: string | null;
   lines: PoLine[];
   history: HistoryEntry[];
+}
+
+export const BILL_STATUSES = ["draft", "matched", "exception", "approved", "partially_paid", "paid", "cancelled"] as const;
+export type BillStatus = (typeof BILL_STATUSES)[number];
+export type MatchIssue = "price_above_order" | "quantity_not_accepted" | "tax_category_differs";
+
+export interface BillLine {
+  id: string;
+  line_no: number;
+  po_line_id: string;
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom_code: string;
+  quantity: string;
+  unit_price: string;
+  tax_category: string | null;
+  hsn_code: string | null;
+  net_amount: string;
+  tax_rate: string;
+  tax_amount: string;
+  taxes: TaxPart[];
+  match_status: "ok" | "exception" | null;
+  issues: MatchIssue[];
+  ordered_qty: string | null;
+  order_price: string | null;
+  accepted_qty: string | null;
+  billed_elsewhere_qty: string | null;
+}
+
+export interface BillSummary {
+  id: string;
+  number: string;
+  status: BillStatus;
+  purchase_order_id: string;
+  purchase_order_number: string;
+  supplier_id: string;
+  supplier_code: string;
+  supplier_name: string;
+  facility_id: string;
+  facility_code: string;
+  supplier_invoice_no: string;
+  supplier_invoice_date: string;
+  bill_date: string;
+  due_date: string;
+  currency: string;
+  total: string;
+  paid_amount: string;
+  outstanding: string;
+  exception_count: number;
+  version: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentRef {
+  id: string;
+  number: string;
+  payment_date: string;
+  method: string;
+  reference: string | null;
+  amount: string;
+}
+
+export interface Bill extends BillSummary {
+  supplier: PartySnapshot;
+  facility: PartySnapshot;
+  exchange_rate: string;
+  place: "intra" | "inter" | null;
+  subtotal: string;
+  tax_total: string;
+  taxes: TaxPart[];
+  price_tolerance_pct: string;
+  notes: string | null;
+  review_note: string | null;
+  matched_by: string | null;
+  matched_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  override_reason: string | null;
+  lines: BillLine[];
+  payments: PaymentRef[];
+  history: HistoryEntry[];
+}
+
+export type PaymentDirection = "out" | "in";
+export const PAYMENT_METHODS = ["bank_transfer", "cheque", "cash", "upi", "card", "other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export interface PaymentSummary {
+  id: string;
+  number: string;
+  direction: PaymentDirection;
+  status: "posted" | "cancelled";
+  party_id: string;
+  party_code: string;
+  party_name: string;
+  payment_date: string;
+  method: PaymentMethod;
+  reference: string | null;
+  currency: string;
+  amount: string;
+  allocated: string;
+  unallocated: string;
+  version: number;
+  created_by: string;
+  created_at: string;
+}
+
+export interface Payment extends PaymentSummary {
+  party: PartySnapshot;
+  exchange_rate: string;
+  notes: string | null;
+  review_note: string | null;
+  allocations: { document_type: string; document_id: string; document_number: string; amount: string; created_by: string; created_at: string }[];
+  history: HistoryEntry[];
+}
+
+export interface AgeingRow {
+  party_id: string;
+  party_code: string;
+  party_name: string;
+  currency: string;
+  not_due: string;
+  days_1_30: string;
+  days_31_60: string;
+  days_61_90: string;
+  over_90: string;
+  total: string;
+  on_account: string;
+}
+
+/** An open document a payment can be allocated to (a bill now, an invoice later). */
+export interface OpenDocument {
+  id: string;
+  number: string;
+  reference: string;
+  due_date: string;
+  currency: string;
+  total: string;
+  outstanding: string;
 }
 
 export interface CommerceSettings {

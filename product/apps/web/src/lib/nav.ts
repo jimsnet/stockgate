@@ -24,6 +24,8 @@ export type ModuleId =
   | "corrections"
   | "facilities"
   | "purchaseOrders"
+  | "supplierBills"
+  | "payments"
   | "scan"
   | "print"
   | "supplierInsights"
@@ -73,6 +75,8 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "customers", href: "/app/customers", icon: "customers", group: "masters", roles: [...ANALYSTS, "purchasing", "sales", "accounts"] },
   { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
   { id: "purchaseOrders", href: "/app/purchase-orders", icon: "purchase-orders", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
+  { id: "supplierBills", href: "/app/supplier-bills", icon: "bills", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
+  { id: "payments", href: "/app/payments", icon: "payments", group: "orders", roles: [...ANALYSTS, "accounts"] },
   { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
   { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },
   { id: "facilityInsights", href: "/app/insights/facilities", icon: "insight-facilities", group: "insights", roles: ANALYSTS },
@@ -108,6 +112,16 @@ export function canEditCustomers(userRoles: readonly string[]): boolean {
 /** Raise and send purchase orders (approval stays with supervisors and administrators). */
 export function canPurchase(userRoles: readonly string[]): boolean {
   return canApprove(userRoles) || userRoles.includes("purchasing");
+}
+
+/** Enter and match supplier bills (purchasing or accounts). */
+export function canBill(userRoles: readonly string[]): boolean {
+  return canPurchase(userRoles) || userRoles.includes("accounts");
+}
+
+/** Approve matched bills for payment and record payments. */
+export function canPay(userRoles: readonly string[]): boolean {
+  return canApprove(userRoles) || userRoles.includes("accounts");
 }
 
 export function canOperate(userRoles: readonly string[]): boolean {

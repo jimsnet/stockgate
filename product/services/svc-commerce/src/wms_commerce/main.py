@@ -11,6 +11,8 @@ from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
 from . import __version__
+from .bills import router as bills_router
+from .payments import router as payments_router
 from .purchase_orders import router as purchase_router
 from .purchase_orders import workflow_handlers
 from .replica import CATALOG_TOPIC, PLATFORM_TOPIC, catalog_handlers, platform_handlers
@@ -52,7 +54,7 @@ def create(
         settings,
         title="Commerce service",
         version=__version__,
-        routers=[router, settings_router, tax_router, purchase_router],
+        routers=[router, settings_router, tax_router, purchase_router, bills_router, payments_router],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

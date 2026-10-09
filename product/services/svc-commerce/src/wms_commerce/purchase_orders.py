@@ -138,6 +138,7 @@ class LineOut(BaseModel):
     rejected_qty: Qty
     billed_qty: Qty
     open_qty: Qty
+    billable_qty: Qty = Field(description="Accepted and not yet on an approved bill")
 
 
 class OrderSummary(BaseModel):
@@ -208,7 +209,10 @@ async def _lines(session: AsyncSession, row: Row) -> list[Row]:
 
 def _line_out(line: Row) -> LineOut:
     open_qty = max(Decimal(line["quantity"]) - Decimal(line["received_qty"]), Decimal(0))
-    return LineOut.model_validate({**dict(line), "taxes": as_json(line["taxes"]), "open_qty": open_qty})
+    billable = max(Decimal(line["accepted_qty"]) - Decimal(line["billed_qty"]), Decimal(0))
+    return LineOut.model_validate(
+        {**dict(line), "taxes": as_json(line["taxes"]), "open_qty": open_qty, "billable_qty": billable}
+    )
 
 
 def _summary_fields(row: Row, line_count: int) -> dict[str, Any]:
@@ -734,12 +738,56 @@ async def on_progress(session: AsyncSession, envelope: Envelope) -> None:
             },
         )
     actor = envelope.actor or "workflow"
-    status = receiving_status(row["status"], await _lines(session, row))
+    lines = await _lines(session, row)
+    status = receiving_status(row["status"], lines)
+    if status == "received" and fully_billed(lines):
+        status = "closed"
     if status != row["status"]:
-        await _transition(session, row, actor, {"status": status}, action="receive")
+        values: dict[str, Any] = {"status": status}
+        if status == "closed":
+            values["closed_at"] = datetime.now(UTC)
+        await _transition(session, row, actor, values, action="receive")
     else:
         await docs.update(session, DOC, row, actor, {})
 
 
 def workflow_handlers() -> dict[str, Handler]:
     return {PROGRESS: on_progress}
+
+
+# --- billing -----------------------------------------------------------------------------------------
+
+# bills whose quantities count as billed on the order
+BILLED = ("approved", "partially_paid", "paid")
+
+
+def fully_billed(lines: list[Row]) -> bool:
+    """Everything received has been decided by QC, and everything accepted has been billed."""
+    return all(
+        Decimal(line["accepted_qty"]) + Decimal(line["rejected_qty"]) >= Decimal(line["received_qty"])
+        and Decimal(line["billed_qty"]) >= Decimal(line["accepted_qty"])
+        for line in lines
+    )
+
+
+async def refresh_billing(session: AsyncSession, tenant_id: UUID, order_id: UUID, actor: str) -> None:
+    """Recount billed quantities from approved bills; a received order closes once fully billed."""
+    row = await docs.load(session, DOC, tenant_id, order_id, lock=True)
+    await session.execute(
+        text(
+            "UPDATE commerce.purchase_order_lines l SET billed_qty = coalesce(("
+            "SELECT sum(bl.quantity) FROM commerce.supplier_bill_lines bl "
+            "JOIN commerce.supplier_bills b ON b.tenant_id = bl.tenant_id AND b.id = bl.bill_id "
+            "WHERE bl.tenant_id = l.tenant_id AND bl.po_line_id = l.id AND b.status = ANY(:billed)), 0) "
+            "WHERE l.tenant_id = :t AND l.purchase_order_id = :p"
+        ),
+        {"t": tenant_id, "p": order_id, "billed": list(BILLED)},
+    )
+    lines = await _lines(session, row)
+    status = row["status"]
+    if status == "received" and fully_billed(lines):
+        await _transition(
+            session, row, actor, {"status": "closed", "closed_at": datetime.now(UTC)}, action="bill"
+        )
+    elif status == "closed" and not fully_billed(lines):
+        await _transition(session, row, actor, {"status": "received", "closed_at": None}, action="unbill")

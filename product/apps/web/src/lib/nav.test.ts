@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODULES, canAccess, canApprove, canEditCustomers, canEditItems, canEditSuppliers, canInspect, canOperate, canPurchase, hasUiRole, isAdmin, moduleById, visibleModules } from "./nav";
+import { MODULES, canAccess, canApprove, canBill, canPay, canEditCustomers, canEditItems, canEditSuppliers, canInspect, canOperate, canPurchase, hasUiRole, isAdmin, moduleById, visibleModules } from "./nav";
 
 const ids = (roles: string[]) => visibleModules(roles).map((m) => m.id);
 
@@ -7,7 +7,7 @@ describe("navigation", () => {
   it("lists modules in business workflow order, each section in one block", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
       "overview", "inbound", "qc", "inventory", "transfers", "consumption", "corrections", "scan", "print", "items", "suppliers", "customers", "facilities",
-      "purchaseOrders", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "tax", "settings",
+      "purchaseOrders", "supplierBills", "payments", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "tax", "settings",
     ]);
     const groups = MODULES.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
     expect(groups).toEqual(["home", "stock", "tools", "masters", "orders", "insights", "admin"]);
@@ -34,8 +34,11 @@ describe("navigation", () => {
   });
 
   it("gives a viewer read-only pages only", () => {
-    expect(ids(["viewer"])).toEqual(["overview", "inventory", "items", "suppliers", "customers", "facilities", "purchaseOrders", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights"]);
-    expect(visibleModules(["viewer"]).map((m) => m.group)).toEqual(["home", "stock", "masters", "masters", "masters", "masters", "orders", "insights", "insights", "insights", "insights"]);
+    expect(ids(["viewer"])).toEqual([
+      "overview", "inventory", "items", "suppliers", "customers", "facilities", "purchaseOrders", "supplierBills", "payments",
+      "supplierInsights", "skuInsights", "facilityInsights", "productionInsights",
+    ]);
+    expect(new Set(visibleModules(["viewer"]).map((m) => m.group))).toEqual(new Set(["home", "stock", "masters", "orders", "insights"]));
   });
 
   it("lets purchasing, sales and accounts keep their own masters", () => {
@@ -50,6 +53,13 @@ describe("navigation", () => {
     expect(canPurchase(["accounts"])).toBe(false);
     expect(canAccess(moduleById("purchaseOrders")!, ["accounts"])).toBe(true);
     expect(canAccess(moduleById("purchaseOrders")!, ["sales"])).toBe(false);
+    expect(canBill(["purchasing"])).toBe(true);
+    expect(canBill(["accounts"])).toBe(true);
+    expect(canBill(["sales"])).toBe(false);
+    expect(canPay(["accounts"])).toBe(true);
+    expect(canPay(["purchasing"])).toBe(false);
+    expect(canAccess(moduleById("payments")!, ["purchasing"])).toBe(false);
+    expect(canAccess(moduleById("supplierBills")!, ["purchasing"])).toBe(true);
   });
 
   it("offers insights to those who plan, and supplier quality to inspectors", () => {

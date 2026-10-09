@@ -6,6 +6,8 @@ const PATHS: Record<string, string> = {
   customers: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1m0-17.9a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6",
   tax: "M19 5 5 19M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm9 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM4 3h16v18H4V3Z",
   "purchase-orders": "M6 3h9l4 4v14H6V3Zm9 0v4h4M9 11h7M9 15h7M9 19h4",
+  bills: "M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6M9 16h3",
+  payments: "M3 7h18v10H3V7Zm0 3h18M7 14h3",
   inbound: "M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
   qc: "M12 3 4 6v5c0 4.5 3.2 8.4 8 10 4.8-1.6 8-5.5 8-10V6l-8-3Zm-3.5 9 2.5 2.5 4.5-5",
   consumption: "M5 7h14l-1 13H6L5 7Zm3 0V5a4 4 0 0 1 8 0v2",

@@ -67,7 +67,9 @@
     "corrections": "Stock corrections",
     "customers": "Customers",
     "tax": "Tax",
-    "purchaseOrders": "Purchase orders"
+    "purchaseOrders": "Purchase orders",
+    "supplierBills": "Supplier bills",
+    "payments": "Payments"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -205,6 +207,16 @@
       "description": "Orders placed with suppliers: prices and tax, approval, sending, and how much has been received and accepted.",
       "emptyTitle": "No purchase orders yet",
       "emptyBody": "Raise a purchase order for what you buy from a supplier. Receipts can then be recorded against its lines."
+    },
+    "supplierBills": {
+      "description": "Suppliers' invoices matched against purchase orders and what was received and accepted, approved for payment.",
+      "emptyTitle": "No supplier bills yet",
+      "emptyBody": "Enter a supplier's invoice against its purchase order once the goods are received and accepted."
+    },
+    "payments": {
+      "description": "Payments made to suppliers, how they are allocated to bills, and what is still owed by age.",
+      "emptyTitle": "No payments yet",
+      "emptyBody": "Record a payment to a supplier and allocate it to their approved bills."
     }
   },
   "empty": {
@@ -345,7 +357,21 @@
       "PREFIX_DUPLICATE": "Two document types use the same prefix.",
       "PRICE_REQUIRED": "Give a unit price: the item has no purchase price.",
       "EXCHANGE_RATE_REQUIRED": "Give the exchange rate to your base currency.",
-      "ORDER_HAS_RECEIPTS": "Goods were received against this order: short-close it instead of cancelling."
+      "ORDER_HAS_RECEIPTS": "Goods were received against this order: short-close it instead of cancelling.",
+      "PURCHASE_ORDER_NOT_BILLABLE": "Nothing can be billed against this purchase order in its current status.",
+      "PO_LINE_REPEATED": "An order line appears twice on the bill.",
+      "DUPLICATE_SUPPLIER_INVOICE": "This supplier's invoice number has already been entered.",
+      "BILL_MATCH_CHANGED": "The match changed since the bill was matched (other bills or QC results). Reopen it and match again.",
+      "BILL_HAS_PAYMENTS": "Payments are allocated to this bill: cancel them first.",
+      "BILL_NOT_FOUND": "This bill no longer exists.",
+      "PAYMENT_NOT_FOUND": "This payment no longer exists.",
+      "OVER_ALLOCATED": "The allocations add up to more than the payment.",
+      "ALLOCATION_REPEATED": "A bill appears twice in the allocations.",
+      "ALLOCATION_PARTY_MISMATCH": "That bill belongs to another party.",
+      "ALLOCATION_CURRENCY_MISMATCH": "That bill is in another currency than the payment.",
+      "ALLOCATION_EXCEEDS_BALANCE": "That is more than the bill still owes.",
+      "DOCUMENT_NOT_PAYABLE": "That bill cannot take a payment in its current status.",
+      "DIRECTION_NOT_SUPPORTED": "This kind of payment is not available yet."
     },
     "tabs": {
       "facilitiesLabel": "Facilities sections",
@@ -2091,7 +2117,13 @@
         "send": "Sent to supplier",
         "cancel": "Cancelled",
         "short_close": "Short-closed",
-        "receive": "Goods received"
+        "receive": "Goods received",
+        "match": "Matched",
+        "reopen": "Reopened",
+        "bill": "Fully billed",
+        "unbill": "Billing reopened",
+        "payment": "Payment allocated",
+        "payment_cancelled": "Payment cancelled"
       },
       "totals": "Totals",
       "subtotal": "Taxable value",
@@ -2167,7 +2199,9 @@
       "received": "Received",
       "accepted": "Accepted",
       "rejected": "Rejected",
-      "open": "Still to come"
+      "open": "Still to come",
+      "enterBill": "Enter bill",
+      "billed": "Billed"
     },
     "print": {
       "print": "Print",
@@ -2185,6 +2219,134 @@
       "tax": "Tax",
       "authorised": "For {name}",
       "signatory": "Authorised signatory"
+    },
+    "bill": {
+      "list": "Supplier bills",
+      "search": "Search by number, order, supplier or invoice number",
+      "emptyTitle": "No supplier bills yet",
+      "emptyBody": "Enter a supplier's invoice against its purchase order once the goods are received and accepted.",
+      "new": "New bill",
+      "back": "Supplier bills",
+      "supplier": "Supplier",
+      "order": "Purchase order",
+      "chooseOrder": "Choose an order",
+      "orderHint": "Orders of this supplier that have been approved; the lines below show what was accepted and is not yet billed.",
+      "invoiceNo": "Supplier's invoice no.",
+      "invoiceDate": "Invoice date",
+      "billDate": "Bill date",
+      "dueDate": "Due date",
+      "dueHint": "Invoice date plus {days} days when left empty.",
+      "total": "Total",
+      "outstanding": "Outstanding",
+      "paid": "Paid",
+      "lines": "Lines",
+      "linesHint": "Quantities start at what was accepted and not yet billed; clear a quantity to leave the line out. Price and tax category default to the order's.",
+      "billed": "Billed",
+      "billQty": "Bill quantity",
+      "billQtyFor": "Bill quantity for {sku}",
+      "priceFor": "Unit price for {sku}",
+      "categoryFor": "Tax category for {sku}",
+      "orderPrice": "Order price",
+      "billedElsewhere": "On other bills",
+      "matchCol": "Match",
+      "issues": {
+        "price_above_order": "Price above the order (beyond tolerance)",
+        "quantity_not_accepted": "More than accepted and not yet billed",
+        "tax_category_differs": "Tax category differs from the order"
+      },
+      "exceptionBanner": "{count, plural, one {# line does not match} other {# lines do not match}} the order or what was accepted. An approver can override it with a reason, or reopen the bill to correct it.",
+      "tolerance": "Price tolerance",
+      "approvedBy": "Approved by",
+      "overrideReason": "Override reason",
+      "payments": "Payments",
+      "match": "Match",
+      "matchTitle": "Match {number}?",
+      "matchBody": "Each line is compared with the order's price and with what was received and accepted. A bill that agrees is ready for approval; otherwise it becomes an exception.",
+      "approve": "Approve for payment",
+      "approveTitle": "Approve {number} for payment?",
+      "approveBody": "The bill can then be paid, and its quantities count as billed on the order.",
+      "ownBill": "You entered this bill: someone else must approve it.",
+      "override": "Override and approve",
+      "overrideTitle": "Override the exception on {number}",
+      "reopen": "Reopen",
+      "reopenTitle": "Reopen {number}?",
+      "reopenBody": "The bill goes back to draft so it can be corrected and matched again.",
+      "pay": "Record payment",
+      "cancel": "Cancel bill",
+      "cancelTitle": "Cancel {number}",
+      "reason": "Reason"
+    },
+    "payment": {
+      "list": "Payments",
+      "search": "Search by number, party or reference",
+      "emptyTitle": "No payments yet",
+      "emptyBody": "Record a payment to a supplier and allocate it to their approved bills.",
+      "newOut": "Record payment made",
+      "new": {
+        "out": "Payment made",
+        "in": "Payment received"
+      },
+      "back": "Payments",
+      "direction": "Direction",
+      "directions": {
+        "out": "Paid",
+        "in": "Received"
+      },
+      "party": "Party",
+      "partyLabel": {
+        "out": "Supplier",
+        "in": "Customer"
+      },
+      "date": "Payment date",
+      "dateHint": "Today when left empty.",
+      "method": "Method",
+      "methods": {
+        "bank_transfer": "Bank transfer",
+        "cheque": "Cheque",
+        "cash": "Cash",
+        "upi": "UPI",
+        "card": "Card",
+        "other": "Other"
+      },
+      "reference": "Reference",
+      "referenceHint": "Bank reference, UTR or cheque number.",
+      "amount": "Amount",
+      "currency": "Currency",
+      "exchangeRate": "Exchange rate",
+      "notes": "Notes",
+      "allocated": "Allocated",
+      "unallocated": "On account",
+      "allocations": "Allocated to",
+      "allocatedAt": "When",
+      "openDocuments": "Open bills",
+      "noOpenDocuments": "Nothing is open for this party: the whole amount stays on account.",
+      "documentRef": "Their invoice",
+      "due": "Due",
+      "documentTotal": "Total",
+      "outstanding": "Outstanding",
+      "allocate": "Allocate",
+      "allocateTo": "Amount allocated to {number}",
+      "otherCurrency": "This bill is in {currency}",
+      "allocatedOf": "{allocated} of {amount} allocated; the rest stays on account.",
+      "autoAllocate": "Allocate oldest first",
+      "allocateRest": "Allocate",
+      "record": "Record payment",
+      "cancel": "Cancel payment",
+      "cancelTitle": "Cancel {number}",
+      "reason": "Reason",
+      "asOf": "as of {date}",
+      "ageing": {
+        "out": "What we owe suppliers",
+        "in": "What customers owe us",
+        "empty": "Nothing is owed.",
+        "not_due": "Not due",
+        "days_1_30": "1–30 days",
+        "days_31_60": "31–60 days",
+        "days_61_90": "61–90 days",
+        "over_90": "Over 90 days",
+        "total": "Total owed",
+        "on_account": "On account"
+      }
     }
   }
 }

@@ -146,16 +146,17 @@ interface ViewProps {
   userId: string;
   canWrite: boolean;
   canApprove: boolean;
+  canBill: boolean;
 }
 
-export function PurchaseOrderView({ id, userId, canWrite, canApprove }: ViewProps) {
+export function PurchaseOrderView({ id, userId, canWrite, canApprove, canBill }: ViewProps) {
   const isNew = id === "new";
   const { data, setData, error, reload } = useDocument<PurchaseOrder>(isNew ? null : `${BASE}/${id}`);
   const { data: settings } = useLoad<CommerceSettings>("commerce/v1/settings");
   if (isNew) return <PurchaseOrderEditor order={null} onSaved={() => undefined} actions={null} />;
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return <Loading />;
-  const actions = <OrderActions order={data} onChange={setData} userId={userId} canWrite={canWrite} canApprove={canApprove} settings={settings} />;
+  const actions = <OrderActions order={data} onChange={setData} userId={userId} canWrite={canWrite} canApprove={canApprove} canBill={canBill} settings={settings} />;
   if (data.status === "draft" && canWrite) return <PurchaseOrderEditor order={data} onSaved={setData} actions={actions} />;
   return <PurchaseOrderDetail order={data} actions={actions} />;
 }
@@ -166,6 +167,7 @@ function OrderActions({
   userId,
   canWrite,
   canApprove,
+  canBill,
   settings,
 }: {
   order: PurchaseOrder;
@@ -173,6 +175,7 @@ function OrderActions({
   userId: string;
   canWrite: boolean;
   canApprove: boolean;
+  canBill: boolean;
   settings: CommerceSettings | null;
 }) {
   const t = useTranslations("commerce.po");
@@ -186,6 +189,11 @@ function OrderActions({
       {s !== "draft" ? (
         <Link href={`/app/purchase-orders/${order.id}/print`} className="button button-secondary">
           {t("print")}
+        </Link>
+      ) : null}
+      {canBill && order.lines.some((l) => Number(l.billable_qty) > 0) ? (
+        <Link href={`/app/supplier-bills/new?po=${order.id}`} className="button button-secondary">
+          {t("enterBill")}
         </Link>
       ) : null}
       {s === "draft" && canWrite ? (
@@ -506,6 +514,7 @@ function PurchaseOrderDetail({ order, actions }: { order: PurchaseOrder; actions
               <th scope="col" className="num">{t("received")}</th>
               <th scope="col" className="num">{t("accepted")}</th>
               <th scope="col" className="num">{t("rejected")}</th>
+              <th scope="col" className="num">{t("billed")}</th>
               <th scope="col" className="num">{t("open")}</th>
             </tr>
           </thead>
@@ -544,6 +553,9 @@ function PurchaseOrderDetail({ order, actions }: { order: PurchaseOrder; actions
                 </td>
                 <td data-label={t("rejected")} className="num">
                   {qty(l.rejected_qty)}
+                </td>
+                <td data-label={t("billed")} className="num">
+                  {qty(l.billed_qty)}
                 </td>
                 <td data-label={t("open")} className="num">
                   {qty(l.open_qty)}
