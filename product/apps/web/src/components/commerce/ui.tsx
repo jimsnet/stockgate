@@ -174,6 +174,61 @@ export function Totals({
   );
 }
 
+/** Compact fields of a document line (price, category, date) next to the SKU and quantity. */
+export function LineInput({ label, value, onChange, required, invalid, placeholder }: { label: string; value: string; onChange: (v: string) => void; required?: boolean; invalid?: boolean; placeholder?: string }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id} className="field-label">
+        {label}
+        {required ? <span aria-hidden="true"> *</span> : null}
+      </label>
+      <input
+        id={id}
+        className="input input-qty"
+        inputMode="decimal"
+        autoComplete="off"
+        required={required}
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
+export function LineSelect({ label, value, onChange, options, emptyLabel }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; emptyLabel?: string }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      <select id={id} className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+        {emptyLabel !== undefined ? <option value="">{emptyLabel}</option> : null}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function LineDate({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      <input id={id} type="date" className="input" value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
 /** "Rejected: wrong supplier" note on top of a document. */
 export function ReviewNote({ note }: { note: string }) {
   const t = useTranslations("commerce.doc");

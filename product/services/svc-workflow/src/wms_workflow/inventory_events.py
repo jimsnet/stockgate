@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.consumer import Envelope, Handler
 
-from . import corrections, inspections, issues, receipts, transfers
+from . import corrections, customer_orders, inspections, issues, receipts, transfers
 from . import documents as docs
 from .common import Row
 
@@ -41,6 +41,7 @@ _MODULES: dict[str, tuple[Posted, Rejected]] = {
     issues.DOC: (issues.on_posted, issues.on_rejected),
     transfers.DOC: (transfers.on_posted, transfers.on_rejected),
     corrections.DOC: (corrections.on_posted, corrections.on_rejected),
+    customer_orders.DOC: (customer_orders.on_posted, customer_orders.on_rejected),
 }
 
 

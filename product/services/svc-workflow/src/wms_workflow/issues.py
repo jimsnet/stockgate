@@ -231,6 +231,9 @@ class IssueSummary(BaseModel):
     produce_sku_id: UUID | None
     produce_sku_code: str | None
     produce_quantity: Qty | None
+    customer_order_id: UUID | None  # raised for a customer order line (made to order, or a sub-assembly)
+    customer_order_line_id: UUID | None
+    customer_order_number: str | None
     line_count: int
     last_error: ProblemOut | None
     version: int
@@ -347,12 +350,14 @@ _SUMMARY = (
     "id", "number", "status", "facility_id", "store_id", "strategy", "cost_center", "needed_by", "version",
     "created_by", "created_at", "updated_at", "approved_by", "approved_at", "reserved_until", "fulfilled_at",
     "closed_at", "recipe_id", "produce_sku_id", "produce_quantity", "recipe_code", "produce_sku_code",
+    "customer_order_id", "customer_order_line_id", "customer_order_number",
 )  # fmt: skip
-# recipe_code and produce_sku_code of an issue row (``x``); the list joins them the same way
+# recipe_code, produce_sku_code and customer_order_number of an issue row (``x``); the list joins them too
 _PRODUCE_SQL = (
     "(SELECT rc.code FROM workflow.recipes rc WHERE rc.tenant_id = x.tenant_id AND rc.id = x.recipe_id) "
     "AS recipe_code, (SELECT ps.sku_code FROM workflow.skus ps WHERE ps.tenant_id = x.tenant_id "
-    "AND ps.id = x.produce_sku_id) AS produce_sku_code"
+    "AND ps.id = x.produce_sku_id) AS produce_sku_code, (SELECT co.number FROM workflow.customer_orders co "
+    "WHERE co.tenant_id = x.tenant_id AND co.id = x.customer_order_id) AS customer_order_number"
 )
 
 
@@ -572,6 +577,60 @@ async def create_issue(
     await docs.status_changed(session, DOC, row, principal.user_id, previous=None)
     response.headers["Location"] = f"{request.url.path.rstrip('/')}/{issue_id}"
     return _respond(response, await _out(session, row))
+
+
+async def raise_for_order(
+    session: AsyncSession,
+    tenant_id: UUID,
+    actor: str,
+    *,
+    facility_id: UUID,
+    sku_id: UUID,
+    quantity: Decimal,
+    order_id: UUID,
+    line_id: UUID,
+    notes: str,
+) -> Row:
+    """A draft production issue for a customer order line, from the product's active recipe
+    (``NO_ACTIVE_RECIPE`` when it has none). Production submits it like any other issue."""
+    catalog = Catalog(session, tenant_id)
+    recipe = await recipes.active_for(session, tenant_id, sku_id)
+    needs = await recipes.requirements(session, catalog, recipe, quantity)
+    plan = Plan(
+        lines=[(n.sku_id, n.total, n.wastage_quantity) for n in needs],
+        recipe_id=recipe["id"],
+        produce=ProduceIn(sku_id=sku_id, quantity=quantity),
+    )
+    issue_id = uuid4()
+    row = (
+        (
+            await session.execute(
+                text(
+                    "INSERT INTO workflow.issues (tenant_id, id, number, status, facility_id, strategy, "
+                    "notes, recipe_id, produce_sku_id, produce_quantity, customer_order_id, "
+                    "customer_order_line_id, created_by, updated_by) VALUES (:t, :id, :n, 'draft', :f, "
+                    "'fefo', :notes, :recipe_id, :produce_sku_id, :produce_quantity, :o, :l, :a, :a) "
+                    "RETURNING *"
+                ),
+                {
+                    **_plan_values(plan),
+                    "t": tenant_id,
+                    "id": issue_id,
+                    "n": await docs.next_number(session, tenant_id, DOC, production=True),
+                    "f": facility_id,
+                    "notes": notes,
+                    "o": order_id,
+                    "l": line_id,
+                    "a": actor,
+                },
+            )
+        )
+        .mappings()
+        .one()
+    )
+    await _write_lines(session, tenant_id, issue_id, plan)
+    await docs.status_changed(session, DOC, row, actor, previous=None)
+    return row
 
 
 _LINE_COUNT = (

@@ -69,7 +69,8 @@
     "tax": "Tax",
     "purchaseOrders": "Purchase orders",
     "supplierBills": "Supplier bills",
-    "payments": "Payments"
+    "payments": "Payments",
+    "customerOrders": "Customer orders"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -217,6 +218,11 @@
       "description": "Payments made to suppliers, how they are allocated to bills, and what is still owed by age.",
       "emptyTitle": "No payments yet",
       "emptyBody": "Record a payment to a supplier and allocate it to their approved bills."
+    },
+    "customerOrders": {
+      "description": "Orders received from customers: prices and tax, credit check, stock reserved or production raised, and what has been dispatched.",
+      "emptyTitle": "No customer orders yet",
+      "emptyBody": "Record an order a customer has placed. Once started, stock is reserved and production is raised for what has to be made."
     }
   },
   "empty": {
@@ -1075,7 +1081,8 @@
       "wastageNotesFor": "Notes on the wastage of {sku}",
       "wastageRecorded": "Recorded",
       "notRecorded": "Not recorded",
-      "saveWastage": "Save wastage"
+      "saveWastage": "Save wastage",
+      "customerOrder": "Customer order"
     },
     "transfers": {
       "list": "Transfers",
@@ -1401,7 +1408,14 @@
       "PO_SUPPLIER_MISMATCH": "The purchase order is from another supplier.",
       "PO_LINE_NOT_FOUND": "A line names an order line that is not on this purchase order.",
       "PO_LINE_SKU_MISMATCH": "A line's item differs from the order line it names.",
-      "PO_LINE_FACILITY_MISMATCH": "An order line is to be delivered to another facility."
+      "PO_LINE_FACILITY_MISMATCH": "An order line is to be delivered to another facility.",
+      "NOT_MADE": "Only semi-finished or finished products can be made to order.",
+      "ORDER_HAS_DISPATCHES": "Goods have already been dispatched against this order.",
+      "ORDER_NOT_ACTIVE": "The order is not in progress.",
+      "NOTHING_TO_RESERVE": "Everything on the order is already reserved or dispatched.",
+      "NOT_A_SUB_ASSEMBLY": "That product is not a sub-assembly of this order's production.",
+      "CUSTOMER_ORDER_NOT_FOUND": "Customer order not found.",
+      "CUSTOMER_INACTIVE": "The customer is inactive."
     },
     "recipes": {
       "list": "Recipes",
@@ -2123,7 +2137,10 @@
         "bill": "Fully billed",
         "unbill": "Billing reopened",
         "payment": "Payment allocated",
-        "payment_cancelled": "Payment cancelled"
+        "payment_cancelled": "Payment cancelled",
+        "confirm": "Confirmed",
+        "start": "Handed to the floor",
+        "progress": "Progress updated"
       },
       "totals": "Totals",
       "subtotal": "Taxable value",
@@ -2347,6 +2364,78 @@
         "total": "Total owed",
         "on_account": "On account"
       }
+    },
+    "so": {
+      "list": "Customer orders",
+      "search": "Search number, customer or reference",
+      "emptyTitle": "No customer orders yet",
+      "emptyBody": "Record an order a customer has placed. Once started, stock is reserved and production is raised for what has to be made.",
+      "new": "New customer order",
+      "back": "Customer orders",
+      "customer": "Customer",
+      "customerRef": "Customer's reference",
+      "total": "Total",
+      "orderDate": "Order date",
+      "dueDate": "Due date",
+      "facility": "Facility",
+      "facilityHint": "Where the goods are made or taken from, and dispatched.",
+      "currencyDefault": "Customer's currency",
+      "termsDefault": "Customer's terms",
+      "linesHint": "From stock reserves finished goods when the order starts. Make raises a production issue from the product's active recipe.",
+      "mode": "Fulfilment",
+      "modes": {
+        "from_stock": "From stock",
+        "make": "Make to order"
+      },
+      "priceDefault": "Sale price",
+      "confirm": "Confirm",
+      "confirmTitle": "Confirm {number}?",
+      "confirmBody": "Prices and tax are fixed and the customer's credit is checked. If approval is needed, the order goes to an approver.",
+      "approve": "Approve",
+      "approveTitle": "Approve {number}?",
+      "approveBody": "The order is confirmed and can be started.",
+      "approveCreditBody": "This order takes the customer over their credit limit. Approving confirms it anyway.",
+      "ownOrder": "You created this order, so someone else has to approve it.",
+      "reject": "Send back",
+      "rejectTitle": "Send {number} back?",
+      "rejectNote": "What needs to change",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw {number}?",
+      "withdrawBody": "The order goes back to draft so it can be changed.",
+      "start": "Start",
+      "startTitle": "Start {number}?",
+      "startBody": "Stock is reserved for the from-stock lines and production issues are raised for the make lines. Lines can no longer be changed.",
+      "cancel": "Cancel order",
+      "cancelTitle": "Cancel {number}?",
+      "reason": "Reason",
+      "reasons": {
+        "approval_required": "Customer orders need approval.",
+        "credit_limit": "The order takes the customer over their credit limit."
+      },
+      "credit": "Credit",
+      "noLimit": "No credit limit",
+      "creditLine": "{exposure} open + {order} this order, limit {limit}",
+      "ordered": "Ordered",
+      "available": "Ready",
+      "dispatched": "Dispatched",
+      "production": "Production",
+      "madeOf": "{quantity} made",
+      "reservedOf": "{quantity} reserved",
+      "subAssembly": "sub-assembly",
+      "stock": {
+        "reserving": "Reserving stock…",
+        "releasing": "Releasing reserved stock…",
+        "refused": "Stock could not be reserved.",
+        "retry": "Reserve again"
+      },
+      "subAssemblies": "Sub-assemblies",
+      "subAssembliesHint": "Semi-finished products the order's production needs, against free stock at the facility and production already raised.",
+      "forLine": "For line",
+      "required": "Required",
+      "freeStock": "Free stock",
+      "inProduction": "In production",
+      "short": "Short",
+      "raiseMissing": "{count, plural, one {Raise production for # sub-assembly} other {Raise production for # sub-assemblies}}"
     }
   }
 }

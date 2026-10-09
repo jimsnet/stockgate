@@ -10,7 +10,7 @@ from wms_common.consumers import Consumers, ConsumerSpec
 from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
-from . import __version__
+from . import __version__, customer_orders, purchase_orders
 from .corrections import router as corrections_router
 from .insights import router as insights_router
 from .inspections import router as inspections_router
@@ -19,8 +19,6 @@ from .inventory_events import INVENTORY_TOPIC, inventory_handlers
 from .issues import router as issues_router
 from .numbering import router as numbering_router
 from .production_insights import router as production_insights_router
-from .purchase_orders import COMMERCE_TOPIC, commerce_handlers
-from .purchase_orders import router as purchase_orders_router
 from .receipts import router as receipts_router
 from .recipes import router as recipes_router
 from .replica import CATALOG_TOPIC, catalog_handlers
@@ -42,11 +40,14 @@ def create(
 ) -> FastAPI:
     """Collaborators are injectable so tests run the real consumers without Kafka."""
     settings = settings or Settings()
+    commerce_handlers = {**purchase_orders.commerce_handlers(), **customer_orders.commerce_handlers()}
     consumers = Consumers(
         specs=[
             ConsumerSpec("workflow-catalog", [CATALOG_TOPIC], CATALOG_GROUP, catalog_handlers()),
             ConsumerSpec("workflow-inventory", [INVENTORY_TOPIC], INVENTORY_GROUP, inventory_handlers()),
-            ConsumerSpec("workflow-commerce", [COMMERCE_TOPIC], COMMERCE_GROUP, commerce_handlers()),
+            ConsumerSpec(
+                "workflow-commerce", [purchase_orders.COMMERCE_TOPIC], COMMERCE_GROUP, commerce_handlers
+            ),
         ],
         bootstrap_servers=settings.kafka_bootstrap_servers,
         client_id="svc-workflow",
@@ -75,7 +76,8 @@ def create(
             tenant_settings_router,
             numbering_router,
             receipts_router,
-            purchase_orders_router,
+            purchase_orders.router,
+            customer_orders.router,
             inspections_router,
             issues_router,
             recipes_router,

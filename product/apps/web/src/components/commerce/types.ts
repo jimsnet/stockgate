@@ -252,6 +252,139 @@ export interface OpenDocument {
   outstanding: string;
 }
 
+export const SO_STATUSES = [
+  "draft",
+  "submitted",
+  "confirmed",
+  "in_progress",
+  "ready",
+  "partially_dispatched",
+  "dispatched",
+  "invoiced",
+  "closed",
+  "cancelled",
+] as const;
+export type SoStatus = (typeof SO_STATUSES)[number];
+export type FulfilmentMode = "from_stock" | "make";
+
+export interface ProductionRef {
+  id: string;
+  number: string;
+  status: string;
+  sku_id: string;
+  quantity: string;
+  made: string;
+}
+
+export interface WorkflowProblem {
+  code: string;
+  detail?: string | null;
+  extras?: Record<string, unknown>;
+}
+
+export interface SoLine {
+  id: string;
+  line_no: number;
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom_code: string;
+  description: string | null;
+  mode: FulfilmentMode;
+  quantity: string;
+  unit_price: string;
+  tax_category: string | null;
+  hsn_code: string | null;
+  net_amount: string;
+  tax_rate: string;
+  tax_amount: string;
+  taxes: TaxPart[];
+  due_date: string | null;
+  facility_id: string;
+  reserved_qty: string;
+  made_qty: string;
+  dispatched_qty: string;
+  invoiced_qty: string;
+  available_qty: string;
+  production: ProductionRef[];
+  problem: WorkflowProblem | null;
+}
+
+export interface CustomerOrderSummary {
+  id: string;
+  number: string;
+  status: SoStatus;
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  facility_id: string;
+  facility_code: string;
+  currency: string;
+  total: string;
+  order_date: string;
+  due_date: string | null;
+  customer_ref: string | null;
+  line_count: number;
+  version: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreditCheck {
+  limit: string | null;
+  exposure: string;
+  order: string;
+  over: boolean;
+}
+
+export interface CustomerOrder extends CustomerOrderSummary {
+  customer: PartySnapshot;
+  facility: PartySnapshot;
+  exchange_rate: string;
+  payment_terms_days: number;
+  notes: string | null;
+  place: "intra" | "inter" | null;
+  subtotal: string;
+  tax_total: string;
+  taxes: TaxPart[];
+  approval_reasons: ("approval_required" | "credit_limit")[];
+  credit: CreditCheck | null;
+  workflow_error: WorkflowProblem | null;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  confirmed_at: string | null;
+  started_at: string | null;
+  closed_at: string | null;
+  review_note: string | null;
+  lines: SoLine[];
+  history: HistoryEntry[];
+}
+
+/** Workflow's side of a customer order (services/svc-workflow customer_orders). */
+export interface OrderStock {
+  id: string;
+  status: "idle" | "reserving" | "releasing";
+  order_status: string;
+  last_error: WorkflowProblem | null;
+  version: number;
+  reservations: { id: string; code: string; sku_id: string; facility_id: string; store_id: string; quantity: string; open_quantity: string; picked_quantity: string; status: string; expiry_date: string | null }[];
+}
+
+export interface SubAssembly {
+  line_id: string;
+  line_no: number;
+  for_sku_code: string;
+  sku_id: string;
+  sku_code: string;
+  uom_code: string;
+  required: string;
+  raised: string;
+  made: string;
+}
+
 export interface CommerceSettings {
   po_approval_threshold: string;
   over_receipt_tolerance_pct: string;

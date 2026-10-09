@@ -524,6 +524,16 @@ function IssueDetail({
                 [t("recipe"), <span key="r" className="code">{issue.recipe_code ?? "—"}</span>],
               ] as [string, React.ReactNode][])
             : []),
+          ...(issue.customer_order_id
+            ? ([
+                [
+                  t("customerOrder"),
+                  <Link key="co" href={`/app/customer-orders/${issue.customer_order_id}`}>
+                    {issue.customer_order_number ?? "—"}
+                  </Link>,
+                ],
+              ] as [string, React.ReactNode][])
+            : []),
           [t("facility"), <span key="f" className="code">{issue.facility_code}</span>],
           [t("store"), issue.store_id ? <span className="code">{places.storeCode(issue.store_id)}</span> : t("anyStore")],
           [t("strategy"), issue.strategy === "fefo" ? t("fefo") : t("fifo")],

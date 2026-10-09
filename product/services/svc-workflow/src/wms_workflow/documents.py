@@ -13,7 +13,7 @@ Every status change is also published as ``workflow.document_status_changed`` (f
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -31,14 +31,21 @@ from .common import Row
 POSTING_REQUESTED = "workflow.posting_requested"
 STATUS_CHANGED = "workflow.document_status_changed"
 
-# document type (as inventory records it) -> table, kind of number (see numbering), not-found code
-DOCUMENTS: dict[str, tuple[str, numbering.Kind, str]] = {
+# document type (as inventory records it) -> table, kind of number (see numbering; None = numbered by the
+# service that owns it), not-found code
+DOCUMENTS: dict[str, tuple[str, numbering.Kind | None, str]] = {
     "inbound_receipt": ("receipts", "receipt", "RECEIPT_NOT_FOUND"),
     "quality_inspection": ("inspections", "inspection", "INSPECTION_NOT_FOUND"),
     "stock_issue": ("issues", "issue", "ISSUE_NOT_FOUND"),
     "transfer": ("transfers", "transfer", "TRANSFER_NOT_FOUND"),
     "stock_correction": ("corrections", "correction", "CORRECTION_NOT_FOUND"),
+    "customer_order": ("customer_orders", None, "CUSTOMER_ORDER_NOT_FOUND"),
 }
+
+
+# Modules that follow another module's documents (customer orders follow their production issues).
+AfterUpdate = Callable[[AsyncSession, Row, str], Awaitable[None]]
+AFTER_UPDATE: dict[str, list[AfterUpdate]] = {}
 
 
 class ProblemOut(BaseModel):
@@ -56,6 +63,7 @@ async def next_number(
 ) -> str:
     """The next number for a new document; a stock issue that makes a product is numbered as production."""
     kind = "production" if production else DOCUMENTS[document_type][1]
+    assert kind is not None, f"{document_type} is not numbered by workflow"
     return await numbering.next_number(session, tenant_id, kind)
 
 
@@ -109,6 +117,8 @@ async def update(
     )
     if new["status"] != row["status"]:
         await status_changed(session, document_type, new, actor, previous=row["status"])
+    for hook in AFTER_UPDATE.get(document_type, ()):
+        await hook(session, new, actor)
     return new
 
 

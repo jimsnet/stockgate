@@ -10,11 +10,9 @@ from wms_common.consumers import Consumers, ConsumerSpec
 from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
-from . import __version__
+from . import __version__, customer_orders, purchase_orders
 from .bills import router as bills_router
 from .payments import router as payments_router
-from .purchase_orders import router as purchase_router
-from .purchase_orders import workflow_handlers
 from .replica import CATALOG_TOPIC, PLATFORM_TOPIC, catalog_handlers, platform_handlers
 from .routes import router
 from .settings import CATALOG_GROUP, PLATFORM_GROUP, WORKFLOW_GROUP, WORKFLOW_TOPIC, Settings
@@ -30,11 +28,12 @@ def create(
 ) -> FastAPI:
     """Collaborators are injectable so tests run the real consumers without Kafka."""
     settings = settings or Settings()
+    workflow_handlers = {**purchase_orders.workflow_handlers(), **customer_orders.workflow_handlers()}
     consumers = Consumers(
         specs=[
             ConsumerSpec("commerce-catalog", [CATALOG_TOPIC], CATALOG_GROUP, catalog_handlers()),
             ConsumerSpec("commerce-platform", [PLATFORM_TOPIC], PLATFORM_GROUP, platform_handlers()),
-            ConsumerSpec("commerce-workflow", [WORKFLOW_TOPIC], WORKFLOW_GROUP, workflow_handlers()),
+            ConsumerSpec("commerce-workflow", [WORKFLOW_TOPIC], WORKFLOW_GROUP, workflow_handlers),
         ],
         bootstrap_servers=settings.kafka_bootstrap_servers,
         client_id="svc-commerce",
@@ -54,7 +53,15 @@ def create(
         settings,
         title="Commerce service",
         version=__version__,
-        routers=[router, settings_router, tax_router, purchase_router, bills_router, payments_router],
+        routers=[
+            router,
+            settings_router,
+            tax_router,
+            purchase_orders.router,
+            bills_router,
+            payments_router,
+            customer_orders.router,
+        ],
         on_startup=on_startup,
         on_shutdown=on_shutdown,
     )

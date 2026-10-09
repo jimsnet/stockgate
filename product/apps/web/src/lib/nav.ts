@@ -25,6 +25,7 @@ export type ModuleId =
   | "facilities"
   | "purchaseOrders"
   | "supplierBills"
+  | "customerOrders"
   | "payments"
   | "scan"
   | "print"
@@ -76,6 +77,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "facilities", href: "/app/facilities", icon: "facilities", group: "masters", roles: [...ADMINS, "supervisor", "viewer"] },
   { id: "purchaseOrders", href: "/app/purchase-orders", icon: "purchase-orders", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
   { id: "supplierBills", href: "/app/supplier-bills", icon: "bills", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
+  { id: "customerOrders", href: "/app/customer-orders", icon: "customer-orders", group: "orders", roles: [...ANALYSTS, "sales", "accounts"] },
   { id: "payments", href: "/app/payments", icon: "payments", group: "orders", roles: [...ANALYSTS, "accounts"] },
   { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
   { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },
@@ -117,6 +119,11 @@ export function canPurchase(userRoles: readonly string[]): boolean {
 /** Enter and match supplier bills (purchasing or accounts). */
 export function canBill(userRoles: readonly string[]): boolean {
   return canPurchase(userRoles) || userRoles.includes("accounts");
+}
+
+/** Take customer orders and start their fulfilment (approval stays with supervisors and administrators). */
+export function canSell(userRoles: readonly string[]): boolean {
+  return canApprove(userRoles) || userRoles.includes("sales");
 }
 
 /** Approve matched bills for payment and record payments. */

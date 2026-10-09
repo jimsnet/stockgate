@@ -217,6 +217,10 @@ export interface Issue extends DocBase {
   /** set when the lines came from a product's recipe */
   recipe_id: string | null;
   recipe_code: string | null;
+  /** set when production was raised for a customer order */
+  customer_order_id?: string | null;
+  customer_order_line_id?: string | null;
+  customer_order_number?: string | null;
   produce_sku_id: string | null;
   produce_sku_code: string | null;
   produce_quantity: string | null;

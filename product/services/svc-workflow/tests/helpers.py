@@ -15,8 +15,8 @@ from wms_common.consumer import Envelope
 from wms_common.db import Database
 from wms_common.testing import TENANT, Keys
 
+from wms_workflow import customer_orders, purchase_orders
 from wms_workflow.inventory_events import inventory_handlers
-from wms_workflow.purchase_orders import commerce_handlers
 from wms_workflow.replica import catalog_handlers
 
 API = "/api/workflow/v1"
@@ -70,7 +70,12 @@ class Env:
     db: Database
     keys: Keys
     handlers: dict[str, Any] = field(
-        default_factory=lambda: {**catalog_handlers(), **inventory_handlers(), **commerce_handlers()}
+        default_factory=lambda: {
+            **catalog_handlers(),
+            **inventory_handlers(),
+            **purchase_orders.commerce_handlers(),
+            **customer_orders.commerce_handlers(),
+        }
     )
 
     # --- auth ----------------------------------------------------------------------------------------

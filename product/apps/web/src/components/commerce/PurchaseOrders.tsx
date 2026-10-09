@@ -13,7 +13,7 @@ import { LineEditor, newLine, type LineBase } from "../ops/LineEditor";
 import { SkuLink } from "../ops/StockLinks";
 import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { PO_STATUSES, type CommerceSettings, type PurchaseOrder, type PurchaseOrderSummary } from "./types";
-import { HistoryList, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
+import { HistoryList, LineDate, LineInput, LineSelect, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/purchase-orders";
 const QTY = /^\d{1,12}(\.\d{1,6})?$/;
@@ -417,60 +417,6 @@ function PurchaseOrderEditor({ order, onSaved, actions }: { order: PurchaseOrder
         </div>
       </form>
     </DocFrame>
-  );
-}
-
-function LineInput({ label, value, onChange, required, invalid, placeholder }: { label: string; value: string; onChange: (v: string) => void; required?: boolean; invalid?: boolean; placeholder?: string }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id} className="field-label">
-        {label}
-        {required ? <span aria-hidden="true"> *</span> : null}
-      </label>
-      <input
-        id={id}
-        className="input input-qty"
-        inputMode="decimal"
-        autoComplete="off"
-        required={required}
-        placeholder={placeholder}
-        aria-invalid={invalid || undefined}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
-}
-
-function LineSelect({ label, value, onChange, options, emptyLabel }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; emptyLabel: string }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id} className="field-label">
-        {label}
-      </label>
-      <select id={id} className="select" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{emptyLabel}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function LineDate({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id} className="field-label">
-        {label}
-      </label>
-      <input id={id} type="date" className="input" value={value} onChange={(e) => onChange(e.target.value)} />
-    </div>
   );
 }
 
