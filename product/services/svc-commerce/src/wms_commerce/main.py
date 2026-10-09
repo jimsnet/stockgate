@@ -10,8 +10,9 @@ from wms_common.consumers import Consumers, ConsumerSpec
 from wms_common.context import AppContext
 from wms_common.kafka import Publisher, Source
 
-from . import __version__, customer_orders, purchase_orders
+from . import __version__, customer_orders, purchase_orders, sales_invoices
 from .bills import router as bills_router
+from .exports import router as exports_router
 from .payments import router as payments_router
 from .replica import CATALOG_TOPIC, PLATFORM_TOPIC, catalog_handlers, platform_handlers
 from .routes import router
@@ -61,6 +62,8 @@ def create(
             bills_router,
             payments_router,
             customer_orders.router,
+            sales_invoices.router,
+            exports_router,
         ],
         on_startup=on_startup,
         on_shutdown=on_shutdown,

@@ -141,7 +141,27 @@
 }
 .print-totals {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.totals-note {
+  text-align: end;
+}
+.print-qr {
+  inline-size: 30mm;
+  flex: none;
+}
+.print-qr .qr {
+  inline-size: 100%;
+  block-size: auto;
+}
+.print-words {
+  margin-block: var(--space-3);
+  font-weight: 600;
+}
+.print-words .print-label {
+  display: block;
+  font-weight: 400;
 }
 .print-doc .totals-table,
 .print-doc .totals-table th,

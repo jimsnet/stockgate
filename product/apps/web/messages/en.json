@@ -71,7 +71,8 @@
     "supplierBills": "Supplier bills",
     "payments": "Payments",
     "customerOrders": "Customer orders",
-    "dispatches": "Dispatches"
+    "dispatches": "Dispatches",
+    "salesInvoices": "Sales invoices"
   },
   "shell": {
     "scopeLabel": "Facility scope",
@@ -216,7 +217,7 @@
       "emptyBody": "Enter a supplier's invoice against its purchase order once the goods are received and accepted."
     },
     "payments": {
-      "description": "Payments made to suppliers, how they are allocated to bills, and what is still owed by age.",
+      "description": "Payments made to suppliers and received from customers, how they are allocated, and what is still owed by age.",
       "emptyTitle": "No payments yet",
       "emptyBody": "Record a payment to a supplier and allocate it to their approved bills."
     },
@@ -229,6 +230,11 @@
       "description": "Goods leaving for customers: stock allotted to an order, picked by scan and posted, with a delivery note listing batches and serials.",
       "emptyTitle": "No dispatches yet",
       "emptyBody": "Start a dispatch from a customer order to send the goods made or reserved for it."
+    },
+    "salesInvoices": {
+      "description": "Tax invoices for what was dispatched to customers, payments received against them, and CSV exports for the accountant.",
+      "emptyTitle": "No invoices yet",
+      "emptyBody": "Invoice a posted dispatch: its goods are priced at the order's prices and taxed by place of supply."
     }
   },
   "empty": {
@@ -382,8 +388,19 @@
       "ALLOCATION_PARTY_MISMATCH": "That bill belongs to another party.",
       "ALLOCATION_CURRENCY_MISMATCH": "That bill is in another currency than the payment.",
       "ALLOCATION_EXCEEDS_BALANCE": "That is more than the bill still owes.",
-      "DOCUMENT_NOT_PAYABLE": "That bill cannot take a payment in its current status.",
-      "DIRECTION_NOT_SUPPORTED": "This kind of payment is not available yet."
+      "DOCUMENT_NOT_PAYABLE": "That bill or invoice cannot take a payment in its current status.",
+      "DIRECTION_NOT_SUPPORTED": "This kind of payment is not available yet.",
+      "INVOICE_MIXED_CUSTOMERS": "An invoice covers dispatches of one customer.",
+      "INVOICE_MIXED_FACILITIES": "An invoice covers dispatches from one facility.",
+      "INVOICE_MIXED_CURRENCIES": "An invoice covers orders in one currency.",
+      "NOTHING_TO_INVOICE": "Everything on these dispatches is already invoiced (or on a draft).",
+      "INVOICE_OVER_DISPATCH": "Another invoice took some of these goods: recalculate the draft.",
+      "INVOICE_HAS_PAYMENTS": "Payments are allocated to this invoice: cancel them first.",
+      "EINVOICE_REGISTERED": "The invoice has an IRN: cancel it on the e-invoice portal first.",
+      "INVOICE_NOT_FOUND": "This invoice no longer exists.",
+      "DISPATCH_NOT_FOUND": "That dispatch was not found or is not posted yet.",
+      "INVALID_RANGE": "The start date is after the end date.",
+      "RANGE_TOO_LONG": "Choose a range of at most a year."
     },
     "tabs": {
       "facilitiesLabel": "Facilities sections",
@@ -2158,7 +2175,11 @@
         "confirm": "Confirmed",
         "start": "Handed to the floor",
         "progress": "Progress updated",
-        "dispatch": "Goods dispatched"
+        "dispatch": "Goods dispatched",
+        "issue": "Issued",
+        "dispatched": "Back to dispatched",
+        "invoiced": "Fully invoiced",
+        "closed": "Closed (all paid)"
       },
       "totals": "Totals",
       "subtotal": "Taxable value",
@@ -2256,7 +2277,10 @@
       "signatory": "Authorised signatory",
       "deliveryNote": "Delivery note",
       "from": "From",
-      "shipTo": "Ship to"
+      "shipTo": "Ship to",
+      "taxInvoice": "Tax invoice",
+      "billTo": "Bill to",
+      "vehicle": "Vehicle"
     },
     "bill": {
       "list": "Supplier bills",
@@ -2384,7 +2408,10 @@
         "over_90": "Over 90 days",
         "total": "Total owed",
         "on_account": "On account"
-      }
+      },
+      "newIn": "Record payment received",
+      "openInvoices": "Open invoices",
+      "invoiceFacility": "Facility"
     },
     "so": {
       "list": "Customer orders",
@@ -2516,7 +2543,89 @@
       "items": "Batches and serials sent",
       "batches": "Batches / serials",
       "expires": "expires {date}",
-      "receivedBy": "Received in good condition by (name, signature, date)"
+      "receivedBy": "Received in good condition by (name, signature, date)",
+      "invoice": "Invoice"
+    },
+    "inv": {
+      "list": "Sales invoices",
+      "search": "Search number, customer or order",
+      "emptyTitle": "No invoices yet",
+      "emptyBody": "Invoice a posted dispatch to bill the customer.",
+      "new": "New invoice",
+      "back": "All invoices",
+      "draftNumber": "Draft",
+      "draftTitle": "Draft invoice (not valid for tax)",
+      "customer": "Customer",
+      "facility": "Facility",
+      "invoiceDate": "Invoice date",
+      "dueDate": "Due date",
+      "total": "Total",
+      "outstanding": "Outstanding",
+      "paid": "Received",
+      "einvoice": "E-invoice",
+      "einvoiceStatus": {
+        "not_applicable": "Not needed",
+        "not_configured": "Not set up",
+        "pending": "Registering",
+        "registered": "Registered",
+        "failed": "Failed",
+        "cancelled": "IRN cancelled"
+      },
+      "exports": {
+        "title": "Exports for accounts",
+        "hint": "CSV files for a date range of up to a year: issued invoices, supplier bills, payments with their allocations, and a GSTR-1-style summary (B2B, B2C and HSN).",
+        "from": "From",
+        "to": "To",
+        "invoices": "Invoices CSV",
+        "bills": "Bills CSV",
+        "payments": "Payments CSV",
+        "gstr1": "GSTR-1 summary CSV"
+      },
+      "dateHint": "Today when left empty. Tax rates are taken as of this date.",
+      "dueHint": "The invoice date plus the order's payment terms when left empty.",
+      "notes": "Notes",
+      "nothingOpen": "This customer has no posted dispatches left to invoice.",
+      "openDispatches": "Dispatches to invoice",
+      "include": "Include",
+      "includeDispatch": "Include {number}",
+      "otherFacility": "An invoice covers one facility and one currency",
+      "dispatch": "Dispatch",
+      "order": "Order",
+      "orders": "Orders",
+      "dispatches": "Dispatches",
+      "dispatchedAt": "Dispatched",
+      "toInvoice": "Left to invoice",
+      "pricedHint": "Everything the chosen dispatches have left is billed at the order lines' prices; tax follows the place of supply.",
+      "refresh": "Recalculate",
+      "refreshTitle": "Recalculate this draft?",
+      "refreshBody": "The lines are taken again from the dispatches and re-priced with today's tax rates for the invoice date.",
+      "issue": "Issue",
+      "issueTitle": "Issue this invoice?",
+      "issueBody": "It gets the next number in the facility's series for the financial year and can no longer be changed.",
+      "receive": "Record payment",
+      "print": "Print",
+      "cancel": "Cancel invoice",
+      "cancelTitle": "Cancel {number}?",
+      "reason": "Reason",
+      "draftHint": "A draft holds its goods so no other invoice bills them. Issue it to number it and count it as invoiced.",
+      "place": "Place of supply",
+      "places": {
+        "intra": "Within the state",
+        "inter": "Other state"
+      },
+      "issuedBy": "Issued by",
+      "lines": "Lines",
+      "hsn": "HSN",
+      "quantity": "Quantity",
+      "payments": "Payments received",
+      "roundOff": "Round off",
+      "ofOrder": "Invoices",
+      "noneYet": "No invoices yet.",
+      "qrLabel": "E-invoice QR code",
+      "irn": "IRN",
+      "ackNo": "Ack no.",
+      "taxSplit": "Tax by rate",
+      "inWords": "Amount in words"
     }
   }
 }

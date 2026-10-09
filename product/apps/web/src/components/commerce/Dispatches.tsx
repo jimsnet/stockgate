@@ -170,15 +170,16 @@ interface ViewProps {
   id: string;
   orderId: string | null;
   canOperate: boolean;
+  canInvoice: boolean;
 }
 
-export function DispatchView({ id, orderId, canOperate }: ViewProps) {
+export function DispatchView({ id, orderId, canOperate, canInvoice }: ViewProps) {
   const isNew = id === "new";
   const { data, setData, error, reload, waiting } = useDocument<Dispatch>(isNew ? null : `${BASE}/${id}`);
   if (isNew) return <DispatchCreator initialOrder={orderId} />;
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return <Loading />;
-  return <DispatchDetail dispatch={data} onChange={setData} waiting={waiting} canOperate={canOperate} />;
+  return <DispatchDetail dispatch={data} onChange={setData} waiting={waiting} canOperate={canOperate} canInvoice={canInvoice} />;
 }
 
 function DispatchCreator({ initialOrder }: { initialOrder: string | null }) {
@@ -312,7 +313,7 @@ function DispatchCreator({ initialOrder }: { initialOrder: string | null }) {
   );
 }
 
-function DispatchDetail({ dispatch, onChange, waiting, canOperate }: { dispatch: Dispatch; onChange: (d: Dispatch) => void; waiting: boolean; canOperate: boolean }) {
+function DispatchDetail({ dispatch, onChange, waiting, canOperate, canInvoice }: { dispatch: Dispatch; onChange: (d: Dispatch) => void; waiting: boolean; canOperate: boolean; canInvoice: boolean }) {
   const t = useTranslations("commerce.dn");
   const td = useTranslations("ops.doc");
   const tc = useTranslations("ops.cols");
@@ -350,6 +351,11 @@ function DispatchDetail({ dispatch, onChange, waiting, canOperate }: { dispatch:
       {s === "dispatched" ? (
         <Link href={`/app/dispatches/${dispatch.id}/print`} className="button button-secondary">
           {t("deliveryNote")}
+        </Link>
+      ) : null}
+      {s === "dispatched" && canInvoice ? (
+        <Link href={`/app/sales-invoices/new?customer=${dispatch.customer_id}&dispatch=${dispatch.id}`} className="button button-primary">
+          {t("invoice")}
         </Link>
       ) : null}
     </>

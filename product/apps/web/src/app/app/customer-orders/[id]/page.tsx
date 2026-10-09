@@ -3,7 +3,7 @@ import { CustomerOrderView } from "@/components/commerce/CustomerOrders";
 import { NoAccess } from "@/components/NoAccess";
 import { PageHeader } from "@/components/PageHeader";
 import { loadModule, moduleMetadata } from "@/lib/module";
-import { canApprove, canOperate, canSell } from "@/lib/nav";
+import { canApprove, canOperate, canPay, canSell } from "@/lib/nav";
 import { documentId } from "@/lib/params";
 
 export const generateMetadata = () => moduleMetadata("customerOrders");
@@ -14,7 +14,7 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
   return (
     <>
       <PageHeader title={t("nav.customerOrders")} />
-      <CustomerOrderView key={id} id={id} userId={user.sub} canWrite={canSell(user.roles)} canApprove={canApprove(user.roles)} canOperate={canOperate(user.roles)} />
+      <CustomerOrderView key={id} id={id} userId={user.sub} canWrite={canSell(user.roles)} canApprove={canApprove(user.roles)} canOperate={canOperate(user.roles)} canInvoice={canPay(user.roles)} />
     </>
   );
 }

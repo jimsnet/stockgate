@@ -3,7 +3,7 @@ import { DispatchView } from "@/components/commerce/Dispatches";
 import { NoAccess } from "@/components/NoAccess";
 import { PageHeader } from "@/components/PageHeader";
 import { loadModule, moduleMetadata } from "@/lib/module";
-import { canOperate } from "@/lib/nav";
+import { canOperate, canPay } from "@/lib/nav";
 import { documentId, isUuid, one } from "@/lib/params";
 
 export const generateMetadata = () => moduleMetadata("dispatches");
@@ -17,7 +17,7 @@ export default async function DispatchPage({ params, searchParams }: { params: P
   return (
     <>
       <PageHeader title={t("nav.dispatches")} />
-      <DispatchView key={id} id={id} orderId={order && isUuid(order) ? order : null} canOperate={canOperate(user.roles)} />
+      <DispatchView key={id} id={id} orderId={order && isUuid(order) ? order : null} canOperate={canOperate(user.roles)} canInvoice={canPay(user.roles)} />
     </>
   );
 }

@@ -475,6 +475,100 @@ export interface DispatchPlan {
   }[];
 }
 
+export const INVOICE_STATUSES = ["draft", "issued", "partially_paid", "paid", "cancelled"] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+export type EInvoiceStatus = "not_applicable" | "not_configured" | "pending" | "registered" | "failed" | "cancelled";
+
+export interface SalesInvoiceSummary {
+  id: string;
+  number: string | null;
+  status: InvoiceStatus;
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  facility_id: string;
+  facility_code: string;
+  invoice_date: string;
+  due_date: string;
+  currency: string;
+  total: string;
+  paid_amount: string;
+  outstanding: string;
+  einvoice_status: EInvoiceStatus;
+  version: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SalesInvoiceLine {
+  id: string;
+  line_no: number;
+  dispatch_id: string;
+  dispatch_number: string;
+  customer_order_id: string;
+  customer_order_number: string;
+  order_line_id: string;
+  sku_id: string;
+  sku_code: string;
+  sku_name: string;
+  uom_code: string;
+  description: string | null;
+  quantity: string;
+  unit_price: string;
+  tax_category: string | null;
+  hsn_code: string | null;
+  net_amount: string;
+  tax_rate: string;
+  tax_amount: string;
+  taxes: TaxPart[];
+}
+
+export interface SalesInvoice extends SalesInvoiceSummary {
+  customer: PartySnapshot;
+  facility: PartySnapshot;
+  orders: { id: string; number: string; customer_ref: string | null }[];
+  dispatches: { id: string; number: string; dispatched_at: string; transport: Transport | null }[];
+  payment_terms_days: number;
+  exchange_rate: string;
+  place: "intra" | "inter" | null;
+  supply_region: string | null;
+  subtotal: string;
+  tax_total: string;
+  round_off: string;
+  taxes: TaxPart[];
+  notes: string | null;
+  review_note: string | null;
+  issued_by: string | null;
+  issued_at: string | null;
+  cancelled_at: string | null;
+  irn: string | null;
+  ack_no: string | null;
+  ack_date: string | null;
+  signed_qr: string | null;
+  einvoice_error: Problem | null;
+  lines: SalesInvoiceLine[];
+  payments: PaymentRef[];
+  history: HistoryEntry[];
+}
+
+/** A posted dispatch with goods not yet on an invoice (drafts included). */
+export interface InvoiceableDispatch {
+  id: string;
+  number: string;
+  dispatched_at: string;
+  customer_order_id: string;
+  customer_order_number: string;
+  customer_ref: string | null;
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  facility_id: string;
+  facility_code: string;
+  currency: string;
+  lines: { order_line_id: string; line_no: number; sku_id: string; sku_code: string; sku_name: string; uom_code: string; dispatched: string; claimed: string; remaining: string; unit_price: string }[];
+}
+
 export interface CommerceSettings {
   po_approval_threshold: string;
   over_receipt_tolerance_pct: string;

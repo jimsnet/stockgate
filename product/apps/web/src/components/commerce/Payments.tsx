@@ -10,35 +10,54 @@ import { DocFrame } from "../ops/DocFrame";
 import { DocList } from "../ops/DocList";
 import { ErrorBanner, Facts, Loading, Picker, StatusCell, supplierOption, type Option } from "../ops/ui";
 import { useCompany } from "./PrintDoc";
-import { PAYMENT_METHODS, type AgeingRow, type BillSummary, type OpenDocument, type Payment, type PaymentDirection, type PaymentSummary } from "./types";
+import { PAYMENT_METHODS, type AgeingRow, type BillSummary, type OpenDocument, type Payment, type PaymentDirection, type PaymentSummary, type SalesInvoiceSummary } from "./types";
 import { HistoryList, ReasonButton, ReviewNote, useMoney } from "./ui";
 
 const BASE = "commerce/v1/payments";
 const AMOUNT = /^\d{1,16}(\.\d{1,2})?$/;
 const RATE = /^\d{1,12}(\.\d{1,6})?$/;
 
-/** What each direction pays: whose documents, where they are listed and opened. */
-const SIDES: Record<PaymentDirection, { party: string; documents: string; href: string; open: string[] } | null> = {
-  out: { party: "catalog/v1/suppliers", documents: "commerce/v1/supplier-bills", href: "/app/supplier-bills", open: ["approved", "partially_paid"] },
-  in: null,
-};
+interface Side {
+  party: string;
+  partyFilter: string;
+  documents: string;
+  href: string;
+  open: string[];
+  toOpen: (row: never) => OpenDocument;
+}
 
-const billToOpen = (b: BillSummary): OpenDocument => ({
-  id: b.id,
-  number: b.number,
-  reference: b.supplier_invoice_no,
-  due_date: b.due_date,
-  currency: b.currency,
-  total: b.total,
-  outstanding: b.outstanding,
-});
+/** What each direction pays: whose documents, where they are listed and opened. */
+const SIDES: Record<PaymentDirection, Side> = {
+  out: {
+    party: "catalog/v1/suppliers",
+    partyFilter: "supplier_id",
+    documents: "commerce/v1/supplier-bills",
+    href: "/app/supplier-bills",
+    open: ["approved", "partially_paid"],
+    toOpen: (row: never) => {
+      const b = row as BillSummary;
+      return { id: b.id, number: b.number, reference: b.supplier_invoice_no, due_date: b.due_date, currency: b.currency, total: b.total, outstanding: b.outstanding };
+    },
+  },
+  in: {
+    party: "catalog/v1/customers",
+    partyFilter: "customer_id",
+    documents: "commerce/v1/sales-invoices",
+    href: "/app/sales-invoices",
+    open: ["issued", "partially_paid"],
+    toOpen: (row: never) => {
+      const i = row as SalesInvoiceSummary;
+      return { id: i.id, number: i.number ?? "", reference: i.facility_code, due_date: i.due_date, currency: i.currency, total: i.total, outstanding: i.outstanding };
+    },
+  },
+};
 
 function useOpenDocuments(direction: PaymentDirection, partyId: string | null): OpenDocument[] | null {
   const side = SIDES[direction];
-  const query = useMemo(() => ({ supplier_id: partyId ?? "", status: side?.open ?? [], sort: "due", limit: "200" }), [partyId, side]);
-  const { data } = useLoad<{ items: BillSummary[] }>(side && partyId ? side.documents : null, query);
+  const query = useMemo(() => ({ [side.partyFilter]: partyId ?? "", status: side.open, sort: "due", limit: "200" }), [partyId, side]);
+  const { data } = useLoad<{ items: never[] }>(partyId ? side.documents : null, query);
   if (!partyId) return [];
-  return data ? data.items.map(billToOpen) : null;
+  return data ? data.items.map(side.toOpen) : null;
 }
 
 export function PaymentsList({ canWrite }: { canWrite: boolean }) {
@@ -48,7 +67,16 @@ export function PaymentsList({ canWrite }: { canWrite: boolean }) {
   const money = useMoney();
   return (
     <>
+      <Ageing direction="in" />
       <Ageing direction="out" />
+      {canWrite ? (
+        <div className="toolbar">
+          <div className="toolbar-spacer" />
+          <Link href="/app/payments/new?direction=in" className="button button-secondary">
+            {t("newIn")}
+          </Link>
+        </div>
+      ) : null}
       <DocList<PaymentSummary>
         resource={BASE}
         label={t("list")}
@@ -186,14 +214,15 @@ function AllocationTable({
   allocations,
   onChange,
   currency,
-  docHref,
+  direction,
 }: {
   documents: OpenDocument[];
   allocations: Record<string, string>;
   onChange: (id: string, value: string) => void;
   currency: string;
-  docHref: string;
+  direction: PaymentDirection;
 }) {
+  const docHref = SIDES[direction].href;
   const t = useTranslations("commerce.payment");
   const tc = useTranslations("ops.cols");
   const money = useMoney();
@@ -202,11 +231,11 @@ function AllocationTable({
   return (
     <div className="table-scroll">
       <table className="data-table data-table-compact">
-        <caption className="section-title">{t("openDocuments")}</caption>
+        <caption className="section-title">{direction === "in" ? t("openInvoices") : t("openDocuments")}</caption>
         <thead>
           <tr>
             <th scope="col">{tc("number")}</th>
-            <th scope="col">{t("documentRef")}</th>
+            <th scope="col">{direction === "in" ? t("invoiceFacility") : t("documentRef")}</th>
             <th scope="col">{t("due")}</th>
             <th scope="col" className="num">{t("documentTotal")}</th>
             <th scope="col" className="num">{t("outstanding")}</th>
@@ -322,7 +351,6 @@ function PaymentForm({ direction, partyId, documentId }: { direction: PaymentDir
     }
   }
 
-  if (!side) return null;
   return (
     <DocFrame back={{ href: "/app/payments", label: t("back") }} title={t(`new.${direction}`)}>
       <form className="doc-form" onSubmit={(e) => void save(e)}>
@@ -400,7 +428,7 @@ function PaymentForm({ direction, partyId, documentId }: { direction: PaymentDir
                 {t("autoAllocate")}
               </button>
             </div>
-            <AllocationTable documents={documents} allocations={draft.allocations} currency={currency} docHref={side.href} onChange={(id, value) => update({ allocations: { ...draft.allocations, [id]: value } })} />
+            <AllocationTable documents={documents} allocations={draft.allocations} currency={currency} direction={direction} onChange={(id, value) => update({ allocations: { ...draft.allocations, [id]: value } })} />
           </>
         ) : null}
         <div className="form-actions">
@@ -473,7 +501,7 @@ function PaymentDetail({ payment, onChange, canWrite }: { payment: Payment; onCh
               {payment.allocations.map((a, n) => (
                 <tr key={n}>
                   <td>
-                    <Link className="link code" href={`${side?.href ?? ""}/${a.document_id}`}>
+                    <Link className="link code" href={`${side.href}/${a.document_id}`}>
                       {a.document_number}
                     </Link>
                   </td>
@@ -487,13 +515,13 @@ function PaymentDetail({ payment, onChange, canWrite }: { payment: Payment; onCh
           </table>
         </div>
       ) : null}
-      {open && canWrite && side && documents ? (
+      {open && canWrite && documents ? (
         <section className="doc-form">
           <AllocationTable
             documents={documents}
             allocations={allocations}
             currency={payment.currency}
-            docHref={side.href}
+            direction={payment.direction}
             onChange={(id, value) => setAllocations((a) => ({ ...a, [id]: value }))}
           />
           {documents.length > 0 ? (

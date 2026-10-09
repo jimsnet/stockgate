@@ -15,6 +15,7 @@ import { ConfirmButton, ErrorBanner, Facts, facilityOption, Loading, Picker, Sta
 import { useCompany } from "./PrintDoc";
 import { SO_STATUSES, type CommerceSettings, type CustomerOrder, type CustomerOrderSummary, type FulfilmentMode, type OrderStock, type SubAssembly } from "./types";
 import { OrderDispatches } from "./Dispatches";
+import { OrderInvoices } from "./SalesInvoices";
 import { HistoryList, LineDate, LineInput, LineSelect, ReasonButton, ReviewNote, Totals, useMoney } from "./ui";
 
 const BASE = "commerce/v1/customer-orders";
@@ -153,9 +154,10 @@ interface ViewProps {
   canWrite: boolean;
   canApprove: boolean;
   canOperate: boolean;
+  canInvoice: boolean;
 }
 
-export function CustomerOrderView({ id, userId, canWrite, canApprove, canOperate }: ViewProps) {
+export function CustomerOrderView({ id, userId, canWrite, canApprove, canOperate, canInvoice }: ViewProps) {
   const isNew = id === "new";
   const { data, setData, error, reload } = useDocument<CustomerOrder>(isNew ? null : `${BASE}/${id}`);
   const { data: settings } = useLoad<CommerceSettings>("commerce/v1/settings");
@@ -164,7 +166,7 @@ export function CustomerOrderView({ id, userId, canWrite, canApprove, canOperate
   if (!data) return <Loading />;
   const actions = <OrderActions order={data} onChange={setData} userId={userId} canWrite={canWrite} canApprove={canApprove} settings={settings} />;
   if (data.status === "draft" && canWrite) return <CustomerOrderEditor order={data} onSaved={setData} actions={actions} />;
-  return <CustomerOrderDetail order={data} actions={actions} onRefresh={reload} canOperate={canOperate} />;
+  return <CustomerOrderDetail order={data} actions={actions} onRefresh={reload} canOperate={canOperate} canInvoice={canInvoice} />;
 }
 
 function OrderActions({
@@ -403,7 +405,7 @@ function CustomerOrderEditor({ order, onSaved, actions }: { order: CustomerOrder
   );
 }
 
-function CustomerOrderDetail({ order, actions, onRefresh, canOperate }: { order: CustomerOrder; actions: React.ReactNode; onRefresh: () => void; canOperate: boolean }) {
+function CustomerOrderDetail({ order, actions, onRefresh, canOperate, canInvoice }: { order: CustomerOrder; actions: React.ReactNode; onRefresh: () => void; canOperate: boolean; canInvoice: boolean }) {
   const t = useTranslations("commerce.so");
   const tp = useTranslations("commerce.po");
   const tc = useTranslations("ops.cols");
@@ -502,7 +504,8 @@ function CustomerOrderDetail({ order, actions, onRefresh, canOperate }: { order:
         </table>
       </div>
       {handedOver ? <SubAssemblies order={order} onRaised={onRefresh} canOperate={canOperate} /> : null}
-      {handedOver ? <OrderDispatches orderId={order.id} orderStatus={order.status} canCreate={canOperate} /> : null}
+      {handedOver || order.status === "invoiced" || order.status === "closed" ? <OrderDispatches orderId={order.id} orderStatus={order.status} canCreate={canOperate} /> : null}
+      <OrderInvoices order={order} canCreate={canInvoice} />
       <Totals subtotal={order.subtotal} taxes={order.taxes} taxTotal={order.tax_total} total={order.total} currency={order.currency} />
       <HistoryList history={order.history} />
     </DocFrame>

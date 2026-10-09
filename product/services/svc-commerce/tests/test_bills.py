@@ -279,7 +279,7 @@ async def test_payments_are_allocated_and_released(env: Env) -> None:
     assert listed["total"] == 0
     assert ok(await env.get("/payments", q="utr123"))["total"] == 2
     problem(await env.post("/payments", {**payment, "direction": "in", "amount": "1"}, env.accounts), 422,
-            "DIRECTION_NOT_SUPPORTED")  # fmt: skip
+            "CUSTOMER_NOT_FOUND")  # fmt: skip
 
 
 async def test_ageing_and_overdue_bills(env: Env) -> None:

@@ -47,6 +47,7 @@ from .common import (
 )
 from .numbering import next_number
 from .pricing import currency_and_rate
+from .sales_invoices import settle_orders
 from .tenant_settings import profile as load_profile
 
 router = APIRouter(tags=["payments"])
@@ -71,7 +72,14 @@ class Side:
 
 SIDES: dict[str, Side] = {
     "out": Side("supplier_bill", "supplier", ("approved", "partially_paid"), "due_date", "supplier"),
+    "in": Side("sales_invoice", "customer", ("issued", "partially_paid"), "due_date", "customer"),
 }
+
+
+async def _settled(session: AsyncSession, document_type: str, document: Row, actor: str) -> None:
+    """A paid (or no longer paid) invoice may close (or reopen) its customer orders."""
+    if document_type == "sales_invoice":
+        await settle_orders(session, document, actor)
 
 
 def side(direction: str) -> Side:
@@ -276,7 +284,7 @@ async def _allocate(
         )
         paid = Decimal(document["paid_amount"]) + allocation.amount
         status = "paid" if paid >= Decimal(document["total"]) else "partially_paid"
-        await docs.update(
+        updated = await docs.update(
             session,
             spec.document_type,
             document,
@@ -285,6 +293,7 @@ async def _allocate(
             action="payment",
             note=payment["number"],
         )
+        await _settled(session, spec.document_type, updated, principal.user_id)
     return await docs.update(
         session, DOC, payment, principal.user_id, {"allocated": payment["allocated"] + wanted}
     )
@@ -306,7 +315,7 @@ async def _release(session: AsyncSession, principal: Principal, payment: Row) ->
         )
         paid = Decimal(document["paid_amount"]) - Decimal(allocation["amount"])
         status = "partially_paid" if paid > 0 else spec.open_statuses[0]
-        await docs.update(
+        updated = await docs.update(
             session,
             spec.document_type,
             document,
@@ -315,6 +324,7 @@ async def _release(session: AsyncSession, principal: Principal, payment: Row) ->
             action="payment_cancelled",
             note=payment["number"],
         )
+        await _settled(session, spec.document_type, updated, principal.user_id)
 
 
 # --- endpoints ---------------------------------------------------------------------------------------

@@ -27,6 +27,7 @@ export type ModuleId =
   | "purchaseOrders"
   | "supplierBills"
   | "customerOrders"
+  | "salesInvoices"
   | "payments"
   | "scan"
   | "print"
@@ -80,6 +81,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "purchaseOrders", href: "/app/purchase-orders", icon: "purchase-orders", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
   { id: "supplierBills", href: "/app/supplier-bills", icon: "bills", group: "orders", roles: [...ANALYSTS, "purchasing", "accounts"] },
   { id: "customerOrders", href: "/app/customer-orders", icon: "customer-orders", group: "orders", roles: [...ANALYSTS, "sales", "accounts"] },
+  { id: "salesInvoices", href: "/app/sales-invoices", icon: "invoice", group: "orders", roles: [...ANALYSTS, "sales", "accounts"] },
   { id: "payments", href: "/app/payments", icon: "payments", group: "orders", roles: [...ANALYSTS, "accounts"] },
   { id: "supplierInsights", href: "/app/insights/suppliers", icon: "insight-suppliers", group: "insights", roles: [...ANALYSTS, "quality_inspector"] },
   { id: "skuInsights", href: "/app/insights/skus", icon: "insight-skus", group: "insights", roles: ANALYSTS },

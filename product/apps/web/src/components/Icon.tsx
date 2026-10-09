@@ -9,6 +9,7 @@ const PATHS: Record<string, string> = {
   bills: "M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6M9 16h3",
   "customer-orders": "M3 4h2l2.4 11h10.2L20 7H6.3M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
   payments: "M3 7h18v10H3V7Zm0 3h18M7 14h3",
+  invoice: "M6 3h12v18H6V3Zm3 4h6M9 10h6M9 14h2m3 0h1M9 17h6",
   inbound: "M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
   qc: "M12 3 4 6v5c0 4.5 3.2 8.4 8 10 4.8-1.6 8-5.5 8-10V6l-8-3Zm-3.5 9 2.5 2.5 4.5-5",
   consumption: "M5 7h14l-1 13H6L5 7Zm3 0V5a4 4 0 0 1 8 0v2",

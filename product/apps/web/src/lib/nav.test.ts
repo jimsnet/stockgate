@@ -7,7 +7,7 @@ describe("navigation", () => {
   it("lists modules in business workflow order, each section in one block", () => {
     expect(MODULES.map((m) => m.id)).toEqual([
       "overview", "inbound", "qc", "inventory", "transfers", "dispatches", "consumption", "corrections", "scan", "print", "items", "suppliers", "customers",
-      "facilities", "purchaseOrders", "supplierBills", "customerOrders", "payments", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "tax", "settings",
+      "facilities", "purchaseOrders", "supplierBills", "customerOrders", "salesInvoices", "payments", "supplierInsights", "skuInsights", "facilityInsights", "productionInsights", "inspectorInsights", "operations", "tax", "settings",
     ]);
     const groups = MODULES.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
     expect(groups).toEqual(["home", "stock", "tools", "masters", "orders", "insights", "admin"]);
@@ -35,7 +35,7 @@ describe("navigation", () => {
 
   it("gives a viewer read-only pages only", () => {
     expect(ids(["viewer"])).toEqual([
-      "overview", "inventory", "dispatches", "items", "suppliers", "customers", "facilities", "purchaseOrders", "supplierBills", "customerOrders", "payments",
+      "overview", "inventory", "dispatches", "items", "suppliers", "customers", "facilities", "purchaseOrders", "supplierBills", "customerOrders", "salesInvoices", "payments",
       "supplierInsights", "skuInsights", "facilityInsights", "productionInsights",
     ]);
     expect(new Set(visibleModules(["viewer"]).map((m) => m.group))).toEqual(new Set(["home", "stock", "masters", "orders", "insights"]));
@@ -64,6 +64,8 @@ describe("navigation", () => {
     expect(canSell(["purchasing"])).toBe(false);
     expect(canAccess(moduleById("customerOrders")!, ["sales"])).toBe(true);
     expect(canAccess(moduleById("customerOrders")!, ["purchasing"])).toBe(false);
+    expect(canAccess(moduleById("salesInvoices")!, ["sales"])).toBe(true);
+    expect(canAccess(moduleById("salesInvoices")!, ["operator"])).toBe(false);
     expect(canAccess(moduleById("dispatches")!, ["sales"])).toBe(true);
     expect(canAccess(moduleById("dispatches")!, ["operator"])).toBe(true);
     expect(canAccess(moduleById("dispatches")!, ["purchasing"])).toBe(false);
