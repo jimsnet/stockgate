@@ -1,7 +1,7 @@
 # Tracking status
 
 **Last updated:** 2026-10-10  
-**Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights added; notifications and the release tasks remain, see §3.1)  
+**Current phase:** Phase 2 — Release 1 (domain and web screens done, Insights, orders and approval/QC e-mails added; the release tasks remain, see §3.1)  
 **Overall:** 🟢 Design signed off · Phase 1 (Foundation) authorized 2026-10-05
 
 Update this file when task status changes. Task definitions live in [tasks-list.md](tasks-list.md).
@@ -53,11 +53,11 @@ Update this file when task status changes. Task definitions live in [tasks-list.
 
 ### 3.1 Remaining for R1 (review of 2026-10-08)
 
-Suggested order: R1-01, then the release tasks.
+Suggested order: the release tasks.
 
 | ID | Item | Kind | Status | Notes |
 |----|------|------|--------|-------|
-| R1-01 | Approval and QC e-mails (P2-F06) | Feature | Todo | Mail path works end to end, but svc-notification consumes only `wms.notification.commands` (admin test e-mail). Nothing is sent when an issue or transfer waits for approval or stock waits for QC |
+| R1-01 | Approval and QC e-mails (P2-F06) | Feature | Done (2026-10-10) | Workflow queues `notification.notify`; notification finds the people in Keycloak (client `wms-notification`, `view-users` only, secret in OpenBao) by role, tenant and facility, and mails each in their language. Sent: waiting for approval (supervisors, tenant admins; not the author unless self-approval), stock waiting for QC (inspectors, supervisors), outcome to the author (approved, rejected, cancelled by someone else), QC rejection to whoever received the stock. Each kind can be switched off in Workflow settings. Live check: issue approval and cancellation mails in Mailpit; the QC mails are covered by tests only |
 | R1-02 | Stock correction screen | Feature | Done (2026-10-08) | Stock corrections (`SC-…`): an operator counts stock (from the inventory row or by search), picks a reason, and sends it for approval; a supervisor or admin approves (not their own) or rejects with a note. Inventory applies the difference and refuses it with `STOCK_CHANGED` if stock moved since the count, and the author then recounts. Full cycle counts stay R2 (P3-01) |
 | R1-03 | Facility or store deactivation checks stock | Gap | Done (2026-10-10) | Inventory announces each position's occupancy (`inventory.position_changed`, stock items and in-transit arrivals); catalog keeps a copy (`catalog.stock_positions`) and refuses deactivation with `FACILITY_HOLDS_STOCK` (whole subtree) or `STORE_HOLDS_STOCK` |
 | R1-04 | Unit and expiry-group expiry in the receipt form | Gap | Done (2026-10-10) | Receipt lines take expiry groups (quantity and expiry each) for `expiry_group` SKUs and one expiry per unit (up to 200) for SKUs serialized at receipt; the detail view lists them |
@@ -143,6 +143,10 @@ Detail + open options: [decisions-2026-10-05.md](decisions-2026-10-05.md); order
 ---
 
 ## 7. Weekly notes
+
+### 2026-10-10 (approval and QC e-mails, R1-01)
+
+- **R1-01:** workflow decides when an e-mail is due (issue, correction or transfer waiting for approval; stock waiting for QC; outcome to the author; QC rejection to the receiver) and queues `notification.notify` with an audience by role or user and facility. Notification finds the people in Keycloak through the read-only `wms-notification` client (`view-users`; secret `WMS_NOTIFICATION_CLIENT_SECRET` in `.env`, seeded into OpenBao `oidc/notification`), caches them 60 s per tenant, and sends one mail per person in their language with a link under `APP_PUBLIC_URL`. A command that finds nobody is logged as `skipped`. Workflow settings has four e-mail switches (all on). Tests: notification 51, workflow 76, web 277. Existing installs: add `WMS_NOTIFICATION_CLIENT_SECRET` to `.env` and rerun `openbao-init` and `keycloak-config`.
 
 ### 2026-10-10 (gaps R1-03 to R1-08 closed)
 

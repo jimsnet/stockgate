@@ -15,7 +15,7 @@ Design: [ADR-008](../../../docs/adr/008-kafka-decoupling.md) · events: [06-api-
 | `wms.commerce.events` | svc-commerce (outbox) | workflow (purchase and customer order copies, fulfilment requests, group `wms.workflow.commerce-events`) | document id | 3 | 7 d |
 | `wms.commerce.commands` | svc-commerce (outbox) | svc-commerce e-invoice consumer (group `wms.commerce.commands`) | invoice id | 3 | 3 d |
 | `wms.qr.events` | svc-qr (outbox) | inventory, workflow | identity id | 3 | 7 d |
-| `wms.notification.commands` | any service (outbox) | svc-notification (group `wms.notification.commands`) | aggregate id | 3 | 3 d |
+| `wms.notification.commands` | any service (outbox): notification (test e-mail), workflow (approval and QC e-mails) | svc-notification (group `wms.notification.commands`) | aggregate id | 3 | 3 d |
 | `wms.dead-letter` | consumers on poison messages | operators | original topic | 1 | 30 d |
 
 ## Inventory events
@@ -64,6 +64,7 @@ Workflow applies an answer only when its idempotency key is the one the document
 ## Commands
 
 - `notification.send_email` on `wms.notification.commands`: `{to: [address] (1-20), template, locale (en|hi|ar), params}`. Templates live in `svc-notification` (`test_email` today). The consumer sends over SMTP (Mailpit in dev; credentials from OpenBao `smtp`), and writes a row to `notification.deliveries` (`sent`, or `failed` once dead-lettered). An invalid command is dead-lettered immediately, a failing one after 5 attempts.
+- `notification.notify` on `wms.notification.commands` (workflow): `{template, audience: {roles | users, facility_paths, exclude}, params}`. Templates: `approval_needed`, `qc_waiting`, `outcome_approved`, `outcome_rejected`, `outcome_cancelled`, `qc_failed`; `params` carries `document_type`, `number`, `facility`, `path` (a web page under `/app/`) and template fields (`author`, `actor`, `note`, `lines`, `source_number`, `failed`, `inspected`). The consumer finds the people in Keycloak (client `wms-notification`, `view-users`): the tenant's enabled users with an e-mail who hold one of `roles` (or are named in `users`), can see one of `facility_paths`, and are not in `exclude`. Each gets one mail in their Keycloak language, with the link under `APP_PUBLIC_URL`. A command that finds nobody is logged as `skipped`.
 
 ## Consuming (library: `wms_common.consumer`)
 

@@ -130,6 +130,7 @@ KV v2 at `secret/`; paths `secret/wms/<env>/…`:
 | `s3` | endpoint, region, access/secret key, buckets | platform, qr |
 | `smtp` | host, port, user, password, from, starttls | notification, worker |
 | `oidc/web`, `oidc/worker` | Keycloak client id/secret | web / worker |
+| `oidc/notification` | Keycloak client `wms-notification` id/secret (service account with only `realm-management` `view-users`, to find who to e-mail) | notification |
 | `app` | qr_signing_key, session_secret, data_encryption_key | all services |
 
 One AppRole and one policy (`wms-<service>`, files in `infra/openbao/policies/`) per service. The one-shot `openbao-init` job (`infra/openbao/bootstrap/bootstrap.sh`) initializes, unseals, loads policies, issues AppRole credentials (files `/approle/<service>/role_id` and `secret_id` in the `openbao-approle` Docker volume), and seeds missing secrets (generating random per-service DB passwords). It is idempotent and never overwrites existing secrets. `verify.sh` checks every service's allow/deny matrix.

@@ -409,6 +409,10 @@ arrive in `last_error.code` with inventory's codes.
 | `allow_self_approval` | `false` | Whoever created an issue (or transfer needing approval) may approve it |
 | `qc_by_other_user` | `true` | The person who posted the stock may not decide its QC |
 | `reservation_hold_days` | `0` | Days an approved issue holds its stock (0 = until used); see the sweeper above |
+| `email_approvals` | `true` | E-mail supervisors and tenant admins of the facility when an issue, correction or transfer waits for approval (not the author unless self-approval is allowed) |
+| `email_qc` | `true` | E-mail quality inspectors and supervisors when received stock waits for QC |
+| `email_outcomes` | `true` | E-mail the author when someone else approves, rejects (with the note) or cancels their document |
+| `email_qc_failures` | `true` | E-mail the person who received the stock when QC rejects some of it |
 
 ### 5b. Scan actions
 
@@ -584,7 +588,7 @@ App may expose:
 |--------|------|---------|
 | GET | `/api/platform/v1/me` | Profile from JWT + local preferences |
 | POST | `/api/notification/v1/test-email` | `tenant_admin`: queue a test e-mail (outbox, Kafka, consumer, SMTP); `202` with `event_id` |
-| GET | `/api/notification/v1/deliveries` | `tenant_admin`: recent e-mail deliveries of the caller's tenant (`sent` / `failed`) |
+| GET | `/api/notification/v1/deliveries` | `tenant_admin`: recent e-mail deliveries of the caller's tenant (`sent` / `failed` / `skipped` when nobody was found to mail) |
 
 ## 8. Events (outbox)
 
@@ -610,6 +614,7 @@ App may expose:
 | `workflow.customer_order_progress` | Reserved and made quantity per customer order line |
 | `workflow.dispatch_posted` | A dispatch left: its lines and quantities, so commerce can mark the order dispatched and invoice it |
 | `commerce.document_status_changed` | A purchase order, bill, payment, customer order or invoice changed status |
+| `notification.notify` | Command (topic `wms.notification.commands`) from workflow: e-mail an audience (roles or users, limited to a facility) with a template. Notification finds the people in Keycloak; see `product/infra/kafka/topics.md` |
 | `commerce.einvoice_requested` / `commerce.ewaybill_requested` | Commands (topic `wms.commerce.commands`, consumed by commerce itself): register an invoice / make an e-way bill on the portal |
 | `catalog.<aggregate>_created` / `catalog.<aggregate>_updated` | Facility, store, store_kind, department, uom, sku, supplier or customer changed (topic `wms.catalog.events`). Payload is the full record plus `changed` (field names) on updates, so consumers can keep a local copy without calling back |
 
