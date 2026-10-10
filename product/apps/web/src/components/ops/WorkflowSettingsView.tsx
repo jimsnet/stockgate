@@ -1,19 +1,25 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { api } from "@/lib/api";
 import { useDates, useLoad } from "./data";
 import type { WorkflowSettings } from "./types";
 import { ErrorBanner, Loading } from "./ui";
 
-type Values = Pick<WorkflowSettings, "require_issue_approval" | "allow_self_approval" | "qc_by_other_user" | "reservation_hold_days">;
+const EMAILS = ["email_approvals", "email_qc", "email_outcomes", "email_qc_failures"] as const;
+type Switch = "require_issue_approval" | "allow_self_approval" | "qc_by_other_user" | (typeof EMAILS)[number];
+type Values = Pick<WorkflowSettings, Switch | "reservation_hold_days">;
 
 const valuesOf = (s: WorkflowSettings): Values => ({
   require_issue_approval: s.require_issue_approval,
   allow_self_approval: s.allow_self_approval,
   qc_by_other_user: s.qc_by_other_user,
   reservation_hold_days: s.reservation_hold_days,
+  email_approvals: s.email_approvals,
+  email_qc: s.email_qc,
+  email_outcomes: s.email_outcomes,
+  email_qc_failures: s.email_qc_failures,
 });
 
 /** The tenant's workflow controls. The safe defaults are explained, and loosening one is called out. */
@@ -25,7 +31,7 @@ export function WorkflowSettingsView() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
-  const ids = { approval: useId(), self: useId(), qc: useId(), hold: useId() };
+  const ids = { approval: useId(), self: useId(), qc: useId(), hold: useId(), emails: useId() };
 
   useEffect(() => {
     if (data) setValues(valuesOf(data));
@@ -55,7 +61,7 @@ export function WorkflowSettingsView() {
     }
   }
 
-  const check = (id: string, name: "require_issue_approval" | "allow_self_approval" | "qc_by_other_user") => (
+  const check = (id: string, name: Switch) => (
     <div className="field field-check">
       <input
         id={id}
@@ -109,6 +115,15 @@ export function WorkflowSettingsView() {
           {t("reservation_hold_days.hint")}
         </p>
       </div>
+      <fieldset className="fieldset" aria-describedby={`${ids.emails}-hint`}>
+        <legend className="field-label">{t("emails.title")}</legend>
+        <p id={`${ids.emails}-hint`} className="field-hint">
+          {t("emails.hint")}
+        </p>
+        {EMAILS.map((name) => (
+          <Fragment key={name}>{check(`${ids.emails}-${name}`, name)}</Fragment>
+        ))}
+      </fieldset>
       {loosened ? (
         <p className="banner banner-warning" role="note">
           {t("loosened")}

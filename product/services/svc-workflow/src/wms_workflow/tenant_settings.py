@@ -2,7 +2,7 @@
 
 Defaults are the safe choice: stock issues need a supervisor's approval, nobody approves their own
 document, QC is decided by someone other than the person who posted the stock, and reservations are held
-for 7 days before they are given back.
+for 7 days before they are given back. Every kind of workflow e-mail is on.
 """
 
 from __future__ import annotations
@@ -31,6 +31,10 @@ class TenantSettings:
     allow_self_approval: bool = False
     qc_by_other_user: bool = True
     reservation_hold_days: int = 7
+    email_approvals: bool = True
+    email_qc: bool = True
+    email_outcomes: bool = True
+    email_qc_failures: bool = True
     version: int = 0
     updated_by: str | None = None
     updated_at: datetime | None = None
@@ -41,12 +45,28 @@ class SettingsIn(Body):
     allow_self_approval: bool
     qc_by_other_user: bool
     reservation_hold_days: int = Field(ge=0, le=365, description="0 = reservations are held until used")
+    email_approvals: bool = Field(default=True, description="E-mail approvers when a document waits for them")
+    email_qc: bool = Field(default=True, description="E-mail inspectors when stock waits for QC")
+    email_outcomes: bool = Field(default=True, description="E-mail authors when their document is decided")
+    email_qc_failures: bool = Field(default=True, description="E-mail the receiver when QC rejects stock")
 
 
 class SettingsOut(SettingsIn):
     version: int
     updated_by: str | None
     updated_at: datetime | None
+
+
+_FIELDS = (
+    "require_issue_approval",
+    "allow_self_approval",
+    "qc_by_other_user",
+    "reservation_hold_days",
+    "email_approvals",
+    "email_qc",
+    "email_outcomes",
+    "email_qc_failures",
+)
 
 
 async def load(session: AsyncSession, tenant_id: UUID) -> TenantSettings:
@@ -62,10 +82,7 @@ async def load(session: AsyncSession, tenant_id: UUID) -> TenantSettings:
     if row is None:
         return TenantSettings()
     return TenantSettings(
-        require_issue_approval=row["require_issue_approval"],
-        allow_self_approval=row["allow_self_approval"],
-        qc_by_other_user=row["qc_by_other_user"],
-        reservation_hold_days=row["reservation_hold_days"],
+        **{name: row[name] for name in _FIELDS},
         version=row["version"],
         updated_by=row["updated_by"],
         updated_at=row["updated_at"],
@@ -81,10 +98,7 @@ async def require_not_own(session: AsyncSession, principal: Principal, row: obje
 
 def _out(s: TenantSettings) -> SettingsOut:
     return SettingsOut(
-        require_issue_approval=s.require_issue_approval,
-        allow_self_approval=s.allow_self_approval,
-        qc_by_other_user=s.qc_by_other_user,
-        reservation_hold_days=s.reservation_hold_days,
+        **{name: getattr(s, name) for name in _FIELDS},
         version=s.version,
         updated_by=s.updated_by,
         updated_at=s.updated_at,
@@ -107,24 +121,17 @@ async def put_settings(
         {"t": principal.tenant_id},
     )
     check_version(if_match, (await load(session, principal.tenant_id)).version)
+    columns = ", ".join(_FIELDS)
+    values = ", ".join(f":{name}" for name in _FIELDS)
+    updates = ", ".join(f"{name} = EXCLUDED.{name}" for name in _FIELDS)
+    # column names come from _FIELDS, never from request data
     await session.execute(
         text(
-            "INSERT INTO workflow.settings (tenant_id, require_issue_approval, allow_self_approval, "
-            "qc_by_other_user, reservation_hold_days, updated_by) VALUES (:t, :ria, :asa, :qc, :hold, :a) "
-            "ON CONFLICT (tenant_id) DO UPDATE SET require_issue_approval = EXCLUDED.require_issue_approval, "
-            "allow_self_approval = EXCLUDED.allow_self_approval, "
-            "qc_by_other_user = EXCLUDED.qc_by_other_user, "
-            "reservation_hold_days = EXCLUDED.reservation_hold_days, updated_by = EXCLUDED.updated_by, "
+            f"INSERT INTO workflow.settings (tenant_id, {columns}, updated_by) VALUES (:t, {values}, :a) "  # noqa: S608
+            f"ON CONFLICT (tenant_id) DO UPDATE SET {updates}, updated_by = EXCLUDED.updated_by, "
             "version = workflow.settings.version + 1, updated_at = now()"
         ),
-        {
-            "t": principal.tenant_id,
-            "ria": body.require_issue_approval,
-            "asa": body.allow_self_approval,
-            "qc": body.qc_by_other_user,
-            "hold": body.reservation_hold_days,
-            "a": principal.user_id,
-        },
+        {"t": principal.tenant_id, "a": principal.user_id, **body.model_dump(include=set(_FIELDS))},
     )
     current = await load(session, principal.tenant_id)
     set_etag(response, current.version)

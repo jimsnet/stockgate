@@ -9,6 +9,10 @@ path "secret/data/wms/+/smtp" {
   capabilities = ["read"]
 }
 
+path "secret/data/wms/+/oidc/notification" {
+  capabilities = ["read"]
+}
+
 path "secret/data/wms/+/app" {
   capabilities = ["read"]
 }

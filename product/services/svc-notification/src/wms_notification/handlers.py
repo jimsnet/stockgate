@@ -1,4 +1,9 @@
-"""Handlers for ``wms.notification.commands``."""
+"""Handlers for ``wms.notification.commands``.
+
+``notification.send_email`` mails given addresses (the admin test e-mail). ``notification.notify`` names an
+audience instead (roles or users, facility, exclusions); the people come from the user directory and each gets
+the mail in their own language. Delivery is at least once: a crash between sending and commit sends again.
+"""
 
 from __future__ import annotations
 
@@ -11,10 +16,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from wms_common.consumer import Envelope, Handler, Unprocessable
 
+from .directory import Directory, Person
 from .mail import Mailer, OutgoingEmail
-from .templates import render
+from .templates import DEFAULT_LOCALE, render
 
 SEND_EMAIL = "notification.send_email"
+NOTIFY = "notification.notify"
 
 EmailAddress = Annotated[
     str, StringConstraints(max_length=320, pattern=r"^[^@\s<>,;\"']{1,64}@[^@\s<>,;\"']{1,255}$")
@@ -62,7 +69,75 @@ async def _record(
     )
 
 
-def make_handlers(mailer: Mailer) -> dict[str, Handler]:
+class Audience(BaseModel):
+    """Either named ``users`` or everyone holding one of ``roles``; both limited to people who can see one of
+    ``facility_paths`` (when given), minus ``exclude``."""
+
+    roles: list[Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")]] = Field(
+        default=[], max_length=10
+    )
+    users: list[Annotated[str, StringConstraints(max_length=100)]] = Field(default=[], max_length=50)
+    facility_paths: list[Annotated[str, StringConstraints(max_length=1000)]] = Field(
+        default=[], max_length=10
+    )
+    exclude: list[Annotated[str, StringConstraints(max_length=100)]] = Field(default=[], max_length=50)
+
+
+NotifyTemplate = Literal[
+    "approval_needed", "qc_waiting", "outcome_approved", "outcome_rejected", "outcome_cancelled", "qc_failed"
+]
+
+
+class Notify(BaseModel):
+    template: NotifyTemplate
+    audience: Audience
+    params: dict[str, Annotated[str, StringConstraints(max_length=2000)]] = Field(default_factory=dict)
+
+
+def addressees(people: list[Person], audience: Audience) -> list[Person]:
+    if audience.users:
+        wanted = set(audience.users)
+        chosen = [p for p in people if p.user_id in wanted]
+    else:
+        roles = set(audience.roles)
+        chosen = [p for p in people if p.roles & roles]
+    excluded = set(audience.exclude)
+    return [p for p in chosen if p.user_id not in excluded and p.sees_any(audience.facility_paths)]
+
+
+def make_handlers(
+    mailer: Mailer,
+    directory: Directory | None = None,
+    *,
+    product: str = "Warehouse Management",
+    public_url: str = "http://localhost",
+) -> dict[str, Handler]:
+    async def notify(session: AsyncSession, envelope: Envelope) -> None:
+        try:
+            command = Notify.model_validate(envelope.payload)
+        except ValidationError as exc:
+            raise Unprocessable(f"invalid notify payload: {exc.error_count()} problem(s)") from exc
+        if directory is None:
+            raise RuntimeError("the user directory is not configured")
+        if not command.audience.users and not command.audience.roles:
+            raise Unprocessable("notify needs users or roles")
+        params = {**command.params, "product": product}
+        path = params.pop("path", "")
+        if path.startswith("/app/"):
+            params["link"] = public_url.rstrip("/") + path
+        people = addressees(await directory.people(envelope.tenant_id), command.audience)
+        for person in people:
+            rendered = render(command.template, person.locale or DEFAULT_LOCALE, params)
+            await mailer.send(OutgoingEmail([person.email], rendered.subject, rendered.text, rendered.html))
+        await _record(
+            session,
+            envelope,
+            template=command.template,
+            recipients=[p.email for p in people],
+            subject=render(command.template, DEFAULT_LOCALE, params).subject,
+            status="sent" if people else "skipped",
+        )
+
     async def send_email(session: AsyncSession, envelope: Envelope) -> None:
         try:
             command = SendEmail.model_validate(envelope.payload)
@@ -79,13 +154,14 @@ def make_handlers(mailer: Mailer) -> dict[str, Handler]:
             status="sent",
         )
 
-    return {SEND_EMAIL: send_email}
+    return {SEND_EMAIL: send_email, NOTIFY: notify}
 
 
 async def record_failure(session: AsyncSession, envelope: Envelope, error: str) -> None:
     """Dead-letter hook: keep a visible 'failed' entry so an admin can see that a mail never went out."""
     payload: dict[str, Any] = envelope.payload
     raw = payload.get("to")
+    # a notify command names an audience, not addresses
     recipients = raw if isinstance(raw, list) else []
     await _record(
         session,

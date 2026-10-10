@@ -153,6 +153,11 @@ x-approle-qr: &approle-qr
 x-svc-env-notification: &svc-env-notification
   <<: *svc-env
   SERVICE: notification
+  KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+  KEYCLOAK_REALM: ${KEYCLOAK_REALM:-wms}
+  # links in e-mails point here
+  APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost}
+  PRODUCT_NAME: ${SEED_PRODUCT_NAME:-Warehouse Management}
 
 x-py-build-notification: &py-build-notification
   image: wms/svc-notification:${WMS_VERSION:-dev}
@@ -317,6 +322,7 @@ services:
       S3_BUCKET_LABELS: ${S3_BUCKET_LABELS:-wms-labels}
       WMS_WEB_CLIENT_SECRET: ${WMS_WEB_CLIENT_SECRET}
       WMS_WORKER_CLIENT_SECRET: ${WMS_WORKER_CLIENT_SECRET}
+      WMS_NOTIFICATION_CLIENT_SECRET: ${WMS_NOTIFICATION_CLIENT_SECRET}
     volumes:
       - ../openbao/bootstrap:/bootstrap:ro
       - ../openbao/policies:/policies:ro
@@ -382,7 +388,8 @@ services:
       start_period: 60s
     networks: [backend]
 
-  # One-shot: points the web client's redirect URIs at PUBLIC_ORIGINS (the realm import only runs on first start).
+  # One-shot: points the web client's redirect URIs at PUBLIC_ORIGINS (the realm import only runs on first start),
+  # adds realm roles introduced later and keeps the notification service's read-only directory client.
   keycloak-config:
     image: quay.io/keycloak/keycloak:26.0
     entrypoint: ["/bin/sh", "/config/configure-clients.sh"]
@@ -394,6 +401,7 @@ services:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       PUBLIC_ORIGINS: ${PUBLIC_ORIGINS:-http://localhost,http://localhost:3000,https://stockgate.flagestrator.com}
+      WMS_NOTIFICATION_CLIENT_SECRET: ${WMS_NOTIFICATION_CLIENT_SECRET}
     volumes:
       - ../keycloak/configure-clients.sh:/config/configure-clients.sh:ro
     restart: "no"
@@ -651,6 +659,8 @@ services:
       migrate-notification:
         condition: service_completed_successfully
       kafka-init:
+        condition: service_completed_successfully
+      keycloak-config:
         condition: service_completed_successfully
     volumes: *approle-notification
     healthcheck: *svc-healthcheck

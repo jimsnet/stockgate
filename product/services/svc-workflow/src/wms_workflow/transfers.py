@@ -28,7 +28,7 @@ from wms_common.listing import Col, FilterQuery, SortQuery, filters_sql, order_s
 from wms_common.patching import IfMatch, check_version, set_etag
 
 from . import documents as docs
-from . import inspections, tenant_settings
+from . import inspections, notify, tenant_settings
 from .common import (
     ADMIN_ROLES,
     APPROVE_ROLES,
@@ -426,6 +426,7 @@ async def replace_transfer(
     docs.require_status(row, "draft")
     derived = await _check(session, principal, body)
     await _write_lines(session, principal.tenant_id, transfer_id, body.lines)
+    needed_before = row["requires_approval_role"]
     row = await docs.update(
         session,
         DOC,
@@ -441,6 +442,8 @@ async def replace_transfer(
             "last_error": None,
         },
     )
+    if row["requires_approval_role"] and not needed_before:
+        await notify.approval_needed(session, DOC, row, principal.user_id)
     return _respond(response, await _out(session, row))
 
 

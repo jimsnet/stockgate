@@ -20,7 +20,7 @@ allowed_other() {
     workflow)     echo "app" ;;
     commerce)     echo "app" ;;
     qr)           echo "s3 app" ;;
-    notification) echo "smtp app" ;;
+    notification) echo "smtp oidc/notification app" ;;
     worker)       echo "smtp oidc/worker app" ;;
     web)          echo "oidc/web app" ;;
     db-bootstrap) echo "" ;;
@@ -43,7 +43,7 @@ for id in $DB_SERVICES web db-bootstrap; do
     role_id="$(cat "$APPROLE_DIR/$id/role_id")" secret_id="$(cat "$APPROLE_DIR/$id/secret_id")")"
   others=" $(allowed_other "$id") "
 
-  for p in s3 smtp oidc/web oidc/worker app; do
+  for p in s3 smtp oidc/web oidc/worker oidc/notification app; do
     case "$others" in *" $p "*) want=allowed ;; *) want=denied ;; esac
     check "$id" "$tok" "$p" "$want"
   done

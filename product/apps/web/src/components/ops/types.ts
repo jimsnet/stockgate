@@ -418,6 +418,10 @@ export interface WorkflowSettings {
   allow_self_approval: boolean;
   qc_by_other_user: boolean;
   reservation_hold_days: number;
+  email_approvals: boolean;
+  email_qc: boolean;
+  email_outcomes: boolean;
+  email_qc_failures: boolean;
   version: number;
   updated_by: string | null;
   updated_at: string | null;

@@ -1388,7 +1388,27 @@
         "hint": "After this, unused reservations are given back to stock. 0 keeps them until used."
       },
       "loosened": "One or more safety rules are switched off. Make sure this is intended.",
-      "lastChanged": "Last changed {when}"
+      "lastChanged": "Last changed {when}",
+      "emails": {
+        "title": "E-mails",
+        "hint": "Sent to people who can see the document's facility, in the language they chose when signing in."
+      },
+      "email_approvals": {
+        "label": "Tell approvers when something waits for them",
+        "hint": "Supervisors and admins hear about submitted stock issues and corrections, and transfers whose route needs approval."
+      },
+      "email_qc": {
+        "label": "Tell inspectors when stock waits for QC",
+        "hint": "Quality inspectors and supervisors hear about every new inspection."
+      },
+      "email_outcomes": {
+        "label": "Tell authors when their document is decided",
+        "hint": "The author hears when their issue, transfer or correction is approved, rejected or cancelled by someone else."
+      },
+      "email_qc_failures": {
+        "label": "Tell receivers when QC rejects stock",
+        "hint": "The person who received the stock hears how many items failed."
+      }
     },
     "errors": {
       "generic": "That did not work. Please try again.",

@@ -7,7 +7,8 @@ answers with the transaction's event or ``inventory.posting_rejected``; ``invent
 answer only if it carries the key the document is waiting for (``pending_key``), so a late or repeated
 answer is ignored. A rejection returns the document to where it was, with the problem in ``last_error``.
 
-Every status change is also published as ``workflow.document_status_changed`` (for notifications).
+Every status change is also published as ``workflow.document_status_changed``; ``notify`` decides whether
+it e-mails anyone.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from wms_common.auth import Principal
 from wms_common.errors import Conflict, NotFound
 from wms_common.outbox import enqueue_event
 
-from . import numbering
+from . import notify, numbering
 from .common import Row
 
 POSTING_REQUESTED = "workflow.posting_requested"
@@ -142,6 +143,7 @@ async def status_changed(
         },
         actor=actor,
     )
+    await notify.on_status(session, document_type, row, actor, previous)
 
 
 async def request_posting(

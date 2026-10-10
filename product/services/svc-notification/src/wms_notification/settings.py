@@ -14,3 +14,9 @@ class Settings(ServiceSettings):
     # Turn the command consumer off (for example when running only the API in a test environment).
     consumer_enabled: bool = True
     consumer_max_attempts: int = 5
+    # links in e-mails start with this address
+    app_public_url: str = "http://localhost"
+    # the user directory (who receives approval and QC e-mails)
+    keycloak_internal_url: str = "http://keycloak:8080/auth"
+    keycloak_realm: str = "wms"
+    directory_cache_s: float = 60.0

@@ -44,7 +44,7 @@ class Delivery(BaseModel):
     template: str
     recipients: list[str]
     subject: str
-    status: Literal["sent", "failed"]
+    status: Literal["sent", "failed", "skipped"]
     error: str | None
     created_at: datetime
 

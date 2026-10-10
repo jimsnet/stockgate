@@ -47,3 +47,21 @@ ensure_role() { # name description
 ensure_role purchasing "Raise and send purchase orders; enter supplier bills"
 ensure_role sales "Take customer orders, start fulfilment and dispatch"
 ensure_role accounts "Supplier bills, sales invoices, payments and tax exports"
+
+# The notification service reads the user directory (who has which role, tenant and facility scope) to address
+# approval and QC e-mails. Its service account may only view users. The secret matches OpenBao
+# (oidc/notification), both seeded from WMS_NOTIFICATION_CLIENT_SECRET; re-running applies a changed secret.
+NOTIFY_SECRET="${WMS_NOTIFICATION_CLIENT_SECRET:?WMS_NOTIFICATION_CLIENT_SECRET required}"
+nid="$($KC get clients -r "$REALM" -q clientId=wms-notification --fields id --format csv --noquotes)"
+if [ -z "$nid" ]; then
+  $KC create clients -r "$REALM" -s clientId=wms-notification -s "name=Notification directory" \
+    -s enabled=true -s protocol=openid-connect -s publicClient=false -s serviceAccountsEnabled=true \
+    -s standardFlowEnabled=false -s implicitFlowEnabled=false -s directAccessGrantsEnabled=false \
+    -s clientAuthenticatorType=client-secret >/dev/null
+  nid="$($KC get clients -r "$REALM" -q clientId=wms-notification --fields id --format csv --noquotes)"
+  log "created client wms-notification"
+fi
+$KC update "clients/$nid" -r "$REALM" -s "secret=$NOTIFY_SECRET"
+$KC add-roles -r "$REALM" --uusername service-account-wms-notification --cclientid realm-management \
+  --rolename view-users >/dev/null
+log "wms-notification may view users"

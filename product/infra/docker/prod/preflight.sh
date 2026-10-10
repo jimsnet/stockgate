@@ -9,7 +9,7 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
 [ "${WMS_ENV:-dev}" != "dev" ] || bad "WMS_ENV is 'dev'. Use a production value (for example 'prod'); it names the OpenBao path secret/wms/<env>."
 
-for name in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD S3_SECRET_KEY WMS_WEB_CLIENT_SECRET WMS_WORKER_CLIENT_SECRET GRAFANA_ADMIN_PASSWORD; do
+for name in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD S3_SECRET_KEY WMS_WEB_CLIENT_SECRET WMS_WORKER_CLIENT_SECRET WMS_NOTIFICATION_CLIENT_SECRET GRAFANA_ADMIN_PASSWORD; do
   eval "value=\${$name:-}"
   if [ "${#value}" -lt 16 ]; then
     bad "$name must be set and at least 16 characters long"

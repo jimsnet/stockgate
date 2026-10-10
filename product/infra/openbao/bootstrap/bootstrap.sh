@@ -126,6 +126,9 @@ seed smtp \
 # Client secrets must match Keycloak (it imports them from the same env vars), so they are inputs, not generated.
 seed oidc/web client_id="wms-web" client_secret="${WMS_WEB_CLIENT_SECRET:?WMS_WEB_CLIENT_SECRET required}"
 seed oidc/worker client_id="wms-worker" client_secret="${WMS_WORKER_CLIENT_SECRET:?WMS_WORKER_CLIENT_SECRET required}"
+# read-only user directory for e-mail recipients (keycloak-config creates the client with this secret)
+seed oidc/notification client_id="wms-notification" \
+  client_secret="${WMS_NOTIFICATION_CLIENT_SECRET:?WMS_NOTIFICATION_CLIENT_SECRET required}"
 
 seed app \
   qr_signing_key="$(rand)" session_secret="$(rand)" data_encryption_key="$(rand)"
