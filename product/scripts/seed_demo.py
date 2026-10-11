@@ -11,13 +11,16 @@ web app does, so every service builds its copies from the events as usual:
   supplier code received again with a supervisor's reason, stock issues and transfers in several states.
 
 Environment: SEED_PASSWORD (the demo users' password), SEED_BASE (default http://gateway), SEED_HOST (the
-public host the token issuer must name, default localhost).
+public host the token issuer must name, default localhost), SEED_CA (trust this certificate when SEED_BASE
+is https and the dial host is the internal gateway name).
 """
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import ssl
 import sys
 import time
 import urllib.error
@@ -30,6 +33,7 @@ from typing import Any
 BASE = os.environ.get("SEED_BASE", "http://gateway").rstrip("/")
 HOST = os.environ.get("SEED_HOST", "localhost")
 PASSWORD = os.environ.get("SEED_PASSWORD", "")
+CA = os.environ.get("SEED_CA", "")
 CLIENT_ID = "wms-dev-cli"
 TODAY = date.today()
 # The services build their copies of master data from Kafka; a document may arrive before its SKU does.
@@ -48,6 +52,43 @@ Json = dict[str, Any]
 
 def log(message: str) -> None:
     print(f"[seed] {message}", flush=True)
+
+
+class _PinnedConnection(http.client.HTTPSConnection):
+    """Trusts exactly the certificate in SEED_CA. SNI is the public host: the dial host is "gateway",
+    and Traefik serves its own default certificate for that name."""
+
+    expected_der = b""
+    sni = ""
+
+    def connect(self) -> None:
+        http.client.HTTPConnection.connect(self)
+        if self.sock is None:
+            raise ssl.SSLError("could not connect to the gateway")
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self.sni or self.host)
+        peer = self.sock.getpeercert(binary_form=True)
+        if peer != self.expected_der:
+            raise ssl.SSLError("gateway certificate does not match SEED_CA")
+
+
+class _PinnedHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request):
+        return self.do_open(_PinnedConnection, req, context=self._context)
+
+
+def open_url(request: urllib.request.Request, timeout: int):
+    # The production gateway redirects plain HTTP to HTTPS. The tools container dials it as "gateway",
+    # while the certificate names the public host.
+    if not CA:
+        return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 (fixed internal URL)
+    _PinnedConnection.expected_der = ssl.PEM_cert_to_DER_cert(open(CA, encoding="ascii").read())
+    _PinnedConnection.sni = HOST
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(_PinnedHandler(context=context, check_hostname=False))
+    opener.handle_open["https"] = [handler for handler in opener.handle_open["https"] if isinstance(handler, _PinnedHandler)]
+    return opener.open(request, timeout=timeout)
 
 
 def days(n: int) -> str:
@@ -88,15 +129,23 @@ class Client:
             headers={"Host": HOST, "Content-Type": "application/x-www-form-urlencoded"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 (fixed internal URL)
+            with open_url(request, 30) as response:
                 self.token = json.load(response)["access_token"]
         except urllib.error.HTTPError as error:
             detail = error.read().decode(errors="replace")
-            sys.exit(
-                f"[seed] cannot sign in as {self.username}: {error.code} {detail}\n"
-                "       Is the dev client wms-dev-cli there (keycloak-seed) and is SEED_PASSWORD the demo users' "
+            location = error.headers.get("Location", "") if error.headers else ""
+            hint = (
+                "The gateway redirected HTTP to HTTPS. Use SEED_BASE=https://gateway, SEED_HOST set to the public "
+                "host, and SEED_CA pointing at the gateway certificate."
+                if error.code in (301, 302, 307, 308)
+                else "Is the dev client wms-dev-cli there (keycloak-seed) and is SEED_PASSWORD the demo users' "
                 "password (DEV_USER_PASSWORD)?"
             )
+            sys.exit(
+                f"[seed] cannot sign in as {self.username}: {error.code} {detail} {location}\n       {hint}"
+            )
+        except urllib.error.URLError as error:
+            sys.exit(f"[seed] cannot sign in as {self.username}: {error.reason}")
 
     def call(self, method: str, path: str, body: Json | None = None, **query: Any) -> Json:
         params = {k: v for k, v in query.items() if v is not None}
@@ -114,7 +163,7 @@ class Client:
                 },
             )
             try:
-                with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
+                with open_url(request, 60) as response:
                     raw = response.read()
                     return json.loads(raw) if raw else {}
             except urllib.error.HTTPError as error:

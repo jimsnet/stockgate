@@ -2,15 +2,18 @@
   NON-PROD ONLY. Loads demo data into the running dev stack (scripts/seed_demo.py, through the public APIs).
     scripts\demo-data.ps1              # load into a tenant that has no items or suppliers yet
     scripts\demo-data.ps1 -Reset       # first wipe master data, stock and documents (asks; -Yes skips the question)
+    scripts\demo-data.ps1 -AllowProd   # this run only: skip the dev/test check
   -Reset empties the catalog, inventory, workflow, commerce, qr and notification schemas (not their migration state),
   deletes their Kafka topics and every consumer group's offsets, and recreates the topics. It keeps the
   Keycloak users and the platform settings (branding, themes, language and time zone).
-  Sign-in uses the dev users (DEV_USER_PASSWORD in .env) and the dev-only Keycloak client wms-dev-cli, which
-  the keycloak-seed job of docker-compose.dev.yml creates (this script runs it first).
+  Sign-in uses the dev users (DEV_USER_PASSWORD in .env, or already set in the environment) and the
+  dev-only Keycloak client wms-dev-cli, which the keycloak-seed job of docker-compose.dev.yml creates
+  (this script runs it first).
 #>
 param(
     [switch]$Reset,
     [switch]$Yes,
+    [switch]$AllowProd,
     [string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env')
 )
 
@@ -19,7 +22,15 @@ $root = Split-Path -Parent $PSScriptRoot
 function EnvValue([string]$name) { (Get-Content $EnvFile | Where-Object { $_ -match "^$name=" }) -replace '^[^=]+=', '' }
 
 $envName = EnvValue 'WMS_ENV'
-if ($envName -and $envName -notin @('dev', 'test')) { throw "Refusing to touch a '$envName' stack: demo data is for dev stacks only." }
+if ($envName -and $envName -notin @('dev', 'test')) {
+    if (-not $AllowProd) { throw "Refusing to touch a '$envName' stack: demo data is for dev stacks only. Pass -AllowProd to run this once anyway." }
+    Write-Warning "WMS_ENV is '$envName'; continuing because -AllowProd was set."
+}
+
+# Compose interpolates ${DEV_USER_PASSWORD} from docker-compose.dev.yml on every command.
+# A prod env file usually omits it; export it here so Compose does not substitute a blank value.
+if (-not $env:DEV_USER_PASSWORD) { $env:DEV_USER_PASSWORD = EnvValue 'DEV_USER_PASSWORD' }
+if (-not $env:DEV_USER_PASSWORD) { throw "DEV_USER_PASSWORD is not set. Add it to the env file, or set it in the environment for this run." }
 
 $base = @('compose', '--env-file', $EnvFile, '-f', 'infra/docker/docker-compose.yml', '-f', 'infra/docker/docker-compose.dev.yml')
 function Compose {
@@ -84,7 +95,26 @@ echo "topics are still being deleted" >&2; exit 1
     Compose run --rm --no-deps keycloak-seed
 
     Write-Host '== loading demo data'
-    $env:SEED_PASSWORD = EnvValue 'DEV_USER_PASSWORD'
-    try { Compose --profile tools run --rm -T --no-deps --entrypoint python -e SEED_PASSWORD tools scripts/seed_demo.py }
+    # A production gateway redirects port 80 to HTTPS. Dial the TLS port inside the network and send the
+    # public host, so the token issuer matches what the services allow.
+    $publicWeb = EnvValue 'PUBLIC_WEB_URL'
+    $seedHost = ((EnvValue 'SEED_HOSTS') -split ',')[0]
+    if (-not $seedHost) { $seedHost = 'localhost' }
+    $seedBase = 'http://gateway'
+    $seedArgs = @('--profile', 'tools', 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'python', '-e', 'SEED_PASSWORD', '-e', "SEED_BASE=$seedBase", '-e', "SEED_HOST=$seedHost")
+    if ($publicWeb -like 'https://*') {
+        $seedBase = 'https://gateway'
+        $tlsDir = EnvValue 'TLS_DIR'
+        if (-not $tlsDir) { $tlsDir = '../../data/tls' }
+        if (-not [System.IO.Path]::IsPathRooted($tlsDir)) { $tlsDir = Join-Path $root "infra/docker/$tlsDir" }
+        $cert = Join-Path (Resolve-Path $tlsDir) 'tls.crt'
+        if (-not (Test-Path $cert)) { throw "TLS certificate not found: $cert" }
+        $rootFull = (Resolve-Path $root).Path
+        if (-not $cert.StartsWith($rootFull)) { throw "TLS certificate $cert is outside the project, so the tools container cannot read it." }
+        $seedCa = '/work/' + $cert.Substring($rootFull.Length).TrimStart('\').Replace('\', '/')
+        $seedArgs = @('--profile', 'tools', 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'python', '-e', 'SEED_PASSWORD', '-e', "SEED_BASE=$seedBase", '-e', "SEED_HOST=$seedHost", '-e', "SEED_CA=$seedCa")
+    }
+    $env:SEED_PASSWORD = $env:DEV_USER_PASSWORD
+    try { Compose @seedArgs tools scripts/seed_demo.py }
     finally { Remove-Item Env:SEED_PASSWORD -ErrorAction SilentlyContinue }
 } finally { Pop-Location }
