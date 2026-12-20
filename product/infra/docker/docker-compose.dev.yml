@@ -19,6 +19,11 @@ services:
 
   # Non-prod demo users (one per role), password DEV_USER_PASSWORD. Never include in prod overlays.
   keycloak-seed:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     image: quay.io/keycloak/keycloak:26.0
     entrypoint: ["/bin/sh", "/seed/seed-dev-users.sh"]
     depends_on:

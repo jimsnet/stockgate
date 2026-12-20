@@ -35,6 +35,7 @@ x-after-preflight: &after-preflight
 
 services:
   preflight:
+    logging: *logging
     image: postgres:16-alpine
     entrypoint: ["/bin/sh", "/preflight/preflight.sh"]
     environment:

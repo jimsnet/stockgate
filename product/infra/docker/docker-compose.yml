@@ -12,8 +12,15 @@
 
 name: wms
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 x-restart: &restart
   restart: unless-stopped
+  logging: *logging
 
 # --- shared by all Python application services ---------------------------------------------------
 x-svc-env: &svc-env
@@ -249,6 +256,7 @@ services:
 
   # Creates the topics from the catalog (P1-I09 extends the list)
   kafka-init:
+    logging: *logging
     image: apache/kafka:3.9.0
     depends_on:
       kafka:
@@ -295,6 +303,7 @@ services:
   #   docker compose run --rm openbao-init
   # after an OpenBao container restart to unseal again (dev; prod uses auto-unseal).
   openbao-init:
+    logging: *logging
     image: openbao/openbao:2.1.0
     entrypoint: ["/bin/sh", "/bootstrap/bootstrap.sh"]
     depends_on:
@@ -334,6 +343,7 @@ services:
   # One-shot: per-service Postgres roles + schemas. Reads generated passwords from OpenBao (db/<svc>),
   # applies them with the Postgres superuser. Idempotent; re-run to rotate passwords.
   db-roles:
+    logging: *logging
     image: postgres:16-alpine
     entrypoint: ["/bin/sh", "/bootstrap/db-roles.sh"]
     depends_on:
@@ -391,6 +401,7 @@ services:
   # One-shot: points the web client's redirect URIs at PUBLIC_ORIGINS (the realm import only runs on first start),
   # adds realm roles introduced later and keeps the notification service's read-only directory client.
   keycloak-config:
+    logging: *logging
     image: quay.io/keycloak/keycloak:26.0
     entrypoint: ["/bin/sh", "/config/configure-clients.sh"]
     depends_on:
@@ -428,6 +439,7 @@ services:
     networks: [backend]
 
   objectstore-init:
+    logging: *logging
     image: amazon/aws-cli:2.37.9
     depends_on:
       objectstore:
@@ -488,6 +500,7 @@ services:
   # (app role). Credentials come from OpenBao via the service's own AppRole, mounted read-only.
   migrate-platform:
     <<: *py-build-platform
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-platform
     depends_on: *svc-deps
@@ -503,6 +516,7 @@ services:
   # Creates the initial tenant + branding + host mappings from SEED_* (never overwrites existing rows).
   seed-platform:
     <<: *py-build-platform
+    logging: *logging
     command: ["python", "-c", "from wms_platform.seed import run; run()"]
     environment:
       <<: *svc-env-platform
@@ -525,6 +539,7 @@ services:
 
   svc-platform:
     <<: [*restart, *py-build-platform]
+    logging: *logging
     environment: *svc-env-platform
     depends_on:
       <<: *svc-deps
@@ -536,6 +551,7 @@ services:
 
   migrate-catalog:
     <<: *py-build-catalog
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-catalog
     depends_on: *svc-deps
@@ -545,6 +561,7 @@ services:
 
   svc-catalog:
     <<: [*restart, *py-build-catalog]
+    logging: *logging
     environment: *svc-env-catalog
     depends_on:
       <<: *svc-deps
@@ -556,6 +573,7 @@ services:
 
   migrate-inventory:
     <<: *py-build-inventory
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-inventory
     depends_on: *svc-deps
@@ -565,6 +583,7 @@ services:
 
   svc-inventory:
     <<: [*restart, *py-build-inventory]
+    logging: *logging
     environment: *svc-env-inventory
     depends_on:
       <<: *svc-deps
@@ -578,6 +597,7 @@ services:
 
   migrate-workflow:
     <<: *py-build-workflow
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-workflow
     depends_on: *svc-deps
@@ -587,6 +607,7 @@ services:
 
   svc-workflow:
     <<: [*restart, *py-build-workflow]
+    logging: *logging
     environment: *svc-env-workflow
     depends_on:
       <<: *svc-deps
@@ -600,6 +621,7 @@ services:
 
   migrate-commerce:
     <<: *py-build-commerce
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-commerce
     depends_on: *svc-deps
@@ -609,6 +631,7 @@ services:
 
   svc-commerce:
     <<: [*restart, *py-build-commerce]
+    logging: *logging
     environment: *svc-env-commerce
     depends_on:
       <<: *svc-deps
@@ -622,6 +645,7 @@ services:
 
   migrate-qr:
     <<: *py-build-qr
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-qr
     depends_on: *svc-deps
@@ -631,6 +655,7 @@ services:
 
   svc-qr:
     <<: [*restart, *py-build-qr]
+    logging: *logging
     environment: *svc-env-qr
     depends_on:
       <<: *svc-deps
@@ -644,6 +669,7 @@ services:
 
   migrate-notification:
     <<: *py-build-notification
+    logging: *logging
     command: ["alembic", "upgrade", "head"]
     environment: *svc-env-notification
     depends_on: *svc-deps
@@ -653,6 +679,7 @@ services:
 
   svc-notification:
     <<: [*restart, *py-build-notification]
+    logging: *logging
     environment: *svc-env-notification
     depends_on:
       <<: *svc-deps
@@ -669,6 +696,7 @@ services:
   # Relays every service outbox to Kafka (ADR-008). No API; /healthz and /readyz only.
   worker:
     <<: [*restart, *py-build-worker]
+    logging: *logging
     environment: *svc-env-worker
     depends_on:
       <<: *svc-deps
@@ -723,6 +751,7 @@ services:
   # Developer/CI toolbox (profile: tools): pinned Python 3.12 + Poetry, so nothing is needed on the host.
   #   docker compose --profile tools run --rm tools sh -c "cd packages/wms-common && poetry install -q && poetry run pytest"
   tools:
+    logging: *logging
     profiles: [tools]
     image: python:3.12-slim
     working_dir: /work
@@ -743,6 +772,7 @@ services:
   #   docker compose --profile node-tools run --rm node-tools npm ci
   #   docker compose --profile node-tools run --rm node-tools npm run check
   node-tools:
+    logging: *logging
     profiles: [node-tools]
     image: node:22-alpine
     working_dir: /work/apps/web
